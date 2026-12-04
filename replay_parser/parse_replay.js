@@ -12,6 +12,33 @@
 const fs = require('fs');
 const parseReplay = require('fortnite-replay-parser');
 
+// Zweiter Modus: node parse_replay.js <datei> --players
+// Liest NUR die Spielerliste der Lobby (Epic-ID + Anzeigename je Spieler) aus dem
+// Paket-Stream -- mit ausschliesslich dem FortPlayerState-Export, damit nichts
+// anderes geparst wird. Eigener Prozess mit eigenem Zeitlimit: scheitert er
+// (Fortnite-Version, Speicher), bleibt die eigentliche Auswertung unberuehrt.
+async function players(buffer) {
+  const playerStateExport = require('fortnite-replay-parser/NetFieldExports/FortPlayerState.json');
+  const result = await parseReplay(buffer, {
+    parseEvents: false,
+    parsePackets: true,
+    onlyUseCustomNetFieldExports: true,
+    customNetFieldExports: [playerStateExport],
+  });
+  const list = ((result.gameData || {}).players || []);
+  const seen = new Map();
+  for (const p of list) {
+    if (!p || p.bIsABot) continue;
+    const id = String(p.UniqueId || p.UniqueID || '').toLowerCase();
+    const name = typeof p.PlayerNamePrivate === 'string' ? p.PlayerNamePrivate.trim() : '';
+    if (!/^[0-9a-f]{32}$/.test(id) || !name) continue;
+    seen.set(id, name);
+  }
+  process.stdout.write(JSON.stringify({
+    players: [...seen.entries()].map(([id, name]) => ({ id, name })),
+  }));
+}
+
 async function main() {
   const filePath = process.argv[2];
   if (!filePath) {
@@ -25,6 +52,16 @@ async function main() {
   } catch (err) {
     console.error(`Datei konnte nicht gelesen werden: ${err.message}`);
     process.exit(1);
+  }
+
+  if (process.argv.includes('--players')) {
+    try {
+      await players(buffer);
+    } catch (err) {
+      console.error(`Spielerliste nicht lesbar: ${err.message}`);
+      process.exit(1);
+    }
+    return;
   }
 
   let result;

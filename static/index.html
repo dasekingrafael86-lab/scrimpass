@@ -5861,6 +5861,33 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         showView('profile');
         document.querySelector('.profile-tab[data-tab="connections"]')?.click();
       });
+    } else if(m.status === 'open' && m.myResult && m.myResult.placement == null
+              && (m.myResult.issue === 'name_suggestion' || m.myResult.issue === 'name_unmatched')){
+      // Nur Epic-Name eingetragen: ähnlicher Name in der Lobby ("Ist das dein Account?")
+      // oder gar nichts Passendes ("Name prüfen").
+      const r = m.myResult;
+      const sugg = r.suggestions || [];
+      myPlacementWrap.innerHTML = `
+        <div class="md-lb-subhead">Deine Platzierung</div>
+        <div class="md-my-placement md-issue-card">
+          <div class="md-lb-place">?</div>
+          <div style="flex:1;">
+            <div class="md-my-placement-name">${r.issue === 'name_suggestion' ? t('Ist das dein Account?') : t('Noch keine Platzierung zuordenbar')}</div>
+            <div class="${r.issue === 'name_suggestion' ? 'md-lb-pending' : 'md-lb-mismatch'}">${r.issue === 'name_suggestion' ? '🔎' : '⚠️'} <span>${r.issue === 'name_suggestion'
+              ? t('Eingetragen ist „{name}“. In dieser Runde hat ein Spieler mit ähnlichem Namen gespielt:', {name: escapeHtml(r.enteredName || '')})
+              : t('Dein eingetragener Epic-Name „{name}“ kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast – vielleicht hast du ihn geändert?', {name: escapeHtml(r.enteredName || '')})}</span></div>
+            <div class="md-issue-actions">
+              ${sugg.map(x => `<button type="button" class="md-issue-btn" data-name-sugg="${x.id}" data-accept="1">✓ ${t('„{name}“ bin ich', {name: escapeHtml(x.name)})}</button>`).join('')}
+              ${sugg.length ? `<button type="button" class="md-issue-btn ghost" data-name-sugg-no="${sugg.map(x => x.id).join(',')}">${t('Nein, das bin ich nicht')}</button>` : ''}
+              <button type="button" class="md-issue-btn ${sugg.length ? 'ghost' : ''}" data-edit-epic-name>${t('Epic-Namen korrigieren')}</button>
+            </div>
+          </div>
+        </div>`;
+      myPlacementWrap.querySelectorAll('[data-name-sugg]').forEach(b => b.addEventListener('click', () =>
+        confirmBySecondClick(b, () => decideNameSuggestion([b.dataset.nameSugg], true, m.id))));
+      myPlacementWrap.querySelector('[data-name-sugg-no]')?.addEventListener('click', ev => {
+        decideNameSuggestion(ev.currentTarget.dataset.nameSuggNo.split(','), false, m.id);
+      });
     } else if(m.status === 'open' && m.myResult && m.myResult.placement == null && m.myResult.issue){
       const r = m.myResult;
       const idIssue = r.issue === 'epic_mismatch' || r.issue === 'not_in_recording';
@@ -7374,6 +7401,29 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     openEpicLinkModal();
     document.getElementById('epic-link-name').value = (currentEpic && currentEpic.username) || '';
   });
+  // Bestätigen mit zweitem Klick (kein natives confirm()): erst nachfragen, dann ausführen.
+  function confirmBySecondClick(btn, run){
+    if(btn.dataset.armed){ btn.disabled = true; run(); return; }
+    btn.dataset.armed = '1';
+    btn.textContent = t('Sicher, dass das dein Account ist? Nochmal klicken');
+    setTimeout(() => { if(btn.isConnected && !btn.disabled){ delete btn.dataset.armed; } }, 8000);
+  }
+  async function decideNameSuggestion(ids, accept, roundId){
+    let failed = null;
+    for(const id of ids){
+      try {
+        const res = await fetch(`/api/epic/name-suggestions/${id}`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({accept}),
+        });
+        const data = await res.json().catch(() => ({}));
+        if(!res.ok) failed = data.error || t('Das hat nicht geklappt.');
+      } catch(e){ failed = t('Das hat nicht geklappt.'); }
+    }
+    if(failed) toast(failed, 6000);
+    else toast(accept ? t('Epic-Konto zugeordnet') : t('Alles klar – wir suchen weiter.'));
+    loadRealConnections();
+    if(roundId) openMatchDetail(roundId, true);
+  }
   async function adoptSeenEpic(){
     const btn = document.getElementById('epic-adopt-seen');
     if(btn) btn.disabled = true;
@@ -8958,6 +9008,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
                 ? '<span class="conn-change-pending">⏳ Änderung angefragt</span>'
                 : '<button class="conn-change-btn" type="button" data-open-epic-change>Ändern</button>'));
       document.getElementById('epic-adopt-seen')?.addEventListener('click', adoptSeenEpic);
+      if(!idKnown && (data.nameSuggestions || []).length){
+        const box = document.createElement('span');
+        box.className = 'conn-epic-seen';
+        box.innerHTML = t('🔎 Ähnlicher Name in einer deiner Runden – ist das dein Account?') + '<br>'
+          + data.nameSuggestions.map(x => `<button type="button" data-conn-sugg="${x.id}" data-round="${x.roundId}">${t('„{name}“ bin ich', {name: escapeHtml(x.name)})}</button>`).join('')
+          + `<button type="button" data-conn-sugg-no="${data.nameSuggestions.map(x => x.id).join(',')}">${t('Nein, das bin ich nicht')}</button>`;
+        sub.appendChild(box);
+        box.querySelectorAll('[data-conn-sugg]').forEach(b => b.addEventListener('click', () =>
+          confirmBySecondClick(b, () => decideNameSuggestion([b.dataset.connSugg], true, null))));
+        box.querySelector('[data-conn-sugg-no]').addEventListener('click', ev =>
+          decideNameSuggestion(ev.currentTarget.dataset.connSuggNo.split(','), false, null));
+      }
     } else {
       row.classList.remove('connected');
       sub.textContent = 'Nicht verbunden';
@@ -9437,7 +9499,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // 15s /api/notifications ab. Neue Einträge erscheinen genau einmal als
   // Pop-up oben rechts (der Server speichert popped_at), danach nur noch in
   // der Glocke.
-  const NOTIF_ICONS = {client_outdated: '🖥️', epic_corrected: '✅',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
+  const NOTIF_ICONS = {client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
   function showNotifPopup(n){

@@ -6703,3 +6703,184 @@ def test_admin_enters_the_epic_id_when_confirming_a_name_only_video(app_module, 
     assert res.status_code == 200, res.get_json()
     row = db_one(app_module, "SELECT epic_account_id, verified_at FROM epic_connections WHERE user_id='nv1'")
     assert row["epic_account_id"] == real and row["verified_at"]
+
+
+# ---------------------------------------------------------------------------
+# Lobby-Liste aus Replays: Spieler, die nur ihren Namen eingetragen haben
+# ---------------------------------------------------------------------------
+
+def _lobby_setup(app_module, players):
+    """Offene, laufende Solo-Runde; players = {user_id: eingetragener Name oder ("id", epic)}."""
+    rid = make_round(app_module, starts_at=iso(timedelta(minutes=-20)), entry_fee=0, min_players=1)
+    for uid in players:
+        make_user(app_module, uid)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET match_code = 'LOBBY', match_code_set_at = ? WHERE id = ?",
+                 (iso(timedelta(hours=-1)), rid))
+    for uid, entry in players.items():
+        if isinstance(entry, tuple):
+            epic, name = entry
+        else:
+            epic, name = "pending-" + uid, entry
+        conn.execute("INSERT INTO epic_connections (user_id, epic_account_id, display_name, source) VALUES (?, ?, ?, 'manual')",
+                     (uid, epic, name))
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, ?, 'accepted', 1)",
+                     (rid, uid))
+    conn.commit(); conn.close()
+    return rid
+
+
+def _roster(app_module, rid, players):
+    conn = app_module.get_db()
+    row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    app_module.record_lobby_players(conn, row, [{"id": i, "name": n} for i, n in players], "replay")
+    conn.commit(); conn.close()
+
+
+def _epic_of(app_module, uid):
+    return db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id = ?", uid)["epic_account_id"]
+
+
+def test_epic_name_distance(app_module):
+    d = app_module.epic_name_distance
+    assert d("KungFu Rafi", "kungfu rafi") == 0
+    assert d("KungFuRafi", "KungFuRaffi") == 1          # ein Buchstabe zu viel
+    assert d("KungFuRafi", "KungFuRf") == 2              # zwei zu wenig
+    assert d("KungFuRafi", "KungFuRaif") == 1            # zwei Buchstaben vertauscht
+    assert d("Sn0wman", "Snowman") == 1                  # 0/o zählt nicht als Fehler -> trotzdem ähnlich
+    assert d("Max", "Mux") == 1 and d("Max", "Mix1") is None   # kurze Namen: nur ein Fehler
+    assert d("KungFuRafi", "TotallyOther") is None
+
+
+def test_lobby_list_assigns_an_exactly_entered_name(app_module, client):
+    rid = _lobby_setup(app_module, {"ln1": "Exact Name", "ln2": ("e" * 32, "Known")})
+    _roster(app_module, rid, [(_ep(11), "exact name"), ("e" * 32, "Known Renamed"), (_ep(12), "Stranger")])
+    assert _epic_of(app_module, "ln1") == _ep(11)
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ln1' AND type='epic_filled'")["c"] == 1
+    # Bekannte ID mit neuem Namen: Name wird nachgezogen.
+    assert db_one(app_module, "SELECT display_name FROM epic_connections WHERE user_id='ln2'")["display_name"] == "Known Renamed"
+    # Eliminierungen mit seiner ID zählen jetzt für ihn.
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.executemany("INSERT INTO round_eliminations (round_id, eliminated_epic_id, eliminator_epic_id, time_ms) VALUES (?, ?, ?, ?)",
+                     [(rid, _ep(12), _ep(11), 1000), (rid, "e" * 32, _ep(11), 2000)])
+    conn.execute("UPDATE scrim_rounds SET replay_total_players = 3, replay_complete = 1 WHERE id = ?", (rid,))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    parts, resolve = app_module.resolve_round_placements(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id=?", (rid,)).fetchone())
+    places = {p["user_id"]: resolve(p)[0] for p in parts}
+    conn.close()
+    assert places["ln1"] == 1 and places["ln2"] == 2
+
+
+def test_lobby_similar_name_is_suggested_and_confirmed(app_module, client):
+    rid = _lobby_setup(app_module, {"ls1": "KungFuRafi"})
+    _roster(app_module, rid, [(_ep(21), "KungFuRaffi"), (_ep(22), "SomeoneElse")])
+    assert _epic_of(app_module, "ls1").startswith("pending-")          # nicht automatisch
+    sugg = db_one(app_module, "SELECT * FROM epic_name_suggestions WHERE user_id='ls1'")
+    assert sugg["name"] == "KungFuRaffi" and sugg["status"] == "open"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ls1' AND type='epic_name_suggestion'")["c"] == 1
+    # Runde zeigt die Frage an.
+    login_as(client, "ls1")
+    my = client.get(f"/api/matches/{rid}").get_json()["match"]["myResult"]
+    assert my["issue"] == "name_suggestion" and my["suggestions"][0]["name"] == "KungFuRaffi"
+    assert client.get("/api/connections").get_json()["epic"]["nameSuggestions"][0]["id"] == sugg["id"]
+    # Erneuter Abgleich: keine doppelte Frage.
+    _roster(app_module, rid, [(_ep(21), "KungFuRaffi")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='ls1'")["c"] == 1
+    assert client.post(f"/api/epic/name-suggestions/{sugg['id']}", json={"accept": True}).status_code == 200
+    assert _epic_of(app_module, "ls1") == _ep(21)
+    assert db_one(app_module, "SELECT status FROM epic_name_suggestions WHERE id=?", sugg["id"])["status"] == "accepted"
+
+
+def test_lobby_rejected_suggestion_is_not_asked_again(app_module, client):
+    rid = _lobby_setup(app_module, {"lr1": "Shadow"})
+    _roster(app_module, rid, [(_ep(31), "Shadw")])
+    sid = db_one(app_module, "SELECT id FROM epic_name_suggestions WHERE user_id='lr1'")["id"]
+    login_as(client, "lr1")
+    assert client.post(f"/api/epic/name-suggestions/{sid}", json={"accept": False}).status_code == 200
+    _roster(app_module, rid, [(_ep(31), "Shadw")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='lr1' AND status='open'")["c"] == 0
+
+
+def test_lobby_exact_entry_beats_a_similar_one(app_module, client):
+    # "Rafi" hat ein anderer genau so eingetragen -> nur er bekommt ihn, kein Vorschlag an "Raffi".
+    rid = _lobby_setup(app_module, {"lx1": "Raffi", "lx2": "Rafi"})
+    _roster(app_module, rid, [(_ep(41), "Rafi")])
+    assert _epic_of(app_module, "lx2") == _ep(41)
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='lx1'")["c"] == 0
+    # Ohne Treffer in einer vollständigen Liste: "nicht zuordenbar".
+    assert db_one(app_module, "SELECT epic_unmatched FROM scrim_participants WHERE round_id=? AND user_id='lx1'", rid)["epic_unmatched"] == 1
+
+
+def test_lobby_two_players_with_the_same_entered_name_get_nothing_automatically(app_module, client):
+    rid = _lobby_setup(app_module, {"la1": "Twin", "la2": "twin"})
+    _roster(app_module, rid, [(_ep(51), "Twin")])
+    assert _epic_of(app_module, "la1").startswith("pending-") and _epic_of(app_module, "la2").startswith("pending-")
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='epic_name_duplicate'")["c"] == 1
+    _roster(app_module, rid, [(_ep(51), "Twin")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='epic_name_duplicate'")["c"] == 1
+
+
+def test_lobby_unmatched_name_is_reported_and_fixed_by_correcting_the_name(app_module, client):
+    rid = _lobby_setup(app_module, {"lu1": "OldName"})
+    _roster(app_module, rid, [(_ep(61), "BrandNewName"), (_ep(62), "Other")])
+    assert db_one(app_module, "SELECT epic_unmatched FROM scrim_participants WHERE round_id=? AND user_id='lu1'", rid)["epic_unmatched"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='lu1' AND type='epic_unmatched'")["c"] == 1
+    _roster(app_module, rid, [(_ep(62), "Other")])                      # weiteres Replay: keine zweite Meldung
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='lu1' AND type='epic_unmatched'")["c"] == 1
+    login_as(client, "lu1")
+    my = client.get(f"/api/matches/{rid}").get_json()["match"]["myResult"]
+    assert my["issue"] == "name_unmatched" and my["enteredName"] == "OldName"
+    # Spieler korrigiert seinen Namen -> sofort zugeordnet.
+    assert client.post("/api/epic/manual-link", json={"displayName": "BrandNewName"}).status_code == 200
+    assert _epic_of(app_module, "lu1") == _ep(61)
+    assert db_one(app_module, "SELECT epic_unmatched FROM scrim_participants WHERE round_id=? AND user_id='lu1'", rid)["epic_unmatched"] == 0
+
+
+def test_lobby_wrongly_typed_id_is_corrected_by_the_name(app_module, client):
+    rid = _lobby_setup(app_module, {"lw1": (_ep(71), "Typo Id")})
+    _roster(app_module, rid, [(_ep(72), "Typo Id")])
+    assert _epic_of(app_module, "lw1") == _ep(72)
+
+
+def test_suggestion_already_linked_elsewhere_cannot_be_taken(app_module, client):
+    rid = _lobby_setup(app_module, {"lt1": "Blaze"})
+    _roster(app_module, rid, [(_ep(81), "Blaz")])
+    sid = db_one(app_module, "SELECT id FROM epic_name_suggestions WHERE user_id='lt1'")["id"]
+    make_user(app_module, "lt_owner")
+    link_epic(app_module, "lt_owner", _ep(81))
+    login_as(client, "lt1")
+    assert client.post(f"/api/epic/name-suggestions/{sid}", json={"accept": True}).status_code == 409
+    assert _epic_of(app_module, "lt1").startswith("pending-")
+
+
+def test_open_name_suggestion_delays_the_automatic_completion(app_module, client):
+    rid = _lobby_setup(app_module, {"lg1": "Nova"})
+    _roster(app_module, rid, [(_ep(91), "Novaa")])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(-timedelta(minutes=20)), rid))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    _stale, due = app_module._finish_work(conn, datetime.now(timezone.utc))
+    assert rid not in [r["id"] for r in due]                            # 20 Min.: wartet noch
+    _stale, due = app_module._finish_work(conn, datetime.now(timezone.utc) + timedelta(minutes=45))
+    assert rid in [r["id"] for r in due]                                # spätestens nach 60 Min.
+    conn.close()
+
+
+def test_roster_is_read_only_while_needed(app_module, client):
+    rid = _lobby_setup(app_module, {"lq1": ("a" * 32, "Sure")})
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET verified_at = ? WHERE user_id='lq1'", (iso(timedelta(0)),))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    assert not app_module.lobby_roster_wanted(conn, rid)                # alle bestätigt
+    conn.close()
+    rid2 = _lobby_setup(app_module, {"lq2": "OnlyName"})
+    conn = app_module.get_db()
+    assert app_module.lobby_roster_wanted(conn, rid2)
+    conn.close()
+    _roster(app_module, rid2, [(_ep(99), "Somebody")])
+    conn = app_module.get_db()
+    assert not app_module.lobby_roster_wanted(conn, rid2)              # Liste liegt vor
+    conn.close()

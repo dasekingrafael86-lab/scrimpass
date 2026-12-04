@@ -1347,7 +1347,23 @@ window.SP_I18N_EN = {
 "Epic-Name passt nicht": "Epic name doesn't match",
 "Epic-Name gehört einem anderen Spieler": "Epic name belongs to another player",
 "Es liegt kein aktuelles Konto vom SP-Client vor. Starte Fortnite mit laufendem SP-Client.": "The SP-Client hasn't reported a recent account. Start Fortnite with the SP-Client running.",
-"Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage.": "Your Epic account is already matched. Changes need a change request."
+"Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage.": "Your Epic account is already matched. Changes need a change request.",
+"Ist das dein Account?": "Is this your account?",
+"Noch keine Platzierung zuordenbar": "No placement can be assigned yet",
+"Platzierung noch nicht zuordenbar": "Placement can't be assigned yet",
+"Eingetragen ist „{name}“. In dieser Runde hat ein Spieler mit ähnlichem Namen gespielt:": "You entered \"{name}\". A player with a similar name played in this round:",
+"Dein eingetragener Epic-Name „{name}“ kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast – vielleicht hast du ihn geändert?": "The Epic name you entered, \"{name}\", isn't in the lobby. Check that you saved the right Fortnite name – maybe you changed it?",
+"„{name}“ bin ich": "I'm \"{name}\"",
+"Nein, das bin ich nicht": "No, that's not me",
+"Epic-Namen korrigieren": "Correct Epic name",
+"Sicher, dass das dein Account ist? Nochmal klicken": "Sure this is your account? Click again",
+"Alles klar – wir suchen weiter.": "Got it – we'll keep looking.",
+"🔎 Ähnlicher Name in einer deiner Runden – ist das dein Account?": "🔎 Similar name in one of your rounds – is this your account?",
+"In dieser Runde hat ein Spieler mit einem ähnlichen Namen gespielt. Ist das dein Account?": "A player with a similar name played in this round. Is this your account?",
+"Noch keine Platzierung zuordenbar: Dein eingetragener Epic-Name kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast (Profil → Verbindungen).": "No placement can be assigned yet: the Epic name you entered isn't in the lobby. Check that you saved the right Fortnite name (Profile → Connections).",
+"Dein Epic-Konto wird zugeordnet, sobald ein Replay dieser Runde ausgewertet ist – am schnellsten mit dem SP-Client oder indem du dein Replay hochlädst.": "Your Epic account will be matched as soon as a replay of this round has been evaluated – fastest with the SP-Client or by uploading your replay.",
+"Dieser Vorschlag ist nicht mehr offen.": "This suggestion is no longer open.",
+"Dein Epic-Konto ist bereits zugeordnet.": "Your Epic account is already matched."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1356,6 +1372,9 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^In (.+) hat „(.+)“ gespielt – das ähnelt deinem eingetragenen Epic-Namen „(.+)“\. Wenn das dein Account ist, bestätige es mit einem Klick, dann zählt deine Platzierung\.$/, function (_, r, a, b) { return '"' + a + '" played in ' + T(r) + ' – similar to the Epic name you entered, "' + b + '". If this is your account, confirm it with one click and your placement will count.'; }],
+    [/^Dein eingetragener Epic-Name „(.+)“ kommt in der Lobby von (.+) nicht vor – deshalb können wir dir noch keine Platzierung zuordnen\. Prüf, ob dein Fortnite-Name genau so heißt \(vielleicht hast du ihn geändert\?\), und korrigier ihn unter Profil → Verbindungen\.$/, function (_, a, r) { return 'The Epic name you entered, "' + a + '", isn\'t in the lobby of ' + T(r) + ' – so we can\'t assign you a placement yet. Check that your Fortnite name is exactly that (maybe you changed it?) and correct it under Profile → Connections.'; }],
+    [/^„(.+)“ hat ein anderer Spieler genau so eingetragen – es kann dir nicht zugeordnet werden\.$/, '"$1" was entered exactly like that by another player – it can\'t be assigned to you.'],
     [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet – erkannt über den SP-Client\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched – detected by the SP-Client. Your placements and kills are now counted automatically.'],
     [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched. Your placements and kills are now counted automatically.'],
     [/^Eingetragen ist „(.+)“, in Fortnite bist du aber als „(.+)“ angemeldet – so können wir dein Konto nicht zuordnen\. Wenn „(.+)“ dein Konto ist, übernimm es mit einem Klick unter Profil → Verbindungen\.$/, 'You entered "$1", but in Fortnite you are signed in as "$2" – so we can\'t match your account. If "$3" is your account, apply it with one click under Profile → Connections.'],

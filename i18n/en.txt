@@ -1440,3 +1440,20 @@ Epic-Name gehört einem anderen Spieler ||| Epic name belongs to another player
 Es liegt kein aktuelles Konto vom SP-Client vor. Starte Fortnite mit laufendem SP-Client. ||| The SP-Client hasn't reported a recent account. Start Fortnite with the SP-Client running.
 Dieses Epic-Konto ist bereits mit einem anderen ScrimPass-Konto verknüpft. ||| This Epic account is already linked to another ScrimPass account.
 Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage. ||| Your Epic account is already matched. Changes need a change request.
+Ist das dein Account? ||| Is this your account?
+Noch keine Platzierung zuordenbar ||| No placement can be assigned yet
+Platzierung noch nicht zuordenbar ||| Placement can't be assigned yet
+Eingetragen ist „{name}“. In dieser Runde hat ein Spieler mit ähnlichem Namen gespielt: ||| You entered "{name}". A player with a similar name played in this round:
+Dein eingetragener Epic-Name „{name}“ kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast – vielleicht hast du ihn geändert? ||| The Epic name you entered, "{name}", isn't in the lobby. Check that you saved the right Fortnite name – maybe you changed it?
+„{name}“ bin ich ||| I'm "{name}"
+Nein, das bin ich nicht ||| No, that's not me
+Epic-Namen korrigieren ||| Correct Epic name
+Sicher, dass das dein Account ist? Nochmal klicken ||| Sure this is your account? Click again
+Das hat nicht geklappt. ||| That didn't work.
+Alles klar – wir suchen weiter. ||| Got it – we'll keep looking.
+🔎 Ähnlicher Name in einer deiner Runden – ist das dein Account? ||| 🔎 Similar name in one of your rounds – is this your account?
+In dieser Runde hat ein Spieler mit einem ähnlichen Namen gespielt. Ist das dein Account? ||| A player with a similar name played in this round. Is this your account?
+Noch keine Platzierung zuordenbar: Dein eingetragener Epic-Name kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast (Profil → Verbindungen). ||| No placement can be assigned yet: the Epic name you entered isn't in the lobby. Check that you saved the right Fortnite name (Profile → Connections).
+Dein Epic-Konto wird zugeordnet, sobald ein Replay dieser Runde ausgewertet ist – am schnellsten mit dem SP-Client oder indem du dein Replay hochlädst. ||| Your Epic account will be matched as soon as a replay of this round has been evaluated – fastest with the SP-Client or by uploading your replay.
+Dieser Vorschlag ist nicht mehr offen. ||| This suggestion is no longer open.
+Dein Epic-Konto ist bereits zugeordnet. ||| Your Epic account is already matched.
