@@ -618,3 +618,21 @@ def test_battle_royale_solo_round_still_reports_placement(watcher):
     service._check_version = lambda: None
     service.sync_rounds()
     assert 8 not in service.tracker.team_rounds and 8 in service.tracker.rounds
+
+
+def test_api_client_sends_the_fortnite_account_as_headers():
+    sent = {}
+
+    class FakeHttp:
+        def request(self, method, url, headers=None, **kw):
+            sent.update(headers or {})
+            return types.SimpleNamespace(status_code=200)
+
+    api = C.ApiClient("https://example.test", token="tok")
+    api.http = FakeHttp()
+    api._request("GET", "/api/client/matches")
+    assert "X-SP-Epic-Id" not in sent                      # noch nichts im Log
+    api.identity_provider = lambda: {"epicAccountId": "a" * 32, "epicDisplayName": "Kungfu Räfi"}
+    api._request("GET", "/api/client/matches")
+    assert sent["X-SP-Epic-Id"] == "a" * 32
+    assert sent["X-SP-Epic-Name"] == "Kungfu%20R%C3%A4fi"

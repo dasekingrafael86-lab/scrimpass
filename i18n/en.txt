@@ -1417,3 +1417,26 @@ Die Runde wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. Mel
 Das Turnier wurde neu angesetzt und du bist wieder angemeldet. Die genaue Uhrzeit findest du auf der Turnierseite. ||| The tournament has been rescheduled and you're registered again. You'll find the exact time on the tournament page.
 Das Turnier wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. Melde dich einfach wieder an, wenn du dabei sein willst. ||| The tournament has been rescheduled – but you don't have enough tokens to take part. Just sign up again if you want to join.
 Die Runde wurde vom Veranstalter abgesagt. ||| The round was cancelled by the organizer.
+
+# ---------- Epic nur mit Namen eintragen (Dez. 2026) ----------
+Trag einfach deinen Fortnite-Namen ein – den Rest erledigt der SP-Client automatisch. ||| Just enter your Fortnite name – the SP-Client takes care of the rest automatically.
+DEIN FORTNITE-NAME (EPIC-ANZEIGENAME) ||| YOUR FORTNITE NAME (EPIC DISPLAY NAME)
+Genau so, wie er in Fortnite oben rechts steht ||| Exactly as shown in the top right in Fortnite
+Namen eintragen – genau wie in Fortnite (Groß-/Kleinschreibung egal). ||| Enter your name – exactly as in Fortnite (upper/lower case doesn't matter).
+SP-Client installieren und Fortnite einmal starten. ||| Install the SP-Client and start Fortnite once.
+Fertig: Dein Epic-Konto wird automatisch zugeordnet. Passt der Name nicht, sagen wir dir Bescheid. ||| Done: your Epic account is matched automatically. If the name doesn't match, we'll let you know.
+Ich kenne meine Epic-Konto-ID (freiwillig) ||| I know my Epic account ID (optional)
+EPIC-KONTO-ID (OPTIONAL) ||| EPIC ACCOUNT ID (OPTIONAL)
+⏳ Wird zugeordnet, sobald du Fortnite mit laufendem SP-Client startest. ||| ⏳ Will be matched as soon as you start Fortnite with the SP-Client running.
+⚠️ Der SP-Client hat dich in Fortnite als „{seen}“ erkannt – eingetragen ist „{name}“. ||| ⚠️ The SP-Client detected you in Fortnite as "{seen}" – you entered "{name}".
+„{seen}“ ist mein Konto – übernehmen ||| "{seen}" is my account – use it
+Eingetragen ||| Entered
+Namen ändern ||| Change name
+Übernehmen fehlgeschlagen ||| Could not apply
+Epic-Konto zugeordnet ||| Epic account matched
+Epic-Name gespeichert – wird beim Start von Fortnite mit dem SP-Client zugeordnet ||| Epic name saved – it will be matched when you start Fortnite with the SP-Client
+Epic-Name passt nicht ||| Epic name doesn't match
+Epic-Name gehört einem anderen Spieler ||| Epic name belongs to another player
+Es liegt kein aktuelles Konto vom SP-Client vor. Starte Fortnite mit laufendem SP-Client. ||| The SP-Client hasn't reported a recent account. Start Fortnite with the SP-Client running.
+Dieses Epic-Konto ist bereits mit einem anderen ScrimPass-Konto verknüpft. ||| This Epic account is already linked to another ScrimPass account.
+Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage. ||| Your Epic account is already matched. Changes need a change request.

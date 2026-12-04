@@ -1344,16 +1344,19 @@
     const {res, data} = await call('/api/admin/players?' + params.toString());
     if(!res.ok){ el.innerHTML = '<p class="empty">Fehler beim Laden.</p>'; return; }
     const players = data.players || [];
-    const noEpic = players.filter(p => !p.epicAccountId).length;
+    const noEpic = players.filter(p => !p.epicName && !p.epicAccountId).length;
+    const nameOnly = players.filter(p => p.epicName && !p.epicAccountId).length;
     const unconfirmed = players.filter(p => p.epicAccountId && !p.epicVerified).length;
     const mismatch = players.filter(p => (p.registrations || []).some(r => r.epicMismatch)).length;
     document.getElementById('pl-summary').textContent =
-      `${players.length} Spieler` + (noEpic ? ` · ${noEpic} ohne Epic-Konto` : '') + (unconfirmed ? ` · ${unconfirmed} unbestätigt` : '')
+      `${players.length} Spieler` + (noEpic ? ` · ${noEpic} ohne Epic-Konto` : '') + (nameOnly ? ` · ${nameOnly} nur Name (ID wird zugeordnet)` : '') + (unconfirmed ? ` · ${unconfirmed} unbestätigt` : '')
       + (mismatch ? ` · ${mismatch} mit nicht zugeordneter Spieler-ID` : '');
     if(players.length === 0){ el.innerHTML = '<p class="empty">Keine Spieler gefunden.</p>'; return; }
     const filtered = !!sel.value;
     const status = p => !p.epicAccountId
-      ? '<span class="payout-warn">kein Epic-Konto</span>'
+      ? (p.epicName
+          ? '<span class="status-pill">nur Name</span><div class="match-meta">ID folgt über SP-Client</div>'
+          : '<span class="payout-warn">kein Epic-Konto</span>')
       : (p.epicVerified
           ? `<span class="status-pill completed">✓ bestätigt</span><div class="match-meta">${p.epicSource === 'oauth' ? 'per Epic-Login' : 'per Video'}</div>`
           : '<span class="status-pill">unbestätigt</span><div class="match-meta">selbst eingetragen</div>');
@@ -1372,7 +1375,7 @@
       <tbody>${players.map(p => `<tr>
         <td><b>${escapeHtml(p.username || p.userId)}</b>${p.banned ? ' <span class="banned-tag">🚫 Gesperrt</span>' : ''}<div class="match-meta"><code>${escapeHtml(p.userId)}</code></div></td>
         <td>${p.epicName ? escapeHtml(p.epicName) : '<span class="pl-none">–</span>'}</td>
-        <td>${p.epicAccountId ? `<code>${escapeHtml(p.epicAccountId)}</code><button class="pl-copy" data-copy="${escapeHtml(p.epicAccountId)}" title="Konto-ID kopieren">⧉</button>` : '<span class="pl-none">–</span>'}</td>
+        <td>${p.epicAccountId ? `<code>${escapeHtml(p.epicAccountId)}</code><button class="pl-copy" data-copy="${escapeHtml(p.epicAccountId)}" title="Konto-ID kopieren">⧉</button>` : (p.epicName ? '<span class="pl-none">noch nicht zugeordnet</span>' : '<span class="pl-none">–</span>')}</td>
         <td>${status(p)}</td>
         <td>${regs(p)}</td>
       </tr>`).join('')}</tbody></table>`;
@@ -1407,7 +1410,8 @@
         </div>
         <div style="display:grid; gap:4px; margin:10px 0; font-size:13px;">
           <div>Epic-Name: <b>${escapeHtml(v.epicName || '–')}</b></div>
-          <div>Epic-Konto-ID: <code>${escapeHtml(v.epicAccountId)}</code></div>
+          <div>Epic-Konto-ID: ${v.epicAccountId ? `<code>${escapeHtml(v.epicAccountId)}</code>` : '<span class="payout-warn">noch nicht zugeordnet – beim Bestätigen aus dem Video übernehmen</span>'}</div>
+          ${v.status === 'pending' && !v.epicAccountId ? `<input data-ev-id="${v.id}" placeholder="Epic-Konto-ID aus dem Video (32 Zeichen)" style="font-family:ui-monospace,Menlo,monospace; width:100%; max-width:420px; background:#000; border:1px solid var(--border-strong); border-radius:7px; padding:8px 10px; color:var(--text); font-size:13px;">` : ''}
           ${v.note ? `<div>Notiz: ${escapeHtml(v.note)}</div>` : ''}
         </div>
         ${v.videoUrl ? `<video src="${v.videoUrl}" controls preload="metadata" style="width:100%; max-height:420px; border-radius:10px; background:#000;"></video>
@@ -1421,8 +1425,11 @@
       </div>
     `).join('');
     el.querySelectorAll('[data-ev-approve]').forEach(b => b.addEventListener('click', async () => {
+      const idInput = el.querySelector(`[data-ev-id="${b.dataset.evApprove}"]`);
+      const epicAccountId = idInput ? idInput.value.trim() : '';
+      if(idInput && !epicAccountId){ alert('Trag zuerst die Epic-Konto-ID aus dem Video ein.'); idInput.focus(); return; }
       const {ok} = await askConfirm({title: 'Epic-Konto bestätigen?', text: 'Nur bestätigen, wenn Epic-Konto-ID, Name und Fortnite-Lobby im Video eindeutig zusammenpassen.'});
-      if(ok) decideEpicVerification(b.dataset.evApprove, 'approve', '');
+      if(ok) decideEpicVerification(b.dataset.evApprove, 'approve', '', epicAccountId);
     }));
     el.querySelectorAll('[data-ev-reject]').forEach(b => b.addEventListener('click', async () => {
       const {ok, reason} = await askConfirm({title: 'Bestätigung ablehnen?', text: 'Der Spieler sieht deinen Grund und kann ein neues Video einreichen.', withReason: true});
@@ -1432,9 +1439,9 @@
   function linkHost(url){
     try { return new URL(url).hostname; } catch(e){ return 'unbekannt'; }
   }
-  async function decideEpicVerification(id, decision, note){
+  async function decideEpicVerification(id, decision, note, epicAccountId){
     const {res, data} = await call(`/api/admin/epic-verifications/${id}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({decision, note}),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({decision, note, epicAccountId}),
     });
     if(!res.ok){ alert(data.error || 'Fehler.'); return; }
     loadEpicVerifications();

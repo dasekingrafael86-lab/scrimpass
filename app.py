@@ -120,6 +120,30 @@ EPIC_VERIFY_TOTAL_BYTES = 300 * 1024 * 1024
 SUPPORT_EMAIL = "scrimpass.spprt@gmail.com"
 # Epic-Konto-IDs sind 32 Hex-Zeichen.
 EPIC_ACCOUNT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+# Wer sein Epic-Konto nur mit dem Anzeigenamen einträgt, bekommt bis zur
+# Zuordnung einen Platzhalter statt der Konto-ID ("pending-" + Zufall). Er passt
+# nie zu einer echten ID (kein 32-stelliges Hex), zählt also in keiner
+# Auswertung -- bis der SP-Client das in Fortnite angemeldete Konto meldet und
+# der Name passt (siehe reconcile_epic_identity) oder der Admin die ID bei der
+# Video-Prüfung einträgt.
+EPIC_PENDING_PREFIX = "pending-"
+
+
+def epic_id_known(value):
+    """True, wenn eine Epic-Konto-ID hinterlegt ist (kein Platzhalter)."""
+    value = str(value or "").strip()
+    return bool(value) and not value.startswith(EPIC_PENDING_PREFIX)
+
+
+def new_pending_epic_id():
+    return EPIC_PENDING_PREFIX + secrets.token_hex(16)
+
+
+def public_epic_id(value):
+    """Konto-ID für Ausgaben -- None, solange nur der Platzhalter da ist."""
+    return str(value).lower() if epic_id_known(value) else None
+
+
 # Zusammenhängende Hex-Folgen in einer Eingabe; Leerzeichen und Bindestriche
 # dazwischen zählen mit ("e7d1 c2b3-..."), alles andere trennt.
 _HEX_RUN_RE = re.compile(r"[0-9a-f](?:[\s-]*[0-9a-f])*")
@@ -1603,6 +1627,13 @@ def init_db():
         conn.execute("ALTER TABLE epic_connections ADD COLUMN source TEXT NOT NULL DEFAULT 'oauth'")
     except sqlite3.OperationalError:
         pass
+    # Zuletzt vom SP-Client gemeldetes Fortnite-Konto, wenn es NICHT zum
+    # eingetragenen Namen passte -- der Spieler kann es mit einem Klick übernehmen.
+    for col in ("seen_epic_id", "seen_name", "seen_at"):
+        try:
+            conn.execute(f"ALTER TABLE epic_connections ADD COLUMN {col} TEXT")
+        except sqlite3.OperationalError:
+            pass
     try:
         conn.execute("ALTER TABLE epic_connections ADD COLUMN verified_at TEXT")
         # Alle bis dahin bestehenden Verknüpfungen kamen über den Epic-Login.
@@ -3511,17 +3542,26 @@ def link_epic_account(conn, user_id, account_id, display_name, verified=True):
     current = conn.execute(
         "SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (user_id,)
     ).fetchone()
-    if current is not None and current["epic_account_id"].lower() != account_id.lower():
+    current_pending = current is not None and not epic_id_known(current["epic_account_id"])
+    if (current is not None and not current_pending
+            and current["epic_account_id"].lower() != account_id.lower()):
         return "locked"
     if not verified:
         # Auch derselbe Anzeigename (Groß-/Kleinschreibung egal) darf nur an EINEM
-        # Konto hängen. Ein Epic-Login ist davon ausgenommen: er beweist das Konto.
+        # Konto hängen, dessen ID schon feststeht. Ein Epic-Login ist davon
+        # ausgenommen: er beweist das Konto. Zwei nur mit Namen eingetragene
+        # Konten dürfen denselben Namen haben -- zugeordnet wird er dem, dessen
+        # SP-Client das Konto in Fortnite nachweist (siehe fill_epic_account_id).
         key = epic_name_key(display_name)
         for row in conn.execute(
-            "SELECT display_name FROM epic_connections WHERE user_id != ?", (user_id,)
+            "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id != ?", (user_id,)
         ).fetchall():
-            if epic_name_key(row["display_name"]) == key:
+            if epic_name_key(row["display_name"]) == key and epic_id_known(row["epic_account_id"]):
                 return "name_taken"
+    if current_pending:
+        # Nur Name eingetragen, noch nichts zugeordnet: einfach ersetzen.
+        conn.execute("DELETE FROM epic_connections WHERE user_id = ?", (user_id,))
+        close_epic_verifications(conn, user_id, "closed", "Epic-Konto neu eingetragen")
     if other:
         # Der echte Besitzer hat sich per Epic-Login ausgewiesen -- der nur
         # eingetippte Eintrag am fremden Konto weicht.
@@ -3555,6 +3595,8 @@ def link_epic_account(conn, user_id, account_id, display_name, verified=True):
     if verified:
         # Per Login bestätigt -- ein angefangenes Video-Verfahren ist erledigt.
         close_epic_verifications(conn, user_id, "closed", "Per Epic-Login bestätigt")
+    if epic_id_known(account_id):
+        drop_pending_name_duplicates(conn, user_id, display_name)
     conn.commit()
     row = conn.execute("SELECT referred_by FROM users WHERE id = ?", (user_id,)).fetchone()
     if row and row["referred_by"]:
@@ -3586,14 +3628,16 @@ def api_connections():
                 "discordId": row["discord_id"],
             }
         row = conn.execute(
-            "SELECT epic_account_id, display_name, source, verified_at FROM epic_connections WHERE user_id = ?",
+            "SELECT epic_account_id, display_name, source, verified_at, seen_name FROM epic_connections WHERE user_id = ?",
             (user_id,),
         ).fetchone()
         if row:
             epic_data = {
                 "connected": True,
                 "username": row["display_name"],
-                "epicAccountId": row["epic_account_id"],
+                "epicAccountId": public_epic_id(row["epic_account_id"]),
+                "idKnown": epic_id_known(row["epic_account_id"]),
+                "seenName": (row["seen_name"] if not epic_id_known(row["epic_account_id"]) else None),
                 "source": row["source"],
                 "verified": bool(row["verified_at"]),
                 "verificationStatus": epic_verification_state(conn, user_id)["status"],
@@ -3657,9 +3701,14 @@ def api_epic_manual_link():
     if not 3 <= len(display_name) <= 32:
         return jsonify({"error": "Bitte gib deinen Epic-Anzeigenamen an – so, wie er in Fortnite angezeigt wird (3 bis 32 Zeichen).",
                         "code": "epic_name_invalid"}), 400
-    account_id, id_error = parse_epic_account_id(data.get("accountId"), display_name)
-    if id_error:
-        return jsonify({"error": id_error, "code": "epic_id_invalid"}), 400
+    # Die Konto-ID ist freiwillig: ohne sie wird sie beim ersten Match mit dem
+    # SP-Client anhand des Namens zugeordnet (siehe fill_epic_account_id).
+    if str(data.get("accountId") or "").strip():
+        account_id, id_error = parse_epic_account_id(data.get("accountId"), display_name)
+        if id_error:
+            return jsonify({"error": id_error, "code": "epic_id_invalid"}), 400
+    else:
+        account_id = new_pending_epic_id()
     conn = get_db()
     outcome = link_epic_account(conn, user_id, account_id, display_name, verified=False)
     conn.close()
@@ -3678,7 +3727,7 @@ def api_epic_manual_link():
             "error": "Mit deinem Konto ist bereits ein anderes Epic-Konto verknüpft. Ändern geht über eine Änderungsanfrage (Profil → Verbindungen → Änderung anfragen).",
             "code": "epic_support",
         }), 400
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "idKnown": epic_id_known(account_id)})
 
 
 def epic_name_key(name):
@@ -5917,6 +5966,18 @@ def api_client_matches():
         conn.close()
         return jsonify({"matches": [], "clientOutdated": True, "minVersion": MIN_CLIENT_VERSION})
     conn = get_db()
+    # Ab 1.0.7 schickt der Client bei jeder Abfrage das in Fortnite angemeldete
+    # Konto mit -- ein nur mit Namen eingetragenes Epic-Konto ist damit schon
+    # zugeordnet, sobald Fortnite einmal lief, nicht erst im ersten Turnierspiel.
+    header_id = request.headers.get("X-SP-Epic-Id")
+    if header_id:
+        try:
+            if reconcile_epic_identity(conn, user_id, header_id,
+                                       urllib.parse.unquote(request.headers.get("X-SP-Epic-Name") or "")):
+                conn.commit()
+        except Exception:
+            app.logger.exception("Epic-Abgleich über /api/client/matches fehlgeschlagen")
+            conn.rollback()
     rows = conn.execute(
         """
         SELECT scrim_rounds.*, scrim_participants.checked_in_at AS checked_in_at,
@@ -6093,6 +6154,14 @@ def reconcile_epic_identity(conn, user_id, account_id, display_name):
         (user_id,)).fetchone()
     if not link:
         return None
+    if not epic_id_known(link["epic_account_id"]):
+        # Nur der Name ist eingetragen: passt er zum angemeldeten Konto, steht die
+        # ID damit fest. Sonst merken, was angemeldet war -- der Spieler kann es
+        # im Profil mit einem Klick übernehmen (z. B. bei einem Tippfehler).
+        if name and epic_name_key(name) == epic_name_key(link["display_name"] or ""):
+            return "filled" if fill_epic_account_id(conn, user_id, account_id, name, "client") else "mismatch"
+        note_seen_epic_account(conn, user_id, account_id, name, link["display_name"])
+        return "mismatch"
     if link["epic_account_id"].lower() == account_id:
         if name and name != link["display_name"]:
             conn.execute("UPDATE epic_connections SET display_name = ? WHERE user_id = ?", (name, user_id))
@@ -6124,6 +6193,120 @@ def reconcile_epic_identity(conn, user_id, account_id, display_name):
                            user_id, link["epic_account_id"], account_id, name)
         return "corrected"
     return "mismatch"
+
+
+def drop_pending_name_duplicates(conn, user_id, display_name):
+    """Ein Name gehört jetzt nachweislich zu user_id: andere Konten, die denselben
+    Namen nur eingetippt haben (noch ohne ID), verlieren ihren Eintrag."""
+    key = epic_name_key(display_name)
+    for row in conn.execute(
+        "SELECT user_id, epic_account_id, display_name FROM epic_connections WHERE user_id != ?", (user_id,)
+    ).fetchall():
+        if epic_id_known(row["epic_account_id"]) or epic_name_key(row["display_name"]) != key:
+            continue
+        conn.execute("DELETE FROM epic_connections WHERE user_id = ?", (row["user_id"],))
+        close_epic_verifications(conn, row["user_id"], "closed", "Epic-Name gehört einem anderen Konto")
+        create_notification(
+            conn, row["user_id"], "epic_removed", "Epic-Name gehört einem anderen Spieler",
+            f"Der Epic-Name „{row['display_name']}“ wurde gerade einem anderen ScrimPass-Konto zugeordnet: "
+            f"Dessen SP-Client hat nachgewiesen, dass er in Fortnite mit diesem Konto spielt. Dein Eintrag "
+            f"wurde deshalb entfernt. Trag bitte deinen eigenen Epic-Namen ein (Profil → Verbindungen).",
+            link="profile:connections")
+
+
+def fill_epic_account_id(conn, user_id, account_id, name, source):
+    """Setzt die echte Konto-ID bei einer nur mit Namen eingetragenen Verknüpfung.
+    False, wenn die ID schon an einem anderen ScrimPass-Konto hängt. Committet
+    nicht selbst."""
+    account_id = account_id.lower()
+    link = conn.execute(
+        "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+    if not link or epic_id_known(link["epic_account_id"]):
+        return False
+    other = conn.execute(
+        "SELECT user_id FROM epic_connections WHERE lower(epic_account_id) = ? AND user_id != ?",
+        (account_id, user_id)).fetchone()
+    if other:
+        note_seen_epic_account(conn, user_id, account_id, name, link["display_name"], taken=True)
+        return False
+    try:
+        conn.execute(
+            "UPDATE epic_connections SET epic_account_id = ?, display_name = ?, "
+            "seen_epic_id = NULL, seen_name = NULL, seen_at = NULL WHERE user_id = ?",
+            (account_id, name or link["display_name"], user_id))
+    except sqlite3.IntegrityError:
+        return False
+    # Ein schon eingereichtes Bestätigungsvideo gilt weiter -- jetzt für die echte ID.
+    conn.execute(
+        "UPDATE epic_verifications SET epic_account_id = ? WHERE user_id = ? AND lower(epic_account_id) = lower(?)",
+        (account_id, user_id, link["epic_account_id"]))
+    conn.execute(
+        "UPDATE scrim_participants SET epic_mismatch = 0 WHERE user_id = ? AND round_id IN "
+        "(SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
+    drop_pending_name_duplicates(conn, user_id, name or link["display_name"])
+    create_notification(
+        conn, user_id, "epic_filled", "Epic-Konto zugeordnet",
+        f"Dein Epic-Konto „{name or link['display_name']}“ ist jetzt eindeutig zugeordnet"
+        + (" – erkannt über den SP-Client." if source == "client" else ".")
+        + " Deine Platzierungen und Kills werden ab jetzt automatisch gewertet.",
+        link="profile:connections")
+    app.logger.info("Epic-ID von %s zugeordnet (%s, Name %r, Quelle %s).", user_id, account_id, name, source)
+    return True
+
+
+def note_seen_epic_account(conn, user_id, account_id, name, linked_name, taken=False):
+    """Der SP-Client meldet ein Fortnite-Konto, das nicht zum eingetragenen Namen
+    passt. Gemerkt wird es zum Übernehmen per Klick; benachrichtigt wird einmal
+    pro gemeldetem Konto."""
+    row = conn.execute("SELECT seen_epic_id FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+    if not row:
+        return
+    first = (row["seen_epic_id"] or "").lower() != account_id.lower()
+    conn.execute("UPDATE epic_connections SET seen_epic_id = ?, seen_name = ?, seen_at = ? WHERE user_id = ?",
+                 (None if taken else account_id.lower(), None if taken else name, now_iso(), user_id))
+    if not first:
+        return
+    if taken:
+        text = (f"Das in Fortnite angemeldete Konto „{name or '?'}“ ist bereits mit einem anderen ScrimPass-Konto "
+                f"verknüpft. Wenn es wirklich deins ist, melde dich über den Support.")
+    else:
+        text = (f"Eingetragen ist „{linked_name}“, in Fortnite bist du aber als „{name or '?'}“ angemeldet – "
+                f"so können wir dein Konto nicht zuordnen. Wenn „{name or '?'}“ dein Konto ist, übernimm es mit "
+                f"einem Klick unter Profil → Verbindungen.")
+    create_notification(conn, user_id, "epic_name_mismatch", "Epic-Name passt nicht", text,
+                        link="profile:connections")
+
+
+@app.route("/api/epic/adopt-seen", methods=["POST"])
+@limiter.limit("20 per hour")
+@login_required
+def api_epic_adopt_seen():
+    """Übernimmt das vom SP-Client zuletzt gemeldete Fortnite-Konto (ID + Name),
+    solange noch keine ID zugeordnet ist."""
+    user_id = session["user_id"]
+    conn = get_db()
+    try:
+        link = conn.execute(
+            "SELECT epic_account_id, seen_epic_id, seen_name, seen_at FROM epic_connections WHERE user_id = ?",
+            (user_id,)).fetchone()
+        if not link:
+            return jsonify({"error": "Trag zuerst dein Epic-Konto ein.", "code": "epic_not_linked"}), 400
+        if epic_id_known(link["epic_account_id"]):
+            return jsonify({"error": "Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage.",
+                            "code": "epic_support"}), 400
+        seen_at = parse_iso(link["seen_at"]) if link["seen_at"] else None
+        if (not EPIC_ACCOUNT_ID_RE.match(link["seen_epic_id"] or "") or not seen_at
+                or datetime.now(timezone.utc) - seen_at > timedelta(days=14)):
+            return jsonify({"error": "Es liegt kein aktuelles Konto vom SP-Client vor. Starte Fortnite mit laufendem SP-Client.",
+                            "code": "nothing_seen"}), 400
+        if not fill_epic_account_id(conn, user_id, link["seen_epic_id"], link["seen_name"], "adopted"):
+            conn.commit()
+            return jsonify({"error": "Dieses Epic-Konto ist bereits mit einem anderen ScrimPass-Konto verknüpft.",
+                            "code": "epic_taken"}), 409
+        conn.commit()
+        return jsonify({"ok": True})
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------------------
@@ -6457,7 +6640,7 @@ def api_client_report(round_id):
         }), 409
     if identity:
         pass                              # Konto belegt (ggf. eben korrigiert)
-    elif hint:
+    elif hint and epic_id_known(link["epic_account_id"]):
         if not epic_hint_matches(link["epic_account_id"], hint):
             flag_epic_mismatch(conn, round_row, user_id)
             conn.commit()
@@ -6589,7 +6772,7 @@ def api_client_upload_replay(round_id):
     try:
         identity = reconcile_epic_identity(conn, user_id, request.form.get("epicAccountId"),
                                            request.form.get("epicDisplayName"))
-        if identity in ("ok", "corrected"):
+        if identity in ("ok", "corrected", "filled"):
             epic_hint = normalize_epic_hint(request.form.get("epicAccountId")) or epic_hint
         if session_id and identity != "mismatch":
             record_client_session(conn, round_row, user_id, session_id,
@@ -9787,7 +9970,7 @@ def api_admin_epic_verifications():
     return jsonify({"verifications": [
         {
             "id": r["id"], "userId": r["user_id"], "username": r["username"],
-            "epicAccountId": r["epic_account_id"], "epicName": r["epic_name"],
+            "epicAccountId": public_epic_id(r["epic_account_id"]), "epicName": r["epic_name"],
             "stillLinked": bool(r["linked_epic_id"] and r["linked_epic_id"].lower() == r["epic_account_id"].lower()),
             "status": r["status"], "submittedAt": r["submitted_at"],
             "reviewedAt": r["reviewed_at"], "note": r["note"],
@@ -9826,6 +10009,19 @@ def api_admin_epic_verification_decide(verification_id):
         conn.close()
         return jsonify({"error": "Darüber wurde schon entschieden."}), 400
     if decision == "approve":
+        if not epic_id_known(row["epic_account_id"]):
+            # Nur der Name war eingetragen: der Admin übernimmt die Konto-ID aus dem Video.
+            account_id, id_error = parse_epic_account_id(data.get("epicAccountId"))
+            if id_error:
+                conn.close()
+                return jsonify({"error": "Trag die Epic-Konto-ID aus dem Video ein: " + id_error,
+                                "code": "epic_id_required"}), 400
+            if not fill_epic_account_id(conn, row["user_id"], account_id, None, "video"):
+                conn.rollback()
+                conn.close()
+                return jsonify({"error": "Diese Konto-ID ist bereits mit einem anderen ScrimPass-Konto verknüpft "
+                                         "oder dem Spieler ist inzwischen schon eine ID zugeordnet."}), 400
+            row = conn.execute("SELECT * FROM epic_verifications WHERE id = ?", (verification_id,)).fetchone()
         cur = conn.execute(
             "UPDATE epic_connections SET verified_at = ? WHERE user_id = ? AND lower(epic_account_id) = lower(?)",
             (now_iso(), row["user_id"], row["epic_account_id"]),
@@ -9979,7 +10175,7 @@ def api_admin_players():
                 evs = [e for e in evs if e["open"]]      # ohne Filter nur aktuelle Anmeldungen
             players.append({
                 "userId": r["id"], "username": r["username"], "banned": bool(r["banned"]),
-                "epicName": r["display_name"], "epicAccountId": r["epic_account_id"],
+                "epicName": r["display_name"], "epicAccountId": public_epic_id(r["epic_account_id"]),
                 "epicSource": r["source"], "epicVerified": bool(r["verified_at"]),
                 "registrations": evs,
             })
@@ -10057,7 +10253,7 @@ def api_admin_support_list():
             round_name = round_display_name(r) + f" (#{r['round_id']})"
         out.append({
             "id": r["id"], "userId": r["user_id"], "username": r["username"],
-            "epicName": r["epic_name"], "epicAccountId": r["epic_account_id"],
+            "epicName": r["epic_name"], "epicAccountId": public_epic_id(r["epic_account_id"]),
             "roundId": r["round_id"], "roundName": round_name, "topic": r["topic"],
             "subject": r["subject"], "message": r["message"], "status": r["status"],
             "reply": r["reply"], "createdAt": r["created_at"], "repliedAt": r["replied_at"],
@@ -10122,7 +10318,7 @@ def api_admin_epic_change_requests():
             taken_by = (other["username"] or "ein anderes Konto") if other else None
         out.append({
             "id": r["id"], "userId": r["user_id"], "username": r["username"], "kind": r["kind"],
-            "currentEpicId": r["linked_id"] or r["current_epic_id"], "currentName": r["linked_name"] or r["current_name"],
+            "currentEpicId": public_epic_id(r["linked_id"] or r["current_epic_id"]), "currentName": r["linked_name"] or r["current_name"],
             "currentVerified": bool(r["linked_verified"]),
             "newEpicId": r["new_epic_id"], "newName": r["new_name"], "message": r["message"],
             "status": r["status"], "createdAt": r["created_at"], "decidedAt": r["decided_at"], "note": r["note"],
@@ -10229,7 +10425,7 @@ def api_admin_epic_links():
     conn.close()
     return jsonify({"links": [
         {
-            "userId": r["user_id"], "username": r["username"], "epicAccountId": r["epic_account_id"],
+            "userId": r["user_id"], "username": r["username"], "epicAccountId": public_epic_id(r["epic_account_id"]),
             "epicName": r["display_name"], "source": r["source"], "verified": bool(r["verified_at"]),
             "connectedAt": r["connected_at"],
         }

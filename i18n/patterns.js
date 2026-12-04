@@ -5,6 +5,11 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet – erkannt über den SP-Client\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched – detected by the SP-Client. Your placements and kills are now counted automatically.'],
+    [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched. Your placements and kills are now counted automatically.'],
+    [/^Eingetragen ist „(.+)“, in Fortnite bist du aber als „(.+)“ angemeldet – so können wir dein Konto nicht zuordnen\. Wenn „(.+)“ dein Konto ist, übernimm es mit einem Klick unter Profil → Verbindungen\.$/, 'You entered "$1", but in Fortnite you are signed in as "$2" – so we can\'t match your account. If "$3" is your account, apply it with one click under Profile → Connections.'],
+    [/^Das in Fortnite angemeldete Konto „(.+)“ ist bereits mit einem anderen ScrimPass-Konto verknüpft\. Wenn es wirklich deins ist, melde dich über den Support\.$/, 'The account "$1" signed in to Fortnite is already linked to another ScrimPass account. If it really is yours, contact support.'],
+    [/^Der Epic-Name „(.+)“ wurde gerade einem anderen ScrimPass-Konto zugeordnet: Dessen SP-Client hat nachgewiesen, dass er in Fortnite mit diesem Konto spielt\. Dein Eintrag wurde deshalb entfernt\. Trag bitte deinen eigenen Epic-Namen ein \(Profil → Verbindungen\)\.$/, 'The Epic name "$1" was just matched to another ScrimPass account: its SP-Client proved that it plays Fortnite with this account. Your entry has therefore been removed. Please enter your own Epic name (Profile → Connections).'],
     [/^(.+) hat dich zu "(.+)" eingeladen\.$/, '$1 invited you to "$2".'],
     [/^Runde #(\d+) startet in (\d+) Min\.$/, 'Round #$1 starts in $2 min.'],
     [/^Runde #(\d+) wurde abgesagt$/, 'Round #$1 has been cancelled'],

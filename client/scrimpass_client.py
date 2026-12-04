@@ -56,6 +56,7 @@ import webbrowser
 from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from urllib.parse import quote
 
 import pystray
 import requests
@@ -548,12 +549,26 @@ class ApiClient:
         self.api_base = api_base.rstrip("/")
         self.token = token
         self.http = requests.Session()
+        # Liefert das in Fortnite angemeldete Konto ({"epicAccountId", "epicDisplayName"});
+        # geht bei jeder Anfrage als Header mit, damit der Server ein nur mit
+        # Namen eingetragenes Epic-Konto sofort zuordnen kann.
+        self.identity_provider = None
 
     def _request(self, method, path, **kwargs):
         headers = kwargs.pop("headers", {})
         headers[CLIENT_VERSION_HEADER] = CLIENT_VERSION
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
+            ident = {}
+            try:
+                ident = self.identity_provider() if self.identity_provider else {}
+            except Exception:
+                ident = {}
+            if ident.get("epicAccountId"):
+                headers["X-SP-Epic-Id"] = ident["epicAccountId"]
+                if ident.get("epicDisplayName"):
+                    # Header sind nur ASCII -- Namen mit Umlauten o. Ä. URL-kodiert.
+                    headers["X-SP-Epic-Name"] = quote(ident["epicDisplayName"], safe="")
         kwargs.setdefault("timeout", 15)
         res = self.http.request(method, f"{self.api_base}{path}", headers=headers, **kwargs)
         if res.status_code == 401 and self.token:
@@ -796,6 +811,7 @@ class Service:
         self.on_notify = on_notify  # callback(titel, text) für Tray-Hinweise
         self.tracker = MatchTracker(self._report_async, on_match_start=self._on_match_start,
                                     on_result_info=self._report_async)
+        self.api.identity_provider = self.tracker.identity
         self._replay_baseline_mtime = 0.0
         # Alle Runden, für die dieser Spieler angemeldet ist (auch schon gemeldete
         # oder zu spät aktivierte) -- Grundlage für den Replay-Wächter.

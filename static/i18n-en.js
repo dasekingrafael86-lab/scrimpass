@@ -1327,7 +1327,27 @@ window.SP_I18N_EN = {
 "Die Runde wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. Melde dich einfach wieder an, wenn du dabei sein willst.": "The round has been rescheduled – but you don't have enough tokens to take part. Just sign up again if you want to join.",
 "Das Turnier wurde neu angesetzt und du bist wieder angemeldet. Die genaue Uhrzeit findest du auf der Turnierseite.": "The tournament has been rescheduled and you're registered again. You'll find the exact time on the tournament page.",
 "Das Turnier wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. Melde dich einfach wieder an, wenn du dabei sein willst.": "The tournament has been rescheduled – but you don't have enough tokens to take part. Just sign up again if you want to join.",
-"Die Runde wurde vom Veranstalter abgesagt.": "The round was cancelled by the organizer."
+"Die Runde wurde vom Veranstalter abgesagt.": "The round was cancelled by the organizer.",
+"Trag einfach deinen Fortnite-Namen ein – den Rest erledigt der SP-Client automatisch.": "Just enter your Fortnite name – the SP-Client takes care of the rest automatically.",
+"DEIN FORTNITE-NAME (EPIC-ANZEIGENAME)": "YOUR FORTNITE NAME (EPIC DISPLAY NAME)",
+"Genau so, wie er in Fortnite oben rechts steht": "Exactly as shown in the top right in Fortnite",
+"Namen eintragen – genau wie in Fortnite (Groß-/Kleinschreibung egal).": "Enter your name – exactly as in Fortnite (upper/lower case doesn't matter).",
+"SP-Client installieren und Fortnite einmal starten.": "Install the SP-Client and start Fortnite once.",
+"Fertig: Dein Epic-Konto wird automatisch zugeordnet. Passt der Name nicht, sagen wir dir Bescheid.": "Done: your Epic account is matched automatically. If the name doesn't match, we'll let you know.",
+"Ich kenne meine Epic-Konto-ID (freiwillig)": "I know my Epic account ID (optional)",
+"EPIC-KONTO-ID (OPTIONAL)": "EPIC ACCOUNT ID (OPTIONAL)",
+"⏳ Wird zugeordnet, sobald du Fortnite mit laufendem SP-Client startest.": "⏳ Will be matched as soon as you start Fortnite with the SP-Client running.",
+"⚠️ Der SP-Client hat dich in Fortnite als „{seen}“ erkannt – eingetragen ist „{name}“.": "⚠️ The SP-Client detected you in Fortnite as \"{seen}\" – you entered \"{name}\".",
+"„{seen}“ ist mein Konto – übernehmen": "\"{seen}\" is my account – use it",
+"Eingetragen": "Entered",
+"Namen ändern": "Change name",
+"Übernehmen fehlgeschlagen": "Could not apply",
+"Epic-Konto zugeordnet": "Epic account matched",
+"Epic-Name gespeichert – wird beim Start von Fortnite mit dem SP-Client zugeordnet": "Epic name saved – it will be matched when you start Fortnite with the SP-Client",
+"Epic-Name passt nicht": "Epic name doesn't match",
+"Epic-Name gehört einem anderen Spieler": "Epic name belongs to another player",
+"Es liegt kein aktuelles Konto vom SP-Client vor. Starte Fortnite mit laufendem SP-Client.": "The SP-Client hasn't reported a recent account. Start Fortnite with the SP-Client running.",
+"Dein Epic-Konto ist bereits zugeordnet. Ändern geht über eine Änderungsanfrage.": "Your Epic account is already matched. Changes need a change request."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1336,6 +1356,11 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet – erkannt über den SP-Client\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched – detected by the SP-Client. Your placements and kills are now counted automatically.'],
+    [/^Dein Epic-Konto „(.+)“ ist jetzt eindeutig zugeordnet\. Deine Platzierungen und Kills werden ab jetzt automatisch gewertet\.$/, 'Your Epic account "$1" is now matched. Your placements and kills are now counted automatically.'],
+    [/^Eingetragen ist „(.+)“, in Fortnite bist du aber als „(.+)“ angemeldet – so können wir dein Konto nicht zuordnen\. Wenn „(.+)“ dein Konto ist, übernimm es mit einem Klick unter Profil → Verbindungen\.$/, 'You entered "$1", but in Fortnite you are signed in as "$2" – so we can\'t match your account. If "$3" is your account, apply it with one click under Profile → Connections.'],
+    [/^Das in Fortnite angemeldete Konto „(.+)“ ist bereits mit einem anderen ScrimPass-Konto verknüpft\. Wenn es wirklich deins ist, melde dich über den Support\.$/, 'The account "$1" signed in to Fortnite is already linked to another ScrimPass account. If it really is yours, contact support.'],
+    [/^Der Epic-Name „(.+)“ wurde gerade einem anderen ScrimPass-Konto zugeordnet: Dessen SP-Client hat nachgewiesen, dass er in Fortnite mit diesem Konto spielt\. Dein Eintrag wurde deshalb entfernt\. Trag bitte deinen eigenen Epic-Namen ein \(Profil → Verbindungen\)\.$/, 'The Epic name "$1" was just matched to another ScrimPass account: its SP-Client proved that it plays Fortnite with this account. Your entry has therefore been removed. Please enter your own Epic name (Profile → Connections).'],
     [/^(.+) hat dich zu "(.+)" eingeladen\.$/, '$1 invited you to "$2".'],
     [/^Runde #(\d+) startet in (\d+) Min\.$/, 'Round #$1 starts in $2 min.'],
     [/^Runde #(\d+) wurde abgesagt$/, 'Round #$1 has been cancelled'],

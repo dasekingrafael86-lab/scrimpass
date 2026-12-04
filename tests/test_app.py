@@ -6582,3 +6582,124 @@ def test_the_deleted_nosam_tournament_is_rebuilt_from_the_players_notifications(
     # und wird danach nicht noch einmal angelegt
     app_module.recover_deleted_nosam_tournament()
     assert len(client.get("/api/admin/deleted").get_json()["deleted"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Epic-Konto nur mit dem Namen eintragen -- die ID ordnet der SP-Client zu
+# ---------------------------------------------------------------------------
+
+def _client_get_matches(client, token, epic_id, name, version="1.0.7"):
+    from urllib.parse import quote
+    return client.get("/api/client/matches", headers={
+        "Authorization": f"Bearer {token}", "X-ScrimPass-Client-Version": version,
+        "X-SP-Epic-Id": epic_id, "X-SP-Epic-Name": quote(name, safe="")})
+
+
+def test_epic_name_only_link_is_filled_by_the_client(app_module, client):
+    make_user(app_module, "n1")
+    login_as(client, "n1")
+    res = client.post("/api/epic/manual-link", json={"displayName": "Kungfu  RÄFI"})
+    assert res.status_code == 200 and res.get_json()["idKnown"] is False
+    epic = client.get("/api/connections").get_json()["epic"]
+    assert epic["connected"] and epic["idKnown"] is False and epic["epicAccountId"] is None
+    # Ohne ID zählt der Eintrag schon als verknüpft (Anmeldung zu Runden möglich).
+    conn = sqlite3.connect(app_module.DB_PATH)
+    assert app_module.has_epic_linked(conn, "n1")
+    conn.close()
+    token = _pair_client_token(app_module, client, "n1")
+    real = _ep(4242)
+    assert _client_get_matches(client, token, real, "kungfu räfi").status_code == 200
+    row = db_one(app_module, "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id='n1'")
+    assert row["epic_account_id"] == real and row["display_name"] == "kungfu räfi"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='n1' AND type='epic_filled'")["c"] == 1
+    epic = client.get("/api/connections").get_json()["epic"]
+    assert epic["idKnown"] is True and epic["epicAccountId"] == real
+    # Danach ändert sich nichts mehr per Namen-Eintrag -- nur noch per Änderungsanfrage.
+    res = client.post("/api/epic/manual-link", json={"displayName": "Anderer"})
+    assert res.status_code == 400 and res.get_json()["code"] == "epic_support"
+
+
+def test_epic_wrong_name_is_reported_and_can_be_adopted(app_module, client):
+    make_user(app_module, "n2")
+    login_as(client, "n2")
+    assert client.post("/api/epic/manual-link", json={"displayName": "Tippfehlr"}).status_code == 200
+    token = _pair_client_token(app_module, client, "n2")
+    real = _ep(555)
+    _client_get_matches(client, token, real, "Tippfehler")
+    _client_get_matches(client, token, real, "Tippfehler")
+    row = db_one(app_module, "SELECT epic_account_id, seen_epic_id, seen_name FROM epic_connections WHERE user_id='n2'")
+    assert row["epic_account_id"].startswith("pending-") and row["seen_epic_id"] == real
+    # Genau eine Meldung, auch wenn der Client öfter fragt.
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='n2' AND type='epic_name_mismatch'")["c"] == 1
+    epic = client.get("/api/connections").get_json()["epic"]
+    assert epic["seenName"] == "Tippfehler"
+    assert client.post("/api/epic/adopt-seen").status_code == 200
+    row = db_one(app_module, "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id='n2'")
+    assert row["epic_account_id"] == real and row["display_name"] == "Tippfehler"
+    assert client.post("/api/epic/adopt-seen").status_code == 400
+
+
+def test_epic_pending_name_can_be_corrected_by_the_player(app_module, client):
+    make_user(app_module, "n3")
+    login_as(client, "n3")
+    assert client.post("/api/epic/manual-link", json={"displayName": "Erster"}).status_code == 200
+    assert client.post("/api/epic/manual-link", json={"displayName": "Zweiter"}).status_code == 200
+    assert db_one(app_module, "SELECT display_name FROM epic_connections WHERE user_id='n3'")["display_name"] == "Zweiter"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_connections WHERE user_id='n3'")["c"] == 1
+
+
+def test_epic_copied_name_loses_to_the_real_owner(app_module, client):
+    for uid in ("sq1", "own1", "late1"):
+        make_user(app_module, uid)
+    login_as(client, "sq1")
+    assert client.post("/api/epic/manual-link", json={"displayName": "StarPlayer"}).status_code == 200
+    # Der echte Besitzer kann denselben Namen trotzdem eintragen ...
+    login_as(client, "own1")
+    assert client.post("/api/epic/manual-link", json={"displayName": "starplayer"}).status_code == 200
+    # ... und sein SP-Client weist das Konto nach: der kopierte Eintrag fällt weg.
+    _client_get_matches(client, _pair_client_token(app_module, client, "own1"), _ep(9001), "StarPlayer")
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='own1'")["epic_account_id"] == _ep(9001)
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_connections WHERE user_id='sq1'")["c"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='sq1' AND type='epic_removed'")["c"] == 1
+    # Jetzt ist der Name vergeben.
+    login_as(client, "late1")
+    res = client.post("/api/epic/manual-link", json={"displayName": "STARPLAYER"})
+    assert res.status_code == 409 and res.get_json()["code"] == "epic_name_taken"
+    # Und der Kopierer kann das Konto auch per Client nicht übernehmen, wenn er es nicht hat.
+    login_as(client, "sq1")
+    assert client.post("/api/epic/manual-link", json={"displayName": "Mein Name"}).status_code == 200
+    _client_get_matches(client, _pair_client_token(app_module, client, "sq1"), _ep(9001), "StarPlayer")
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='sq1'")["epic_account_id"].startswith("pending-")
+
+
+def test_epic_name_only_player_counts_in_the_tournament_once_the_client_reports(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["p1", "p2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET verified_at = NULL, epic_account_id = 'pending-abc', display_name = 'Proof' "
+                 "WHERE user_id = 'p1'")
+    conn.commit()
+    conn.close()
+    h = _client_headers(app_module, client, "p1")
+    real = _ep(31337)
+    res = _report(client, h, ids[1], 4, session=3, account=real, name="proof")
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='p1'")["epic_account_id"] == real
+    assert _placements(app_module, ids[1])["p1"] == 4
+
+
+def test_admin_enters_the_epic_id_when_confirming_a_name_only_video(app_module, client):
+    make_user(app_module, "nv1")
+    login_as(client, "nv1")
+    assert client.post("/api/epic/manual-link", json={"displayName": "VideoGuy"}).status_code == 200
+    res = client.post("/api/epic/verification", data={"link": "https://example.com/v"}, content_type="multipart/form-data")
+    assert res.status_code == 200 and res.get_json()["status"] == "pending"
+    login_as(client, "admin_test_user")
+    ver = next(v for v in client.get("/api/admin/epic-verifications").get_json()["verifications"] if v["userId"] == "nv1")
+    assert ver["epicAccountId"] is None
+    res = client.post(f"/api/admin/epic-verifications/{ver['id']}", json={"decision": "approve"})
+    assert res.status_code == 400 and res.get_json()["code"] == "epic_id_required"
+    real = _ep(777777)
+    res = client.post(f"/api/admin/epic-verifications/{ver['id']}", json={"decision": "approve", "epicAccountId": real})
+    assert res.status_code == 200, res.get_json()
+    row = db_one(app_module, "SELECT epic_account_id, verified_at FROM epic_connections WHERE user_id='nv1'")
+    assert row["epic_account_id"] == real and row["verified_at"]
