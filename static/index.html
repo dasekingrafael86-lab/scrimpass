@@ -2574,6 +2574,17 @@
   .elm-steps b{color:var(--text); font-weight:700;}
   .elm-faq-foot{font-size:12px; color:var(--text-faint); line-height:1.5;}
   .elm-faq-foot a{color:var(--gold);}
+  .tn-qgames{display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; margin-top:12px;}
+  .tn-qgame{border:1px solid var(--border); border-radius:12px; padding:10px 12px; background:rgba(0,0,0,0.22); cursor:pointer;}
+  .tn-qgame.current{border-color:rgba(124,92,255,0.55);}
+  .tn-qgame-head{display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-dim); margin-bottom:8px;}
+  .tn-qgame-head b{color:var(--text);}
+  .tn-qrow{display:flex; gap:9px; align-items:flex-start; font-size:13px; padding:4px 0; color:var(--text);}
+  .tn-qrow.me{color:var(--gold); font-weight:700;}
+  .tn-qrow small{display:block;}
+  .tn-qlist{display:flex; flex-direction:column; gap:2px;}
+  .tn-qualified-me{margin-top:12px; padding:11px 13px; border-radius:10px; font-size:13px; line-height:1.5; color:var(--text);
+    background:rgba(79,227,181,0.10); border:1px solid rgba(79,227,181,0.35);}
   .elm-howto{display:flex; flex-direction:column; gap:8px; margin-bottom:14px; padding:12px 14px; border-radius:12px;
     background:rgba(0,0,0,0.22); border:1px solid var(--border);}
   .elm-howto-step{display:flex; gap:10px; align-items:flex-start; font-size:12.8px; line-height:1.5; color:var(--text-dim);}
@@ -5414,7 +5425,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <span class="mc-tag">${escapeHtml(m.region)}</span>
           <span class="mc-tag mode">${escapeHtml(m.mode)}</span>
           ${m.teamSize > 1 ? `<span class="mc-tag">👥 Team (${m.teamSize})</span>` : ''}
-          ${m.tournament ? `<span class="mc-tag">🏆 ${m.tournament.games} Spiele · Gesamtwertung</span>` : ''}
+          ${m.tournament ? `<span class="mc-tag">${tournamentTag(m.tournament)}</span>` : ''}
         </div>
         <div class="mc-stats">
           <div class="mc-stat time">
@@ -5527,7 +5538,55 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }).catch(() => {});
   }
 
+  function tournamentTag(tn){
+    if(tn.format === 'qualifier') return t('🎟️ Qualifier · Top {n} je Spiel → Finale', {n: tn.qualifyPerGame || 2});
+    if(tn.format === 'final') return t('👑 Finale · {n} Spiele · nur Qualifizierte', {n: tn.games});
+    return t('🏆 {n} Spiele · Gesamtwertung', {n: tn.games});
+  }
+
+  function drawQualifier(data, m){
+    const tn = data.tournament;
+    const me = data.me;
+    const games = tn.rounds || [];
+    const isTeam = (tn.teamSize || 1) > 1;
+    const quals = tn.qualified || [];
+    const mine = quals.find(x => (x.members || []).some(mm => mm.userId === me));
+    const time = g => new Date(g.startsAt.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'});
+    const gameCard = g => {
+      const list = quals.filter(x => x.gameNo === g.gameNo);
+      const state = g.status === 'completed' ? '✓' : g.status === 'cancelled' ? t('entfällt') : time(g);
+      return `<div class="tn-qgame ${g.id === m.id ? 'current' : ''}" data-tn-round="${g.id}">
+        <div class="tn-qgame-head"><b>${t('Spiel {n}', {n: g.gameNo})}</b><span>${state}</span></div>
+        ${list.length
+          ? list.map(x => `<div class="tn-qrow ${(x.members || []).some(mm => mm.userId === me) ? 'me' : ''}">
+              <span class="tn-rank r${Math.min(x.place, 3)}">${x.place}</span>
+              <span>${escapeHtml(x.name || '')}${isTeam ? `<small class="tn-members">${(x.members || []).map(mm => escapeHtml(mm.username || '')).join(' · ')}</small>` : ''}</span>
+            </div>`).join('')
+          : `<div class="tn-sub">${g.status === 'completed' ? t('Niemand neu qualifiziert') : g.status === 'cancelled' ? '' : t('Top {n} qualifizieren sich', {n: tn.qualifyPerGame})}</div>`}
+      </div>`;
+    };
+    document.getElementById('matchdetail-tournament').innerHTML = `
+      <div class="md-card" style="margin-bottom:18px;">
+        <div class="tn-head">
+          <div>
+            <div class="tn-title">🎟️ ${escapeHtml(tn.title || 'Qualifier')}</div>
+            <div class="tn-sub">${t('Jedes Spiel zählt einzeln: Die besten {n} {who} jedes Spiels ziehen direkt ins Finale ein.', {n: tn.qualifyPerGame, who: isTeam ? 'Teams' : 'Spieler'})}
+              ${tn.finalId ? ` → <a href="#" data-tn-final style="color:var(--gold);">👑 ${escapeHtml(tn.finalTitle || t('Finale'))}</a>` : ''}</div>
+          </div>
+        </div>
+        ${mine ? `<div class="tn-qualified-me">🏆 ${t('Du bist fürs Finale qualifiziert (Spiel {g}, Platz {p})! Du bist automatisch angemeldet und musst die restlichen Qualifier-Spiele nicht mehr spielen.', {g: mine.gameNo, p: mine.place})}</div>` : ''}
+        <div class="tn-qgames">${games.map(gameCard).join('')}</div>
+        <p class="tn-sub" style="margin-top:12px;">${t('Schon Qualifizierte zählen in späteren Spielen nicht mehr – dann rückt der Nächste nach.')}</p>
+      </div>`;
+    document.querySelector('[data-tn-final]')?.addEventListener('click', ev => { ev.preventDefault(); if(tn.finalRoundId) openMatchDetail(tn.finalRoundId); });
+    document.querySelectorAll('[data-tn-round]').forEach(el => el.addEventListener('click', () => {
+      const id = parseInt(el.dataset.tnRound, 10);
+      if(id !== currentMatchDetailId) openMatchDetail(id).then(() => document.getElementById('matchdetail-tournament-tab').click());
+    }));
+  }
+
   function drawTournament(data, m){
+    if(data.tournament.format === 'qualifier'){ drawQualifier(data, m); return; }
     const t = data.tournament;
     const me = data.me;
     const pp = t.placementPoints || {};
@@ -5560,8 +5619,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="md-card" style="margin-bottom:18px;">
         <div class="tn-head">
           <div>
-            <div class="tn-title">🏆 ${escapeHtml(t.title || 'Turnier')} · Gesamtwertung</div>
-            <div class="tn-sub">${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}</div>
+            <div class="tn-title">${t.format === 'final' ? '👑' : '🏆'} ${escapeHtml(t.title || 'Turnier')} · ${t.format === 'final' ? 'Finale' : 'Gesamtwertung'}</div>
+            <div class="tn-sub">${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}${t.format === 'final' ? ` · ${(t.qualified || []).length} qualifiziert` : ''}</div>
           </div>
           <div class="tn-games">${games.map(gameBtn).join('')}</div>
         </div>
@@ -5580,7 +5639,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         ${anyResult ? '' : '<p class="tn-sub" style="margin-top:12px;">Noch keine Ergebnisse – die Wertung füllt sich nach Spiel 1.</p>'}
         ${pending.length ? `<p class="tn-sub" style="margin-top:12px;">⏳ Spiel ${pending.map(g => g.gameNo).join(', ')} wird noch ausgewertet – die Punkte dort sind vorläufig.</p>` : ''}
         ${anyResult && !t.settled ? '<p class="tn-sub" style="margin-top:6px;">Das Preisgeld wird nach dem letzten Spiel ausgezahlt – die Beträge zeigen den aktuellen Stand.</p>' : ''}` :
-        '<p class="tn-sub">Noch keine Anmeldungen.</p>'}
+        (t.format === 'final' ? '<p class="tn-sub">Noch niemand qualifiziert – die Plätze werden in den Qualifiern vergeben.</p>' : '<p class="tn-sub">Noch keine Anmeldungen.</p>')}
+        ${t.format === 'final' && (t.qualified || []).length ? `
+        <div class="tn-sub" style="margin:16px 0 6px;"><b style="color:var(--text);">Qualifiziert über</b></div>
+        <div class="tn-qlist">${t.qualified.map(x => `<div class="tn-qrow"><span>${escapeHtml(x.name || '')}</span><small class="tn-members">${escapeHtml(x.qualifierTitle || 'Qualifier')} · Spiel ${x.gameNo} · Platz ${x.place}</small></div>`).join('')}</div>` : ''}
       </div>`;
     const moreBtn = document.querySelector('[data-tn-more]');
     if(moreBtn) moreBtn.addEventListener('click', () => { tnShowAllPoints = !tnShowAllPoints; drawTournament(data, m); });
@@ -5971,6 +6033,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         btn.textContent = '✓ Du bist angemeldet';
         btn.disabled = true;
       }
+    } else if(m.tournament && m.tournament.format === 'final'){
+      // Ins Finale kommt man nur über die Qualifier.
+      btn.textContent = t('🎟️ Nur über die Qualifier');
+      btn.disabled = true;
     } else if(m.tournament && m.tournament.started){
       btn.textContent = 'Turnier läuft bereits';
       btn.disabled = true;
@@ -6556,7 +6622,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? (open.length === 1 ? t('1 offene Runde') : t('{n} offene Runden', {n: open.length}))
       : t('Kostenlos mitspielen');
     const next = list
-      .filter(m => m.tournament && !m.tournament.started && !m.tournament.settled)
+      .filter(m => m.tournament && m.tournament.format !== 'final' && !m.tournament.started && !m.tournament.settled)
       .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0];
     const banner = document.getElementById('home-tourney-banner');
     if(!next){ banner.hidden = true; homeTourneyRoundId = null; return; }

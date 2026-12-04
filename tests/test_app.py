@@ -6884,3 +6884,152 @@ def test_roster_is_read_only_while_needed(app_module, client):
     conn = app_module.get_db()
     assert not app_module.lobby_roster_wanted(conn, rid2)              # Liste liegt vor
     conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Qualifier (Top X je Spiel -> Finale) und Finale (nur Qualifizierte)
+# ---------------------------------------------------------------------------
+
+def _make_format_tournament(app_module, client, fmt, games, team_size=2, **extra):
+    data = _create_tournament(client, teamSize=team_size, maxPlayers=100, reservedSlots=0,
+                              title=f"Let's Max {fmt}", startsAt=iso(timedelta(days=1 if fmt != "final" else 3)))
+    body = {"games": games, "intervalMinutes": 35, "killPoints": 0, "format": fmt}
+    body.update(extra)
+    res = client.post(f"/api/admin/matches/{data['id']}/make-tournament", json=body)
+    assert res.status_code == 200, res.get_json()
+    return res.get_json()["tournament"]
+
+
+def _duos(app_module, qualifier, names):
+    """Legt Duos an und meldet sie für Spiel 1 des Qualifiers an. -> {name: (team_id, [users])}"""
+    g1 = qualifier["rounds"][0]["id"]
+    out = {}
+    for name in names:
+        users = [f"q_{name}_1", f"q_{name}_2"]
+        for u in users:
+            make_user(app_module, u)
+        conn = sqlite3.connect(app_module.DB_PATH)
+        team_id = conn.execute("INSERT INTO teams (name, owner_id, size) VALUES (?, ?, 2)", (name, users[0])).lastrowid
+        for u in users:
+            conn.execute("INSERT INTO team_members (team_id, user_id) VALUES (?, ?)", (team_id, u))
+            conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status) "
+                         "VALUES (?, ?, 1, ?, 'accepted')", (g1, u, team_id))
+        conn.commit(); conn.close()
+        out[name] = (team_id, users)
+    conn = app_module.get_db()
+    app_module.sync_tournament_entries(conn, qualifier["id"])
+    conn.commit(); conn.close()
+    return out
+
+
+def _finish_game(app_module, tid, round_id, places, teams):
+    """places = {teamname: platz}; schließt das Spiel ab und wertet den Qualifier aus."""
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for name, place in places.items():
+        team_id, users = teams[name]
+        for u in users:
+            if not conn.execute("SELECT 1 FROM scrim_participants WHERE round_id=? AND user_id=?", (round_id, u)).fetchone():
+                conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status) "
+                             "VALUES (?, ?, 1, ?, 'accepted')", (round_id, u, team_id))
+            conn.execute("UPDATE scrim_participants SET placement = ? WHERE round_id = ? AND user_id = ?", (place, round_id, u))
+    conn.execute("UPDATE scrim_rounds SET status = 'completed', completed_at = ? WHERE id = ?", (iso(timedelta(0)), round_id))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    app_module.settle_tournament_if_done(conn, tid)
+    conn.commit(); conn.close()
+
+
+def _final_entrants(app_module, final):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    rows = conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ?", (final["rounds"][0]["id"],)).fetchall()
+    conn.close()
+    return {r[0] for r in rows}
+
+
+def test_qualifier_top2_per_game_go_to_the_final(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 2)
+    q = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    assert q["format"] == "qualifier" and q["finalId"] == final["id"] and q["prizePool"] == 0
+    teams = _duos(app_module, q, ["A", "B", "C", "D", "E"])
+    rounds = [r["id"] for r in q["rounds"]]
+    _finish_game(app_module, q["id"], rounds[0], {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}, teams)
+    entrants = _final_entrants(app_module, final)
+    assert entrants == set(teams["A"][1]) | set(teams["B"][1])
+    # In beiden Finalspielen, als Team, ohne Gebühr.
+    row = db_one(app_module, "SELECT team_id, status, entry_source FROM scrim_participants WHERE round_id=? AND user_id='q_A_1'",
+                 final["rounds"][1]["id"])
+    assert row["team_id"] == teams["A"][0] and row["status"] == "accepted" and row["entry_source"] == "qualified"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='q_A_2' AND type='qualified'")["c"] == 1
+    # A und B spielen die übrigen Qualifier-Spiele nicht mehr.
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id LIKE 'q_A_%'", rounds[1])["c"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id LIKE 'q_C_%'", rounds[1])["c"] == 2
+    # Spiel 2: A taucht trotzdem auf Platz 1 auf -> zählt nicht, C und D rücken nach.
+    _finish_game(app_module, q["id"], rounds[1], {"A": 1, "C": 2, "D": 3, "E": 4}, teams)
+    assert _final_entrants(app_module, final) == {u for n in "ABCD" for u in teams[n][1]}
+    # Spielerseite: Liste der Qualifizierten mit Spiel und Platz.
+    data = client.get(f"/api/tournaments/{q['id']}").get_json()["tournament"]
+    assert [(x["gameNo"], x["name"], x["place"]) for x in data["qualified"]] == [(1, "A", 1), (1, "B", 2), (2, "C", 2), (2, "D", 3)]
+    fdata = client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]
+    assert fdata["format"] == "final" and len(fdata["qualified"]) == 4 and fdata["qualifiers"][0]["id"] == q["id"]
+    # Die Qualifier-Wertung zahlt kein Gesamtpreisgeld aus.
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM tournament_awards WHERE tournament_id = ?", q["id"])["c"] == 0
+
+
+def test_qualifier_correction_moves_the_final_spot(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B", "C"])
+    rounds = [r["id"] for r in q["rounds"]]
+    _finish_game(app_module, q["id"], rounds[0], {"A": 1, "B": 2, "C": 3}, teams)
+    # Admin korrigiert: C war eigentlich Zweiter, B Dritter.
+    _finish_game(app_module, q["id"], rounds[0], {"A": 1, "C": 2, "B": 3}, teams)
+    assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["C"][1])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='q_B_1' AND type='qualified_revoked'")["c"] == 1
+
+
+def test_final_only_takes_qualified_teams_and_links_later(app_module, client):
+    q = _make_format_tournament(app_module, client, "qualifier", 1)
+    teams = _duos(app_module, q, ["A", "B", "C"])
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"B": 1, "A": 2, "C": 3}, teams)
+    # Noch kein Finale verknüpft: Qualifikation wird gemerkt ...
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM tournament_qualifications WHERE qualifier_id=?", q["id"])["c"] == 2
+    final = _make_format_tournament(app_module, client, "final", 1)
+    # ... und beim Verknüpfen sofort eingetragen.
+    res = client.post(f"/api/admin/tournaments/{q['id']}", json={"finalId": final["id"]})
+    assert res.status_code == 200, res.get_json()
+    assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["B"][1])
+    # Freie Anmeldung zum Finale geht nicht.
+    res = _join(app_module, client, "random_guy", final["rounds"][0]["id"])
+    assert res.status_code == 400 and res.get_json()["code"] == "final_qualified_only"
+
+
+def test_qualifier_link_checks(app_module, client):
+    solo_final = _make_format_tournament(app_module, client, "final", 1, team_size=1)
+    points = _make_format_tournament(app_module, client, "points", 2)
+    q = _make_format_tournament(app_module, client, "qualifier", 2)
+    assert client.post(f"/api/admin/tournaments/{q['id']}", json={"finalId": points["id"]}).status_code == 400
+    assert client.post(f"/api/admin/tournaments/{q['id']}", json={"finalId": solo_final["id"]}).status_code == 400
+    # Ein Finale braucht eine Runde ohne normale Anmeldungen.
+    data = _create_tournament(client, teamSize=1, maxPlayers=100, reservedSlots=0)
+    _join(app_module, client, "early_bird", data["id"])
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{data['id']}/make-tournament", json={"games": 1, "format": "final"})
+    assert res.status_code == 400
+
+
+def test_two_qualifiers_feed_one_final_without_double_spots(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q1 = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    q2 = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    teams = _duos(app_module, q1, ["A", "B", "C"])
+    _finish_game(app_module, q1["id"], q1["rounds"][0]["id"], {"A": 1, "B": 2, "C": 3}, teams)
+    # Am zweiten Qualifier-Tag gewinnt A wieder -> schon qualifiziert, C rückt nach.
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status) "
+                 "SELECT ?, user_id, 1, team_id, 'accepted' FROM scrim_participants WHERE round_id = ?",
+                 (q2["rounds"][0]["id"], q1["rounds"][0]["id"]))
+    conn.execute("UPDATE scrim_participants SET placement = NULL WHERE round_id = ?", (q2["rounds"][0]["id"],))
+    conn.commit(); conn.close()
+    _finish_game(app_module, q2["id"], q2["rounds"][0]["id"], {"A": 1, "C": 2}, teams)
+    names = [x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"]]
+    assert sorted(names) == ["A", "B", "C"]

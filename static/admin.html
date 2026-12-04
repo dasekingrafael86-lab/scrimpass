@@ -583,12 +583,50 @@
 
   let matchesCache = [];
 
+  // ---------- Turnierarten: Gesamtwertung, Qualifier, Finale ----------
+  let tournamentsCache = [];
+  const FORMAT_ICON = {points: '🏆', qualifier: '🎟️', final: '👑'};
+  function formatPill(format){
+    const map = {
+      points: ['Gesamtwertung', 'rgba(124,108,255,0.18)', '#b8adff'],
+      qualifier: ['Qualifier', 'rgba(240,180,41,0.16)', '#f0b429'],
+      final: ['Finale', 'rgba(226,89,107,0.16)', '#ff8a9a'],
+    };
+    const [label, bg, color] = map[format] || map.points;
+    return `<span class="team-size-pill" style="background:${bg}; color:${color};">${label}</span>`;
+  }
+  function fillFinalSelect(sel){
+    const current = sel.dataset.current || sel.value || '';
+    const finals = tournamentsCache.filter(t => t.format === 'final');
+    sel.innerHTML = '<option value="">– später verknüpfen –</option>' + finals.map(t =>
+      `<option value="${t.id}" ${String(t.id) === String(current) ? 'selected' : ''}>👑 ${escapeHtml(t.title || 'Finale')} (#${t.id}${t.games_detail[0] ? ', ' + utcToShow(t.games_detail[0].startsAt) : ''})</option>`).join('');
+  }
+  function fillFinalSelects(root){ root.querySelectorAll('[data-final-select]').forEach(fillFinalSelect); }
+  function qualifiedBlock(t){
+    if(t.format !== 'qualifier' && t.format !== 'final') return '';
+    const list = t.qualified || [];
+    const head = t.format === 'qualifier'
+      ? `🎟️ Qualifiziert: ${list.length} von max. ${t.qualifyPerGame * t.games}`
+      : `👑 Im Finale: ${list.length} qualifiziert${(t.qualifiers || []).length ? ' · aus ' + t.qualifiers.map(q => `„${escapeHtml(q.title || 'Qualifier')}“ (#${q.id})`).join(', ') : ' · noch kein Qualifier verknüpft'}`;
+    const rows = list.map(x => `<div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <b style="min-width:150px; color:var(--text);">${escapeHtml(x.name || '–')}</b>
+        <span>${(x.members || []).map(mm => escapeHtml(mm.username || mm.userId)).join(' · ')}</span>
+        <span style="color:var(--text-faint);">${t.format === 'final' ? escapeHtml(x.qualifierTitle) + ' · ' : ''}Spiel ${x.gameNo} · Platz ${x.place}${x.registered ? '' : ' · ⏳ noch nicht im Finale eingetragen'}</span>
+      </div>`).join('');
+    return `<div class="card" style="margin:0 0 12px; font-size:12.5px; color:var(--text-dim); line-height:1.8;">
+      <div style="font-weight:700; color:var(--gold); margin-bottom:4px;">${head}</div>
+      ${rows || '<div>Noch niemand – die Plätze werden nach jedem ausgewerteten Spiel vergeben.</div>'}
+    </div>`;
+  }
+
   // ---------- Turniere: allgemeine Einstellungen ----------
   async function loadTournaments(){
     const el = document.getElementById('tournaments-list');
     const {res, data} = await call('/api/admin/tournaments');
     if(!res.ok){ el.innerHTML = '<p class="empty">Fehler beim Laden.</p>'; return; }
     const list = data.tournaments || [];
+    tournamentsCache = list;
+    document.querySelectorAll('[data-final-select]').forEach(sel => fillFinalSelect(sel));
     if(!list.length){ el.innerHTML = '<p class="empty">Noch kein Turnier. Bei einer offenen Runde auf „🏆 Zum Turnier machen“ klicken.</p>'; return; }
     el.innerHTML = list.map(t => {
       const g1 = t.games_detail[0];
@@ -598,14 +636,16 @@
       <div class="card" data-tour="${t.id}">
         <div class="row">
           <div>
-            <div class="match-title">🏆 ${escapeHtml(t.title || 'Turnier')} <span class="team-size-pill">Turnier #${t.id} · ${t.games} Spiele</span>${t.reload ? '<span class="team-size-pill" style="background:rgba(70,224,138,0.15); color:#46e08a;">♻️ Reload</span>' : ''}</div>
-            <div class="match-meta">Preispool ${t.prizePool} Tokens (= €) · ${t.killPoints} Punkte pro Kill · ${g1 ? g1.playerCount : 0} angemeldet${t.settled ? ' · ✓ ausgewertet' : ''}</div>
+            <div class="match-title">${FORMAT_ICON[t.format] || '🏆'} ${escapeHtml(t.title || 'Turnier')} ${formatPill(t.format)}<span class="team-size-pill">#${t.id} · ${t.games} Spiel${t.games === 1 ? '' : 'e'} · ${t.teamSize === 2 ? 'Duo' : t.teamSize === 3 ? 'Trio' : 'Solo'}</span>${t.reload ? '<span class="team-size-pill" style="background:rgba(70,224,138,0.15); color:#46e08a;">♻️ Reload</span>' : ''}</div>
+            <div class="match-meta">${t.format === 'qualifier'
+              ? `Top ${t.qualifyPerGame} je Spiel → ${t.finalTitle ? `Finale „${escapeHtml(t.finalTitle)}“ (#${t.finalId})` : '<b style="color:#f0b429;">noch kein Finale verknüpft</b>'} · ${(t.qualified || []).length} qualifiziert`
+              : `Preispool ${t.prizePool} Tokens (= €) · ${t.killPoints} Punkte pro Kill`} · ${g1 ? g1.playerCount : 0} ${t.format === 'final' ? 'qualifiziert/angemeldet' : 'angemeldet'}${t.settled ? ' · ✓ ausgewertet' : ''}</div>
           </div>
         </div>
         <div class="form-row" style="margin-top:12px;">
           <div class="field"><label>TURNIERNAME</label><input type="text" id="t-title-${t.id}" value="${escapeHtml(t.title || '')}" maxlength="80"></div>
-          <div class="field"><label>PREISE PRO PLATZ (TOKENS = €)</label><input type="text" id="t-prizes-${t.id}" value="${Object.keys(t.prizes).sort((a, b) => a - b).map(k => t.prizes[k]).join(', ')}"></div>
-          <div class="field"><label>PUNKTE PRO KILL</label><input type="number" id="t-kill-${t.id}" min="0" max="50" value="${t.killPoints}"></div>
+          <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>PREISE PRO PLATZ (TOKENS = €)</label><input type="text" id="t-prizes-${t.id}" value="${Object.keys(t.prizes).sort((a, b) => a - b).map(k => t.prizes[k]).join(', ')}"></div>
+          <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>PUNKTE PRO KILL</label><input type="number" id="t-kill-${t.id}" min="0" max="50" value="${t.killPoints}"></div>
           <div class="field"><label>SPIELMODUS</label>
             <select id="t-mode-${t.id}" data-t-mode="${t.id}" data-orig="${t.reload ? 'reload' : 'br'}" ${t.games_detail.some(g => g.status !== 'open') ? 'disabled title="Nur änderbar, bevor das erste Spiel gespielt ist"' : ''}>
               <option value="br" ${t.reload ? '' : 'selected'}>Battle Royale (100)</option>
@@ -614,6 +654,19 @@
           </div>
         </div>
         <div class="form-row">
+          <div class="field"><label>TURNIERART</label>
+            <select id="t-format-${t.id}" data-t-format="${t.id}" ${t.games_detail.some(g => g.status !== 'open') ? 'disabled title="Nur vor dem Start änderbar"' : ''}>
+              <option value="points" ${t.format === 'points' ? 'selected' : ''}>🏆 Gesamtwertung</option>
+              <option value="qualifier" ${t.format === 'qualifier' ? 'selected' : ''}>🎟️ Qualifier</option>
+              <option value="final" ${t.format === 'final' ? 'selected' : ''}>👑 Finale</option>
+            </select>
+          </div>
+          ${t.format === 'qualifier' ? `
+          <div class="field"><label>QUALIFIZIERTE PRO SPIEL</label><input type="number" id="t-perGame-${t.id}" min="1" max="20" value="${t.qualifyPerGame}"></div>
+          <div class="field"><label>FINALE</label><select id="t-final-${t.id}" data-final-select data-current="${t.finalId || ''}"></select></div>` : ''}
+        </div>
+        ${qualifiedBlock(t)}
+        <div class="form-row">
           <div class="field"><label>START SPIEL 1 (DEUTSCHE ZEIT)</label><input type="datetime-local" id="t-start-${t.id}" value="${g1 ? utcToLocalInput(g1.startsAt) : ''}"></div>
           <div class="field"><label>ABSTAND ZWISCHEN SPIELEN (MIN.)</label><input type="number" id="t-interval-${t.id}" min="15" max="180" value="${t.intervalMinutes}"></div>
           <div class="field"><label>ANMELDESCHLUSS (DEUTSCHE ZEIT)</label><input type="datetime-local" id="t-closes-${t.id}" value="${utcToLocalInput(t.registrationClosesAt)}"></div>
@@ -621,7 +674,7 @@
         <div class="form-row">
           <div class="field"><label>MINDESTTEILNEHMER</label><input type="number" id="t-min-${t.id}" min="1" value="${t.minPlayers}"></div>
           <div class="field"><label>RESERVIERTE EINLADUNGSPLÄTZE</label><input type="number" id="t-reserved-${t.id}" min="0" value="${t.reservedSlots}"></div>
-          <div class="field"><label>PLATZIERUNGSPUNKTE (PLATZ 1, 2, 3 …)</label><input type="text" id="t-points-${t.id}" value="${Object.keys(pp).sort((a, b) => a - b).map(k => pp[k]).join(', ')}"></div>
+          <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>PLATZIERUNGSPUNKTE (PLATZ 1, 2, 3 …)</label><input type="text" id="t-points-${t.id}" value="${Object.keys(pp).sort((a, b) => a - b).map(k => pp[k]).join(', ')}"></div>
         </div>
         <div style="margin:6px 0 12px; font-size:12.5px; color:var(--text-dim); line-height:1.8;">
           ${t.games_detail.map(g => `
@@ -656,6 +709,7 @@
         <button class="btn small" data-t-save="${t.id}">Turnier-Einstellungen speichern</button>
       </div>`;
     }).join('');
+    el.querySelectorAll('[data-final-select]').forEach(sel => fillFinalSelect(sel));
     el.querySelectorAll('[data-t-save]').forEach(btn => btn.addEventListener('click', () => saveTournament(btn.dataset.tSave)));
     el.querySelectorAll('[data-t-restore]').forEach(btn => btn.addEventListener('click', () => restoreTournament(btn.dataset.tRestore)));
     // Moduswechsel: passende Platzierungspunkte vorschlagen (Battle Royale: 50 Plätze,
@@ -706,8 +760,15 @@
       title: v('title').trim(), prizeBreakdown: v('prizes').trim(), killPoints: v('kill'),
       startsAt: localToUtc(v('start')), intervalMinutes: v('interval'), registrationClosesAt: localToUtc(v('closes')),
       minPlayers: v('min'), reservedSlots: v('reserved'), placementPoints: v('points').trim(), codes,
-      gameMode: v('mode'),
+      gameMode: v('mode'), format: v('format'),
     };
+    const perGame = document.getElementById(`t-perGame-${id}`);
+    if(perGame) payload.qualifyPerGame = perGame.value;
+    const finalSel = document.getElementById(`t-final-${id}`);
+    if(finalSel) payload.finalId = finalSel.value || null;
+    const fmtSel = document.getElementById(`t-format-${id}`);
+    if(fmtSel.value !== (tournamentsCache.find(x => String(x.id) === String(id)) || {}).format
+        && !confirm('Turnierart ändern? Danach bitte die Einstellungen der neuen Art prüfen (z. B. Finale verknüpfen).')) return;
     const modeSel = document.getElementById(`t-mode-${id}`);
     if(modeSel.value !== modeSel.dataset.orig && !confirm(modeSel.value === 'reload'
         ? 'Turnier auf Reload umstellen? Alle Spiele werden Reload-Lobbys mit 40 Plätzen, die Platzierungspunkte gelten wie eingetragen.'
@@ -802,9 +863,22 @@
         ` : ''}
         ${m.status === 'open' && !m.tournamentId ? `
           <div class="edit-panel" id="tour-${m.id}" hidden>
-            <p class="empty" style="margin:0 0 10px;">Macht aus dieser Runde Spiel 1 eines Turniers mit Gesamtwertung (Punkte wie im Solo Cash Cup: Sieg 60, 2. 53, 3. 49, 4. 47, 5.–50. 46→1, plus Punkte pro Kill). Geht für Solo, Duo und Trio – bei Teams zählen die Team-Platzierung und die Kills aller Mitglieder, das Preisgeld wird im Team geteilt. Die Folgespiele werden automatisch angelegt, alle Angemeldeten übernommen. Das Preisgeld dieser Runde wird zum Preisgeld der Gesamtwertung, die Einzelspiele haben kein eigenes Preisgeld.</p>
             <div class="form-row">
-              <div class="field"><label>ANZAHL SPIELE</label><input type="number" id="tour-games-${m.id}" min="2" max="10" value="4"></div>
+              <div class="field"><label>TURNIERART</label>
+                <select id="tour-format-${m.id}" data-tour-format="${m.id}">
+                  <option value="points">🏆 Gesamtwertung (Punkte aller Spiele)</option>
+                  <option value="qualifier">🎟️ Qualifier (Top X je Spiel → Finale)</option>
+                  <option value="final">👑 Finale (nur Qualifizierte)</option>
+                </select>
+              </div>
+              <div class="field" data-tour-only="qualifier" hidden><label>QUALIFIZIERTE PRO SPIEL</label><input type="number" id="tour-perGame-${m.id}" min="1" max="20" value="2"></div>
+              <div class="field" data-tour-only="qualifier" hidden><label>FINALE</label><select id="tour-final-${m.id}" data-final-select></select></div>
+            </div>
+            <p class="empty" style="margin:0 0 10px;" data-tour-help="points">Macht aus dieser Runde Spiel 1 eines Turniers mit Gesamtwertung (Punkte wie im Solo Cash Cup: Sieg 60, 2. 53, 3. 49, 4. 47, 5.–50. 46→1, plus Punkte pro Kill). Geht für Solo, Duo und Trio – bei Teams zählen die Team-Platzierung und die Kills aller Mitglieder, das Preisgeld wird im Team geteilt. Die Folgespiele werden automatisch angelegt, alle Angemeldeten übernommen. Das Preisgeld dieser Runde wird zum Preisgeld der Gesamtwertung, die Einzelspiele haben kein eigenes Preisgeld.</p>
+            <p class="empty" style="margin:0 0 10px;" data-tour-help="qualifier" hidden>Qualifier-Tag: Jedes Spiel wird einzeln gewertet – nach jedem Spiel kommen die besten X Teams (Solo: Spieler) direkt ins verknüpfte Finale und werden dort automatisch angemeldet, ohne Gebühr. Wer schon qualifiziert ist (auch über einen anderen Qualifier desselben Finales), spielt die restlichen Spiele nicht mehr mit; taucht er doch oben auf, rückt der Nächste nach. Kein Preisgeld im Qualifier. Das Finale kannst du auch später verknüpfen – bis dahin werden die Qualifizierten gemerkt. Tipp: mindestens 45 Min. Abstand, damit ein Spiel ausgewertet ist, bevor das nächste beginnt.</p>
+            <p class="empty" style="margin:0 0 10px;" data-tour-help="final" hidden>Finale: Gesamtwertung mit Preisgeld wie gewohnt, aber niemand kann sich selbst anmelden – Teilnehmer kommen nur über verknüpfte Qualifier. Lege es als neue Runde ohne Anmeldungen an (Startzeit, Team-Größe, Preise), mach es hier zum Finale und verknüpfe danach die Qualifier.</p>
+            <div class="form-row">
+              <div class="field"><label>ANZAHL SPIELE</label><input type="number" id="tour-games-${m.id}" min="1" max="10" value="4"></div>
               <div class="field"><label>ABSTAND (MINUTEN)</label><input type="number" id="tour-interval-${m.id}" min="15" max="180" value="35"></div>
               <div class="field"><label>PUNKTE PRO KILL</label><input type="number" id="tour-kill-${m.id}" min="0" max="20" value="4"></div>
             </div>
@@ -843,21 +917,36 @@
       btn.addEventListener('click', () => {
         const panel = document.getElementById(`tour-${btn.dataset.tourToggle}`);
         panel.hidden = !panel.hidden;
+        if(!panel.hidden) fillFinalSelects(panel);
       });
     });
+    el.querySelectorAll('[data-tour-format]').forEach(sel => sel.addEventListener('change', () => {
+      const panel = document.getElementById(`tour-${sel.dataset.tourFormat}`);
+      panel.querySelectorAll('[data-tour-only]').forEach(x => { x.hidden = x.dataset.tourOnly !== sel.value; });
+      panel.querySelectorAll('[data-tour-help]').forEach(x => { x.hidden = x.dataset.tourHelp !== sel.value; });
+      const games = document.getElementById(`tour-games-${sel.dataset.tourFormat}`);
+      if(sel.value === 'final' && games.value === '4') games.value = 3;
+    }));
     el.querySelectorAll('[data-tour-save]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.tourSave;
         const v = k => parseInt(document.getElementById(`tour-${k}-${id}`).value, 10);
-        if(!confirm(`Runde ${id} zu einem Turnier mit ${v('games')} Spielen machen? Das lässt sich nicht rückgängig machen.`)) return;
+        const format = document.getElementById(`tour-format-${id}`).value;
+        const label = {points: 'Turnier mit Gesamtwertung', qualifier: 'Qualifier', final: 'Finale'}[format];
+        if(!confirm(`Runde ${id} zu einem ${label} mit ${v('games')} Spiel(en) machen? Das lässt sich nicht rückgängig machen.`)) return;
+        const finalId = format === 'qualifier' ? (document.getElementById(`tour-final-${id}`).value || null) : null;
         const {res, data} = await call(`/api/admin/matches/${id}/make-tournament`, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({games: v('games'), intervalMinutes: v('interval'), killPoints: v('kill')}),
+          body: JSON.stringify({games: v('games'), intervalMinutes: v('interval'), killPoints: v('kill'), format,
+                                qualifyPerGame: v('perGame'), finalId}),
         });
         if(!res.ok){ alert(data.error || 'Fehler.'); return; }
         const t = data.tournament;
-        alert(`Turnier #${t.id} erstellt: ${t.games} Spiele\n` + t.rounds.map(r => `Spiel ${r.gameNo}: Runde ${r.id}, Start ${utcToShow(r.startsAt)}`).join('\n')
-          + `\nPreisgeld der Gesamtwertung: ${t.prizePool} Tokens\n\nDen Schlüssel trägst du bei jedem Spiel einzeln ein – Spieler sehen ihn frühestens 2 Minuten vor Start.`);
+        alert(`${label} #${t.id} erstellt: ${t.games} Spiel(e)\n` + t.rounds.map(r => `Spiel ${r.gameNo}: Runde ${r.id}, Start ${utcToShow(r.startsAt)}`).join('\n')
+          + (format === 'qualifier'
+              ? `\nTop ${t.qualifyPerGame} je Spiel → ${t.finalTitle ? 'Finale „' + t.finalTitle + '“' : 'Finale (noch nicht verknüpft)'}`
+              : `\nPreisgeld der Gesamtwertung: ${t.prizePool} Tokens`)
+          + `\n\nDen Schlüssel trägst du bei jedem Spiel einzeln ein – Spieler sehen ihn frühestens 2 Minuten vor Start.`);
         loadMatches();
         loadTournaments();
       });

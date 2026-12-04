@@ -1363,7 +1363,22 @@ window.SP_I18N_EN = {
 "Noch keine Platzierung zuordenbar: Dein eingetragener Epic-Name kommt in der Lobby nicht vor. Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast (Profil → Verbindungen).": "No placement can be assigned yet: the Epic name you entered isn't in the lobby. Check that you saved the right Fortnite name (Profile → Connections).",
 "Dein Epic-Konto wird zugeordnet, sobald ein Replay dieser Runde ausgewertet ist – am schnellsten mit dem SP-Client oder indem du dein Replay hochlädst.": "Your Epic account will be matched as soon as a replay of this round has been evaluated – fastest with the SP-Client or by uploading your replay.",
 "Dieser Vorschlag ist nicht mehr offen.": "This suggestion is no longer open.",
-"Dein Epic-Konto ist bereits zugeordnet.": "Your Epic account is already matched."
+"Dein Epic-Konto ist bereits zugeordnet.": "Your Epic account is already matched.",
+"🎟️ Nur über die Qualifier": "🎟️ Qualifiers only",
+"🎟️ Qualifier · Top {n} je Spiel → Finale": "🎟️ Qualifier · top {n} per game → final",
+"👑 Finale · {n} Spiele · nur Qualifizierte": "👑 Final · {n} games · qualified only",
+"🏆 {n} Spiele · Gesamtwertung": "🏆 {n} games · overall standings",
+"Niemand neu qualifiziert": "Nobody newly qualified",
+"Top {n} qualifizieren sich": "Top {n} qualify",
+"Jedes Spiel zählt einzeln: Die besten {n} {who} jedes Spiels ziehen direkt ins Finale ein.": "Every game counts on its own: the best {n} of each game go straight to the final.",
+"Finale": "Final",
+"Du bist fürs Finale qualifiziert (Spiel {g}, Platz {p})! Du bist automatisch angemeldet und musst die restlichen Qualifier-Spiele nicht mehr spielen.": "You qualified for the final (game {g}, place {p})! You're registered automatically and don't need to play the remaining qualifier games.",
+"Schon Qualifizierte zählen in späteren Spielen nicht mehr – dann rückt der Nächste nach.": "Already qualified players don't count in later games – the next one moves up instead.",
+"Noch niemand qualifiziert – die Plätze werden in den Qualifiern vergeben.": "Nobody qualified yet – the spots are handed out in the qualifiers.",
+"Qualifiziert über": "Qualified via",
+"🏆 Fürs Finale qualifiziert!": "🏆 Qualified for the final!",
+"Qualifikation korrigiert": "Qualification corrected",
+"Ins Finale kommst du nur über die Qualifier – Qualifizierte werden automatisch angemeldet.": "You can only reach the final through the qualifiers – qualified players are registered automatically."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1372,6 +1387,8 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^(Dein Team „(.+)“ hat|Du hast) dich mit Platz (\d+) in Spiel (\d+) von (.+) fürs Finale qualifiziert( \((.+)\) – du bist automatisch angemeldet\.| – die Anmeldung fürs Finale folgt automatisch\.) Die restlichen Qualifier-Spiele musst du nicht mehr spielen\.$/, function (_, who, team, p, g, q, rest, fin) { return (team ? 'Your team "' + team + '" qualified' : 'You qualified') + ' for the final with place ' + p + ' in game ' + g + ' of ' + q + (fin ? ' (' + fin + ') – you are registered automatically.' : ' – your final registration follows automatically.') + ' You don\'t need to play the remaining qualifier games.'; }],
+    [/^Nach einer Korrektur der Ergebnisse von (.+) bist du leider nicht mehr fürs Finale qualifiziert\. Fragen\? Melde dich über den Support\.$/, 'After a correction of the results of $1 you are unfortunately no longer qualified for the final. Questions? Contact support.'],
     [/^In (.+) hat „(.+)“ gespielt – das ähnelt deinem eingetragenen Epic-Namen „(.+)“\. Wenn das dein Account ist, bestätige es mit einem Klick, dann zählt deine Platzierung\.$/, function (_, r, a, b) { return '"' + a + '" played in ' + T(r) + ' – similar to the Epic name you entered, "' + b + '". If this is your account, confirm it with one click and your placement will count.'; }],
     [/^Dein eingetragener Epic-Name „(.+)“ kommt in der Lobby von (.+) nicht vor – deshalb können wir dir noch keine Platzierung zuordnen\. Prüf, ob dein Fortnite-Name genau so heißt \(vielleicht hast du ihn geändert\?\), und korrigier ihn unter Profil → Verbindungen\.$/, function (_, a, r) { return 'The Epic name you entered, "' + a + '", isn\'t in the lobby of ' + T(r) + ' – so we can\'t assign you a placement yet. Check that your Fortnite name is exactly that (maybe you changed it?) and correct it under Profile → Connections.'; }],
     [/^„(.+)“ hat ein anderer Spieler genau so eingetragen – es kann dir nicht zugeordnet werden\.$/, '"$1" was entered exactly like that by another player – it can\'t be assigned to you.'],
