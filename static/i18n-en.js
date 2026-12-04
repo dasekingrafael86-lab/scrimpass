@@ -1378,7 +1378,16 @@ window.SP_I18N_EN = {
 "Qualifiziert über": "Qualified via",
 "🏆 Fürs Finale qualifiziert!": "🏆 Qualified for the final!",
 "Qualifikation korrigiert": "Qualification corrected",
-"Ins Finale kommst du nur über die Qualifier – Qualifizierte werden automatisch angemeldet.": "You can only reach the final through the qualifiers – qualified players are registered automatically."
+"Ins Finale kommst du nur über die Qualifier – Qualifizierte werden automatisch angemeldet.": "You can only reach the final through the qualifiers – qualified players are registered automatically.",
+"QUALIFIKATION": "QUALIFICATION",
+"Top {n} → Finale": "Top {n} → final",
+"Top {n} je Spiel": "Top {n} per game",
+"→ FINALE": "→ FINAL",
+"→ Finale": "→ final",
+"Top {n} jedes Spiels": "Top {n} of every game",
+"Im Qualifier gibt es kein Preisgeld. Die Qualifizierten spielen im Finale „{f}“ um {p} Tokens.": "There's no prize money in the qualifier. The qualified players compete for {p} tokens in the final \"{f}\".",
+"Im Qualifier gibt es kein Preisgeld – die Qualifizierten spielen im Finale um das Preisgeld.": "There's no prize money in the qualifier – the qualified players compete for the prize money in the final.",
+"Dieses Spiel ist ausgewertet — wer sich qualifiziert hat, siehst du im Reiter „Turnier“.": "This game has been evaluated — see who qualified in the \"Tournament\" tab."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

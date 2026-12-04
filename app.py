@@ -697,9 +697,9 @@ def tournament_started(conn, tid):
 
 
 def _game_entrants(conn, game):
-    """Rangfolge eines abgeschlossenen Spiels: [(platz, entrant, team_id, [user_ids], name)],
-    bester zuerst. Team-Spiele: ein Eintrag pro Team (beste Platzierung der Mitglieder);
-    Teams/Spieler mit gesperrtem Mitglied fallen heraus."""
+    """Rangfolge eines abgeschlossenen Spiels: [(platz, entrant, team_id, [user_ids], name, gesperrt)],
+    bester zuerst. Team-Spiele: ein Eintrag pro Team (beste Platzierung der Mitglieder).
+    Gesperrte bleiben in der Liste (ihr Platz ist bekannt), qualifizieren sich aber nie."""
     rows = conn.execute(
         "SELECT sp.user_id, sp.team_id, sp.placement, u.username, u.banned, t.name AS team_name "
         "FROM scrim_participants sp JOIN users u ON u.id = sp.user_id LEFT JOIN teams t ON t.id = sp.team_id "
@@ -716,8 +716,8 @@ def _game_entrants(conn, game):
         g["banned"] = g["banned"] or bool(r["banned"])
         if r["placement"] and (g["place"] is None or r["placement"] < g["place"]):
             g["place"] = r["placement"]
-    ranked = [(g["place"], k, g["team_id"], sorted(g["users"]), g["name"])
-              for k, g in groups.items() if g["place"] and not g["banned"]]
+    ranked = [(g["place"], k, g["team_id"], sorted(g["users"]), g["name"], g["banned"])
+              for k, g in groups.items() if g["place"]]
     return sorted(ranked)
 
 
@@ -750,11 +750,26 @@ def process_qualifier(conn, trow):
         if g["status"] != "completed":
             continue
         n = 0
-        for place, entrant, team_id, users, name in _game_entrants(conn, g):
+        known_above = 0
+        for place, entrant, team_id, users, name, banned in _game_entrants(conn, g):
             if n >= per_game:
                 break
-            if entrant in taken or taken_users & set(users):
+            # Plätze davor, die keinem Team zugeordnet sind (z. B. fehlt das Replay des
+            # Siegers), könnten noch nicht qualifizierte Teams sein -- sie zählen als
+            # belegt. Rein kommt nur, wer auch dann sicher unter den Besten ist.
+            unknown_above = max(0, place - 1 - known_above)
+            known_above += 1
+            if banned or entrant in taken or taken_users & set(users):
                 continue
+            if n + unknown_above >= per_game:
+                title_gap = f"Aktion nötig: {trow['title'] or 'Qualifier'} · Spiel {g['game_no']}"
+                if not conn.execute("SELECT 1 FROM notifications WHERE title = ? AND link = ?",
+                                    (title_gap, f"round:{g['id']}")).fetchone():
+                    notify_admins(conn, "qualifier_gap", title_gap,
+                                  f"In Spiel {g['game_no']} fehlen Platzierungen vor Platz {place} – solange vergibt "
+                                  f"ScrimPass dort keine weiteren Finalplätze. Trag die fehlenden Platzierungen im "
+                                  f"Admin-Bereich nach (Ergebnisse des Spiels).", link=f"round:{g['id']}")
+                break
             target[entrant] = {"round_id": g["id"], "game_no": g["game_no"], "team_id": team_id,
                                "users": users, "name": name, "place": place}
             taken.add(entrant)
@@ -1095,6 +1110,18 @@ def match_code_view(conn, row, accepted, now=None):
     return out
 
 
+def qualifier_final_card(conn, trow):
+    """Qualifier: worum es geht -- das verknüpfte Finale mit seinem Preisgeld."""
+    if tournament_format(trow) != "qualifier" or not trow["final_id"]:
+        return {}
+    final = conn.execute("SELECT * FROM tournaments WHERE id = ?", (trow["final_id"],)).fetchone()
+    if not final:
+        return {}
+    fg = tournament_games(conn, final["id"])
+    return {"finalId": final["id"], "finalTitle": final["title"], "finalRoundId": fg[0]["id"] if fg else None,
+            "finalPrizePool": sum(tournament_prizes(final).values())}
+
+
 def tournament_card_fields(conn, row):
     """Für Runden eines Mehrspiel-Turniers: Turnier-Infos und als Preispool
     den des ganzen Turniers."""
@@ -1111,6 +1138,7 @@ def tournament_card_fields(conn, row):
         "tournament": {"id": trow["id"], "title": trow["title"], "games": trow["games"], "gameNo": row["game_no"],
                        "killPoints": trow["kill_points"], "format": tournament_format(trow),
                        "qualifyPerGame": trow["qualify_per_game"] or 2,
+                       **qualifier_final_card(conn, trow),
                        "firstRoundId": games[0]["id"],
                        "currentRoundId": current["id"], "currentGameNo": current["game_no"],
                        "gamesDone": sum(1 for g in games if g["status"] == "completed"),
@@ -2562,7 +2590,11 @@ def _next_expired_round_action(conn, now):
         player_count = conn.execute(
             "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (round_row["id"],)
         ).fetchone()["c"]
-        enough = player_count >= round_row["min_players"]
+        # Die Mindestteilnehmerzahl gilt für den Start eines Turniers (Spiel 1). Läuft es,
+        # werden die Folgespiele gespielt -- auch wenn im Qualifier schon Qualifizierte
+        # ausgetragen sind oder jemand abgesprungen ist.
+        later_game = bool(round_row["tournament_id"]) and (round_row["game_no"] or 1) > 1
+        enough = player_count >= round_row["min_players"] or (later_game and player_count > 0)
         key_ok = bool(round_row["match_code"]) or now < parse_iso(round_row["starts_at"]) + CODE_MISSING_GRACE
         if round_row["held_reason"]:
             # Aufgeschoben -- erledigt sich von selbst, sobald der Grund weg ist
@@ -8049,13 +8081,58 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
     _set_manual_upload_status(manual_upload_id, status, detail)
 
 
-REPLAY_PLAYERS_TIMEOUT = 120
+REPLAY_PLAYERS_TIMEOUT = 60
+# Speichergrenze für den Node-Prozess (MB): lieber bricht das Auslesen ab, als dass
+# es dem Server den Arbeitsspeicher nimmt.
+REPLAY_PLAYERS_MAX_HEAP_MB = 256
+# Klappt das Auslesen nicht (z. B. neue Fortnite-Version), nicht bei jedem weiteren
+# Replay wieder bis zu einer Minute verlieren: nach REPLAY_PLAYERS_MAX_FAILS
+# Fehlschlägen in Folge ruht es REPLAY_PLAYERS_COOLDOWN lang.
+REPLAY_PLAYERS_MAX_FAILS = 3
+REPLAY_PLAYERS_COOLDOWN = timedelta(hours=6)
+_replay_players_state = {"fails": 0, "paused_until": None}
+
+
+def _replay_players_failed(round_id, reason):
+    st = _replay_players_state
+    st["fails"] += 1
+    app.logger.warning("Spielerliste aus Replay für Runde #%s nicht lesbar (%s. Fehlschlag in Folge): %s",
+                       round_id, st["fails"], reason)
+    if st["fails"] >= REPLAY_PLAYERS_MAX_FAILS:
+        st["paused_until"] = datetime.now(timezone.utc) + REPLAY_PLAYERS_COOLDOWN
+        st["fails"] = 0
+        app.logger.warning("Spielerliste aus Replays pausiert bis %s.", st["paused_until"])
+    return None
+
+
+def lobby_list_matches_eliminations(players, eliminations, round_id):
+    """Sicherheitsprüfung: Die IDs der Lobby-Liste müssen dieselben sein wie in den
+    Eliminierungen des Replays -- sonst (anderes ID-Format, falsch gelesen) würde
+    eine Zuordnung Spielern dauerhaft falsche IDs geben. Mindestens die Hälfte der
+    echten Spieler-IDs aus den Eliminierungen muss in der Liste stehen."""
+    roster = {str(p.get("id") or "").lower() for p in players if isinstance(p, dict)}
+    elim_ids = set()
+    for e in eliminations or []:
+        for key in ("eliminated", "eliminator"):
+            v = str(e.get(key) or "").lower()
+            if EPIC_ACCOUNT_ID_RE.match(v):
+                elim_ids.add(v)
+    if not elim_ids:
+        return False
+    hits = len(elim_ids & roster)
+    if hits * 2 < len(elim_ids):
+        _replay_players_failed(round_id, f"Lobby-Liste passt nicht zu den Eliminierungen ({hits} von {len(elim_ids)} IDs)")
+        return False
+    return True
 
 
 def read_replay_lobby_players(round_id, replay_path):
     """Spielerliste (Epic-ID + Name) aus dem Replay -- nur, wenn sie gebraucht wird
     (siehe lobby_roster_wanted). Eigener Parser-Lauf; jeder Fehler hier ändert
     nichts an der eigentlichen Auswertung."""
+    st = _replay_players_state
+    if st["paused_until"] and datetime.now(timezone.utc) < st["paused_until"]:
+        return None
     conn = get_db()
     try:
         wanted = lobby_roster_wanted(conn, round_id)
@@ -8065,20 +8142,21 @@ def read_replay_lobby_players(round_id, replay_path):
         return None
     try:
         result = subprocess.run(
-            [NODE_BIN, str(REPLAY_PARSER_SCRIPT), str(replay_path), "--players"],
+            [NODE_BIN, f"--max-old-space-size={REPLAY_PLAYERS_MAX_HEAP_MB}", str(REPLAY_PARSER_SCRIPT),
+             str(replay_path), "--players"],
             capture_output=True, text=True, timeout=REPLAY_PLAYERS_TIMEOUT,
         )
     except (subprocess.TimeoutExpired, OSError) as e:
-        app.logger.warning("Spielerliste aus Replay für Runde #%s nicht lesbar: %s", round_id, e)
-        return None
+        return _replay_players_failed(round_id, e)
     if result.returncode != 0:
-        app.logger.warning("Spielerliste aus Replay für Runde #%s nicht lesbar: %s",
-                           round_id, (result.stderr or "").strip()[:300])
-        return None
+        return _replay_players_failed(round_id, (result.stderr or "").strip()[:300])
     try:
         players = json.loads(result.stdout).get("players") or []
     except (ValueError, AttributeError):
-        return None
+        return _replay_players_failed(round_id, "kein gültiges JSON")
+    if not players:
+        return _replay_players_failed(round_id, "keine Spieler mit Epic-ID und Namen gefunden")
+    st["fails"] = 0
     app.logger.info("Replay für Runde #%s: %s Spieler mit Namen in der Lobby-Liste.", round_id, len(players))
     return players
 
@@ -8476,7 +8554,7 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             "Diese Replay zeigt ein anderes Match als das für diese Runde bereits ausgewertete Replay. "
             "Keine Platzierungen übernommen."
         )
-    if parsed.get("lobbyPlayers"):
+    if parsed.get("lobbyPlayers") and lobby_list_matches_eliminations(parsed["lobbyPlayers"], eliminations, round_id):
         try:
             record_lobby_players(conn, round_row, parsed["lobbyPlayers"], "replay")
             conn.commit()
@@ -9968,6 +10046,11 @@ def api_admin_make_tournament(round_id):
              r["max_players"], r["min_players"], r["entry_fee"], r["team_size"], r["title"], r["registration_closes_at"],
              tid, n, 1 if is_reload(r) else 0),
         ).lastrowid
+    if fmt == "final":
+        # Ins Finale kommt man ohne Gebühr über die Qualifier -- und es findet statt,
+        # egal wie viele sich qualifiziert haben.
+        conn.execute("UPDATE scrim_rounds SET entry_fee = 0, min_players = 1, reserved_slots = 0 WHERE tournament_id = ?",
+                     (tid,))
     sync_tournament_entries(conn, tid)
     if fmt == "qualifier" and final_id:
         error = link_qualifier_final(conn, conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone(), final_id)
@@ -10386,6 +10469,15 @@ def api_admin_tournament_update(tid):
             return jsonify({"error": link_error}), 400
     elif trow["final_id"]:
         conn.execute("UPDATE tournaments SET final_id = NULL WHERE id = ?", (tid,))
+    if fmt == "final" and tournament_format(trow) != "final":
+        if conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND COALESCE(entry_source, '') != 'qualified'",
+                        (g1["id"],)).fetchone():
+            conn.rollback()
+            conn.close()
+            return jsonify({"error": "Es gibt schon normale Anmeldungen – ein Finale nimmt nur Qualifizierte auf. "
+                                     "Leg dafür eine neue Runde an."}), 400
+        conn.execute("UPDATE scrim_rounds SET entry_fee = 0, min_players = 1 WHERE tournament_id = ?", (tid,))
+        min_players = 1
     # Neu terminiert wird nur, wenn Start oder Abstand wirklich geändert wurden --
     # sonst sprängen automatisch verschobene Spiele beim Speichern (z. B. nur
     # eines Schlüssels) auf ihre alte Uhrzeit zurück.

@@ -5457,10 +5457,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <span class="lbl">TEILNAHME</span>
             <span class="val cost"><span class="credit-icon"></span> ${feeShown} Tokens</span>
           </div>
+          ${m.tournament && m.tournament.format === 'qualifier' ? `
+          <div class="mc-pool">
+            <span class="lbl">${t('QUALIFIKATION')}</span>
+            <span class="val">🎟️ ${t('Top {n} → Finale', {n: m.tournament.qualifyPerGame || 2})}</span>
+          </div>` : `
           <div class="mc-pool">
             <span class="lbl">PREISPOOL</span>
             <span class="val">🏆 ${m.prizePool} Tokens</span>
-          </div>
+          </div>`}
         </div>
 
         <div class="mc-breakdown">
@@ -5800,7 +5805,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
 
     document.getElementById('matchdetail-stats').innerHTML = `
-      <div class="md-stat-card"><div class="md-stat-icon">🏆</div><div class="md-stat-value">${m.prizePool}</div><div class="md-stat-label">PREISPOOL</div></div>
+      ${m.tournament && m.tournament.format === 'qualifier'
+        ? `<div class="md-stat-card"><div class="md-stat-icon">🎟️</div><div class="md-stat-value" style="font-size:16px;">${t('Top {n} je Spiel', {n: m.tournament.qualifyPerGame || 2})}</div><div class="md-stat-label">${t('→ FINALE')}</div></div>`
+        : `<div class="md-stat-card"><div class="md-stat-icon">🏆</div><div class="md-stat-value">${m.prizePool}</div><div class="md-stat-label">PREISPOOL</div></div>`}
       <div class="md-stat-card"><div class="md-stat-icon">👥</div><div class="md-stat-value">${playerCountLabel(m)}</div><div class="md-stat-label">SPIELER</div></div>
       <div class="md-stat-card"><div class="md-stat-icon">🎮</div><div class="md-stat-value" style="font-size:16px;">${escapeHtml(m.mode)}</div><div class="md-stat-label">MODUS</div></div>
       <div class="md-stat-card"><div class="md-stat-icon">📅</div><div class="md-stat-value" style="font-size:13.5px;">${startsAtLabel}</div><div class="md-stat-label">START</div></div>
@@ -5816,7 +5823,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const spotsLeft = Math.max(0, m.maxPlayers - m.playerCount);
     document.getElementById('matchdetail-reg-sub').textContent = m.status !== 'open'
       ? (m.status === 'cancelled' ? 'Diese Runde wurde storniert — Teilnahmegebühren wurden erstattet.'
-        : m.tournament ? 'Dieses Spiel ist ausgewertet — den Gesamtstand findest du im Reiter „Turnier“.'
+        : m.tournament ? (m.tournament.format === 'qualifier'
+            ? 'Dieses Spiel ist ausgewertet — wer sich qualifiziert hat, siehst du im Reiter „Turnier“.'
+            : 'Dieses Spiel ist ausgewertet — den Gesamtstand findest du im Reiter „Turnier“.')
         : 'Diese Runde ist bereits abgeschlossen.')
       : isLive ? (m.tournament ? 'Dieses Spiel läuft gerade.' : 'Die Runde läuft gerade.')
       : (m.tournament && m.tournament.started) ? `Spiel ${m.tournament.gameNo} startet um ${startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'})}${UI_CLOCK_SUFFIX}.`
@@ -5892,6 +5901,23 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const splitText = prizeSplitNote(m.teamSize, (m.breakdown || {})[1] || 0);
     document.getElementById('matchdetail-split-note').textContent = splitText;
     document.getElementById('matchdetail-split-note-2').textContent = splitText;
+    if(m.tournament && m.tournament.format === 'qualifier'){
+      // Qualifier: kein Preisgeld -- es geht um die Finalplätze.
+      const tn = m.tournament;
+      document.getElementById('matchdetail-prizepool-total').textContent = tn.finalPrizePool || 0;
+      document.getElementById('matchdetail-split-note').textContent = '';
+      document.getElementById('matchdetail-split-note-2').textContent = '';
+      document.getElementById('matchdetail-prize-tiers').innerHTML = `<div class="md-tier-row t1">
+          <span class="icon">🎟️</span>
+          <span class="label">${t('Top {n} jedes Spiels', {n: tn.qualifyPerGame || 2})}</span>
+          <span class="val">${t('→ Finale')}</span>
+        </div>
+        <p class="tn-sub" style="margin-top:10px;">${tn.finalId
+          ? t('Im Qualifier gibt es kein Preisgeld. Die Qualifizierten spielen im Finale „{f}“ um {p} Tokens.', {f: escapeHtml(tn.finalTitle || t('Finale')), p: tn.finalPrizePool || 0})
+          : t('Im Qualifier gibt es kein Preisgeld – die Qualifizierten spielen im Finale um das Preisgeld.')}</p>`;
+      document.getElementById('matchdetail-top-pool').textContent = tn.finalPrizePool || 0;
+      document.getElementById('matchdetail-top-prizes').innerHTML = `<div class="md-prize-row"><span class="md-prize-tag gold">${t('Top {n} je Spiel', {n: tn.qualifyPerGame || 2})}</span><span class="v">${t('→ Finale')}</span></div>`;
+    } else
     document.getElementById('matchdetail-prize-tiers').innerHTML = tiers.map((t,i) => `
       <div class="md-tier-row ${i===0?'t1':i===1?'t2':i===2?'t3':''}">
         <span class="icon">${i===0?'🥇':i===1?'🥈':i===2?'🥉':'🏆'}</span>

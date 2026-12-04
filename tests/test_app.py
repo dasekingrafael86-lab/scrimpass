@@ -12,6 +12,7 @@ import io
 import json
 import re
 import sqlite3
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -7033,3 +7034,70 @@ def test_two_qualifiers_feed_one_final_without_double_spots(app_module, client):
     _finish_game(app_module, q2["id"], q2["rounds"][0]["id"], {"A": 1, "C": 2}, teams)
     names = [x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"]]
     assert sorted(names) == ["A", "B", "C"]
+
+
+def test_later_tournament_games_are_not_held_for_too_few_players(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 3, finalId=final["id"])
+    # Finale: ohne Gebühr, findet mit jeder Zahl Qualifizierter statt.
+    row = db_one(app_module, "SELECT entry_fee, min_players FROM scrim_rounds WHERE id = ?", final["rounds"][0]["id"])
+    assert row["entry_fee"] == 0 and row["min_players"] == 1
+    teams = _duos(app_module, q, ["A", "B", "C"])
+    rounds = [r["id"] for r in q["rounds"]]
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET min_players = 6, match_code = 'K', match_code_set_at = ? WHERE tournament_id = ?",
+                 (iso(timedelta(hours=-1)), q["id"]))
+    conn.commit(); conn.close()
+    _finish_game(app_module, q["id"], rounds[0], {"A": 1, "B": 2, "C": 3}, teams)
+    # Spiel 2 hat jetzt nur noch Team C (2 Spieler < 6) -- es beginnt trotzdem.
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), rounds[1]))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    action = app_module._next_expired_round_action(conn, datetime.now(timezone.utc))
+    conn.close()
+    assert action is None or action[1]["id"] != rounds[1] or action[0] not in ("hold_few",)
+
+
+def test_qualifier_card_shows_the_final(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    m = client.get(f"/api/matches/{q['rounds'][0]['id']}").get_json()["match"]
+    assert m["tournament"]["format"] == "qualifier" and m["tournament"]["finalId"] == final["id"]
+    assert m["tournament"]["finalPrizePool"] == final["prizePool"]
+
+
+def test_lobby_list_must_match_the_replay_eliminations(app_module):
+    ok = app_module.lobby_list_matches_eliminations
+    elims = [{"eliminated": _ep(1), "eliminator": _ep(2)}, {"eliminated": "bot-1", "eliminator": _ep(2)}]
+    assert ok([{"id": _ep(1), "name": "a"}, {"id": _ep(2), "name": "b"}, {"id": _ep(3), "name": "c"}], elims, 1)
+    # Anderes ID-Format/falsch gelesen: wird nicht übernommen.
+    assert not ok([{"id": _ep(7), "name": "a"}, {"id": _ep(8), "name": "b"}], elims, 1)
+    assert not ok([{"id": _ep(1), "name": "a"}], [], 1)
+
+
+def test_replay_player_list_pauses_after_repeated_failures(app_module, monkeypatch):
+    rid = _lobby_setup(app_module, {"pp1": "OnlyName"})
+    calls = []
+
+    def fake_run(*a, **kw):
+        calls.append(1)
+        return types.SimpleNamespace(returncode=1, stdout="", stderr="Not a valid replay")
+    monkeypatch.setattr(app_module.subprocess, "run", fake_run)
+    for _ in range(5):
+        assert app_module.read_replay_lobby_players(rid, "/dev/null") is None
+    assert len(calls) == app_module.REPLAY_PLAYERS_MAX_FAILS       # danach pausiert
+
+
+def test_qualifier_waits_when_a_top_place_is_unknown(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B", "C"])
+    # Platz 1 fehlt (Sieger-Replay kam nicht an): B (2.) ist sicher unter den Top 2,
+    # C (3.) rückt NICHT ersatzweise nach.
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"B": 2, "C": 3}, teams)
+    assert _final_entrants(app_module, final) == set(teams["B"][1])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='qualifier_gap'")["c"] == 1
+    # Admin trägt A als Sieger nach -> A und B sind drin.
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2, "C": 3}, teams)
+    assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["B"][1])
