@@ -17,8 +17,19 @@ const parseReplay = require('fortnite-replay-parser');
 // Paket-Stream -- mit ausschliesslich dem FortPlayerState-Export, damit nichts
 // anderes geparst wird. Eigener Prozess mit eigenem Zeitlimit: scheitert er
 // (Fortnite-Version, Speicher), bleibt die eigentliche Auswertung unberuehrt.
+// Zusätzlich zu den Feldern der Bibliothek: Team, Platzierung und Kills jedes Spielers
+// (FortPlayerStateAthena). Unbekannte Felder liest der Parser einfach nicht -- dann
+// fehlen sie in der Ausgabe, mehr passiert nicht.
+const EXTRA_PLAYER_FIELDS = {
+  TeamIndex: { name: 'TeamIndex', type: 'int', parseFunction: 'readByte', parseType: 'default' },
+  SquadId: { name: 'SquadId', type: 'int', parseFunction: 'readByte', parseType: 'default' },
+  Place: { name: 'Place', type: 'int', parseFunction: 'readInt32', parseType: 'default' },
+  TeamKillScore: { name: 'TeamKillScore', type: 'int', parseFunction: 'readInt32', parseType: 'default' },
+};
+
 async function players(buffer) {
-  const playerStateExport = require('fortnite-replay-parser/NetFieldExports/FortPlayerState.json');
+  const base = require('fortnite-replay-parser/NetFieldExports/FortPlayerState.json');
+  const playerStateExport = { ...base, properties: { ...base.properties, ...EXTRA_PLAYER_FIELDS } };
   const result = await parseReplay(buffer, {
     parseEvents: false,
     parsePackets: true,
@@ -27,16 +38,20 @@ async function players(buffer) {
   });
   const list = ((result.gameData || {}).players || []);
   const seen = new Map();
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   for (const p of list) {
     if (!p || p.bIsABot) continue;
     const id = String(p.UniqueId || p.UniqueID || '').toLowerCase();
     const name = typeof p.PlayerNamePrivate === 'string' ? p.PlayerNamePrivate.trim() : '';
     if (!/^[0-9a-f]{32}$/.test(id) || !name) continue;
-    seen.set(id, name);
+    seen.set(id, {
+      id, name,
+      team: num(p.TeamIndex), squad: num(p.SquadId), place: num(p.Place),
+      kills: num(p.KillScore), teamKills: num(p.TeamKillScore),
+      disconnected: p.bIsDisconnected === true,
+    });
   }
-  process.stdout.write(JSON.stringify({
-    players: [...seen.entries()].map(([id, name]) => ({ id, name })),
-  }));
+  process.stdout.write(JSON.stringify({ players: [...seen.values()] }));
 }
 
 async function main() {

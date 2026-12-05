@@ -2066,6 +2066,13 @@ def init_db():
         conn.execute("ALTER TABLE scrim_participants ADD COLUMN epic_unmatched INTEGER NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
         pass
+    # Platzierung aus einer Aufnahme, die endete, bevor das eigene Team ausgeschieden
+    # war (Verbindung weg, vorzeitig in die Lobby, Absturz): nur eine Zwischenstand --
+    # wird von jeder verlässlichen Aufnahme ersetzt, der Admin bekommt einen Hinweis.
+    try:
+        conn.execute("ALTER TABLE scrim_participants ADD COLUMN replay_provisional INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
     # Aus wie vielen Replays die Lobby-Liste dieses Spiels stammt (ab 1 gilt sie als vollständig).
     try:
         conn.execute("ALTER TABLE scrim_rounds ADD COLUMN lobby_roster_replays INTEGER NOT NULL DEFAULT 0")
@@ -3315,6 +3322,18 @@ def _finalize_round_automatically(conn, round_row):
         if p["placement"] != placement:
             notify_round_result(conn, p["user_id"], round_id, placement, credits_won)
     notify_missing_placements(conn, round_row, participants, resolve)
+    # Nur ein Zwischenstand bekannt (Aufnahme endete, bevor das Team ausschied):
+    # gewertet wird er trotzdem, der Admin soll aber kurz drüberschauen.
+    shaky = conn.execute(
+        "SELECT u.username, sp.replay_placement FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+        "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.replay_provisional = 1 "
+        "AND sp.placement = sp.replay_placement", (round_id,)).fetchall()
+    if shaky:
+        notify_admins(conn, "placement_provisional", f"Bitte prüfen: {round_display_name(round_row)}",
+                      "Für " + ", ".join(f"{r['username'] or '?'} (Platz {r['replay_placement']})" for r in shaky)
+                      + " gab es nur eine Aufnahme, die vor dem Ausscheiden des Teams endete (Verbindung weg, "
+                        "vorzeitig in die Lobby oder Absturz). Die echte Platzierung kann besser sein.",
+                      link=f"round:{round_id}")
     conn.execute(
         "UPDATE scrim_rounds SET status = 'completed', completed_at = ? WHERE id = ?",
         (now_iso(), round_id),
@@ -8735,6 +8754,7 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     for members in groups.values():
         member_user_ids = [m["user_id"] for m in members]
         own = uploader_user_id in member_user_ids
+        provisional = False
         if own:
             # Die eigene Platzierung zählt nur, wenn das mit ScrimPass verknüpfte
             # Epic-Konto (bei Duo/Trio: das eines Teammitglieds) im Replay
@@ -8759,6 +8779,18 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
                 flag_epic_mismatch(conn, round_row, uploader_user_id)
                 continue
             placement = own_placement
+            # Verlässlich ist die eigene Platzierung nur, wenn die Aufnahme bis zum
+            # Ausscheiden des ganzen Teams reicht (bzw. bis zum Sieg). Fortnite schreibt
+            # beim vorzeitigen Verlassen (Verbindung weg, sofort zurück in die Lobby,
+            # während der Teammate noch lebt) einen Zwischenstand -- gemessen am
+            # 05.12.2026: Platz 39 bzw. 31, obwohl das Team noch im Spiel war.
+            known = [(epic_by_user.get(m["user_id"]) or "").lower() for m in members]
+            known = [i for i in known if EPIC_ID_RE.match(i)]
+            out_ids = {str(i).lower() for i in last_elim_time}
+            provisional = own_placement != 1 and bool(known) and not all(i in out_ids for i in known)
+            if provisional:
+                app.logger.warning("Replay für Runde #%s von %s endet vor dem Ausscheiden des Teams -- Platz %s nur vorläufig.",
+                                   round_id, uploader_user_id, own_placement)
         elif is_reload(round_row):
             # Reload: aus fremden Eliminierungen lässt sich keine Platzierung ablesen
             # (ein Ausscheiden kann ein Respawn gewesen sein). Gewertet werden nur die
@@ -8820,13 +8852,22 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             # eine gleiche oder schlechtere Platzierung zeigen. Deshalb gilt dort die
             # bessere; das Replay gehört nachweislich zu diesem Match (siehe oben).
             better = team_size > 1 and own
-            cur = conn.execute(
-                "UPDATE scrim_participants SET replay_placement = ? "
-                "WHERE round_id = ? AND user_id = ? AND "
-                + ("(replay_placement IS NULL OR replay_placement > ?)" if better else "replay_placement IS NULL")
-                + ("" if team_size > 1 or own else " AND placement IS NULL"),
-                (placement, round_id, m["user_id"], *((placement,) if better else ())),
-            )
+            if provisional:
+                # Zwischenstand: nur eintragen, wo noch nichts steht (oder ein schlechterer Zwischenstand).
+                cur = conn.execute(
+                    "UPDATE scrim_participants SET replay_placement = ?, replay_provisional = 1 "
+                    "WHERE round_id = ? AND user_id = ? AND (replay_placement IS NULL OR "
+                    "(replay_provisional = 1 AND replay_placement > ?))",
+                    (placement, round_id, m["user_id"], placement))
+            else:
+                # Ein verlässliches Ergebnis ersetzt immer einen Zwischenstand.
+                cur = conn.execute(
+                    "UPDATE scrim_participants SET replay_placement = ?, replay_provisional = 0 "
+                    "WHERE round_id = ? AND user_id = ? AND (replay_provisional = 1 OR "
+                    + ("replay_placement IS NULL OR replay_placement > ?)" if better else "replay_placement IS NULL)")
+                    + ("" if team_size > 1 or own else " AND placement IS NULL"),
+                    (placement, round_id, m["user_id"], *((placement,) if better else ())),
+                )
             applied_count += cur.rowcount
     _mark_round_finished_if_winner_known(conn, round_id)
     conn.commit()

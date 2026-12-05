@@ -7263,3 +7263,55 @@ def test_admin_restart_game_discards_results_of_the_aborted_match(app_module, cl
                                                    started_at=datetime.now(timezone.utc) - timedelta(minutes=15))
     conn.close()
     assert status != "applied"
+
+
+def test_replay_that_ends_before_the_team_is_out_is_only_provisional(app_module, client):
+    # Wie am 05.12.2026 gemessen: sofort zurück in die Lobby bzw. Verbindung weg,
+    # während der Teammate noch lebt -> Fortnite schreibt einen Zwischenstand.
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=20)), min_players=1)
+    _duo_registered(app_module, client, "pv_owner", "pv_mate", rid)
+    login_as(client, "pv_mate")
+    client.post(f"/api/matches/requests/{rid}/accept")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (iso(-timedelta(minutes=20)), iso(-timedelta(minutes=25)), rid))
+    conn.commit(); conn.close()
+    e_owner = "pv_owner".encode().hex().ljust(32, "0")[:32]
+    e_mate = "pv_mate".encode().hex().ljust(32, "0")[:32]
+    # Owner stirbt und verlässt das Match, der Mate lebt noch: Platz 31 ist nur ein Zwischenstand.
+    early = {"ownPlacement": 31, "totalPlayers": 78, "eliminations": [{"eliminated": e_owner, "eliminator": "a" * 32, "timeMs": 1000}]}
+    conn = app_module.get_db()
+    app_module.apply_replay_placements(conn, rid, "pv_owner", early)
+    conn.close()
+    row = db_one(app_module, "SELECT replay_placement, replay_provisional FROM scrim_participants WHERE round_id=? AND user_id='pv_mate'", rid)
+    assert row["replay_placement"] == 31 and row["replay_provisional"] == 1
+    # Der Mate schaut bis zum Ende: beide sind raus -> verlässlich, ersetzt den Zwischenstand.
+    full = {"ownPlacement": 3, "totalPlayers": 78, "eliminations": [
+        {"eliminated": e_owner, "eliminator": "a" * 32, "timeMs": 1000},
+        {"eliminated": e_mate, "eliminator": "b" * 32, "timeMs": 9000}]}
+    conn = app_module.get_db()
+    app_module.apply_replay_placements(conn, rid, "pv_mate", full)
+    conn.close()
+    for u in ("pv_owner", "pv_mate"):
+        row = db_one(app_module, "SELECT replay_placement, replay_provisional FROM scrim_participants WHERE round_id=? AND user_id=?", rid, u)
+        assert row["replay_placement"] == 3 and row["replay_provisional"] == 0
+
+
+def test_provisional_placement_alone_is_scored_but_admin_is_told(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=20)), min_players=1)
+    _duo_registered(app_module, client, "pa_owner", "pa_mate", rid)
+    login_as(client, "pa_mate")
+    client.post(f"/api/matches/requests/{rid}/accept")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (iso(-timedelta(minutes=20)), iso(-timedelta(minutes=25)), rid))
+    conn.commit(); conn.close()
+    # Verbindung weg: der Owner ist in seiner Aufnahme gar nicht ausgeschieden (Platz 39).
+    dc = {"ownPlacement": 39, "totalPlayers": 80, "eliminations": [{"eliminated": "c" * 32, "eliminator": "pa_owner".encode().hex().ljust(32, "0")[:32], "timeMs": 500}]}
+    conn = app_module.get_db()
+    app_module.apply_replay_placements(conn, rid, "pa_owner", dc)
+    row = conn.execute("SELECT * FROM scrim_rounds WHERE id=?", (rid,)).fetchone()
+    app_module._finalize_round_automatically(conn, row)
+    conn.commit(); conn.close()
+    assert db_one(app_module, "SELECT placement FROM scrim_participants WHERE round_id=? AND user_id='pa_owner'", rid)["placement"] == 39
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='placement_provisional'")["c"] == 1
