@@ -1485,3 +1485,26 @@ Top {n} jedes Spiels ||| Top {n} of every game
 Im Qualifier gibt es kein Preisgeld. Die Qualifizierten spielen im Finale „{f}“ um {p} Tokens. ||| There's no prize money in the qualifier. The qualified players compete for {p} tokens in the final "{f}".
 Im Qualifier gibt es kein Preisgeld – die Qualifizierten spielen im Finale um das Preisgeld. ||| There's no prize money in the qualifier – the qualified players compete for the prize money in the final.
 Dieses Spiel ist ausgewertet — wer sich qualifiziert hat, siehst du im Reiter „Turnier“. ||| This game has been evaluated — see who qualified in the "Tournament" tab.
+
+# ---------- Team-Anmeldung (Dez. 2026) ----------
+Anfrage abgelaufen ||| Request expired
+✓ Teilnahme bestätigen ||| ✓ Confirm participation
+⏳ Warten auf Teammate ||| ⏳ Waiting for teammate
+Dein Team ||| Your team
+✓ Team vollständig angemeldet ||| ✓ Team fully registered
+⏳ Wartet auf Bestätigung ||| ⏳ Waiting for confirmation
+✓ bestätigt ||| ✓ confirmed
+⏳ ausstehend ||| ⏳ pending
+Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen. ||| Your team owner registered you. Confirm your participation, otherwise you can't play – if you decline, the whole team registration is withdrawn.
+Die Runde hat begonnen – wer nicht bestätigt hat, zählt nicht für euer Team. ||| The round has started – anyone who didn't confirm doesn't count for your team.
+Euer Team ist erst angemeldet, wenn alle bestätigt haben: {names} muss die Anfrage noch annehmen (Profil → Teams → Match requests oder direkt auf dieser Seite). ||| Your team is only registered once everyone has confirmed: {names} still needs to accept the request (Profile → Teams → Match requests or right on this page).
+Ablehnen ||| Decline
+Team-Anmeldung zurückziehen ||| Withdraw team registration
+Teilnahme bestätigt – ihr seid dabei! ||| Participation confirmed – you're in!
+Abgelehnt – die Team-Anmeldung wurde zurückgezogen. ||| Declined – the team registration has been withdrawn.
+Team-Anmeldung zurückgezogen ||| Team registration withdrawn
+Gebühr erstattet ||| fee refunded
+⏳ Bitte Teilnahme bestätigen — ansehen ||| ⏳ Please confirm participation — view
+⏳ Warten auf Teammate — ansehen ||| ⏳ Waiting for teammate — view
+Match-Anfrage abgelehnt – die Team-Anmeldung wurde zurückgezogen. ||| Match request declined – the team registration has been withdrawn.
+Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut bis zum Ende eures Teams zu und geht nicht vorher zurück in die Lobby. ||| Duo/Trio: form a party in Fortnite first – only the party leader enters the key, otherwise you end up on different teams. Whoever is eliminated first keeps spectating until your team is out and doesn't return to the lobby early.

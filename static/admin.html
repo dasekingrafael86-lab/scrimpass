@@ -808,6 +808,7 @@
             ${m.status === 'open' ? `<button class="btn ghost small" data-edit-toggle="${m.id}">Bearbeiten</button>` : ''}
             ${m.status === 'open' && !m.tournamentId ? `<button class="btn ghost small" data-tour-toggle="${m.id}">🏆 Zum Turnier machen</button>` : ''}
             ${m.status !== 'cancelled' ? `<button class="btn ghost small" data-toggle="${m.id}">${m.status === 'completed' ? 'Ergebnisse bearbeiten' : 'Ergebnisse eintragen'}</button>` : ''}
+            ${m.status === 'open' && new Date(m.startsAt.replace(' ', 'T') + 'Z') <= new Date() ? `<button class="btn ghost small" data-restart="${m.id}" title="Lobby abgestürzt oder falsch besetzt: Ergebnisse dieses Spiels verwerfen, nur das neue Match zählt">🔄 Spiel neu starten</button>` : ''}
             ${m.status === 'open' ? `<button class="btn ghost small danger" data-cancel="${m.id}">${m.tournamentId ? 'Turnier absagen' : 'Absagen'}</button>` : ''}
             <button class="btn ghost small danger" data-delete="${m.id}">Löschen</button>
           </div>
@@ -906,6 +907,20 @@
     });
     el.querySelectorAll('[data-edit-save]').forEach(btn => {
       btn.addEventListener('click', () => saveMatchEdit(parseInt(btn.dataset.editSave, 10)));
+    });
+    el.querySelectorAll('[data-restart]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.restart;
+        const code = prompt('Spiel neu starten: Alle Ergebnisse, Replays und Client-Meldungen dieses Spiels werden verworfen – gewertet wird nur das Match, das ab jetzt beginnt.\n\nNeuer Schlüssel (leer lassen = alter Schlüssel bleibt):', '');
+        if(code === null) return;
+        const {res, data} = await call(`/api/admin/matches/${id}/restart-game`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: code.trim()}),
+        });
+        if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+        alert('Spiel zurückgesetzt. Die Spieler wurden benachrichtigt' + (code.trim() ? ' – der neue Schlüssel ist sichtbar.' : '.'));
+        loadMatches();
+        loadTournaments();
+      });
     });
     el.querySelectorAll('[data-cancel]').forEach(btn => {
       btn.addEventListener('click', () => cancelMatch(parseInt(btn.dataset.cancel, 10)));

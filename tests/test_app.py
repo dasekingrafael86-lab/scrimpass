@@ -3118,10 +3118,11 @@ def test_declined_prepaid_slot_is_not_refunded_twice_on_cancel(app_module, clien
     client.post(f"/api/matches/{round_id}/join", json={"teamId": team_id, "payForTeammates": True})
     login_as(client, "dr_mate")
     assert client.post(f"/api/matches/requests/{round_id}/decline").status_code == 200
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='dr_owner'")["credits"] == 8
-    # Absage -> Erstattung nur noch für den Rest.
+    # Absage -> die ganze Team-Anmeldung wird zurückgezogen, der Owner bekommt beide Plätze zurück.
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dr_owner'")["credits"] == 10
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", round_id)["c"] == 0
+    # Eine spätere Stornierung erstattet nichts doppelt.
     _admin_cancel(app_module, round_id)
-    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", round_id)["status"] == "cancelled"
     assert db_one(app_module, "SELECT credits FROM users WHERE id='dr_owner'")["credits"] == 10
 
 
@@ -6198,15 +6199,17 @@ def test_session_of_game_one_reported_late_still_counts_for_game_one(app_module,
     assert _placements(app_module, ids[0])["p2"] == 2 and _placements(app_module, ids[1])["p2"] is None
 
 
-def test_lobby_in_wrong_mode_never_counts(app_module, client):
+def test_lobby_in_wrong_mode_still_counts_by_majority_and_admin_is_told(app_module, client):
     players = ["p1", "p2", "p3"]
     t, ids = _live_tournament(app_module, client, players)
     h = {u: _client_headers(app_module, client, u) for u in players}
     for u in players:
         _report(client, h[u], ids[1], None, session=7, playlist="Playlist_DefaultDuo")
     res = _report(client, h["p1"], ids[1], 1, session=7, playlist="Playlist_DefaultDuo").get_json()
-    assert res["counted"] is False
-    assert _placements(app_module, ids[1])["p1"] is None
+    # Die Mehrheit der Angemeldeten war in dieser Lobby: gewertet wird trotzdem (ein
+    # unerwarteter Playlist-Name darf kein ganzes Spiel verwerfen) -- der Admin prüft.
+    assert res["counted"] is True
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='mode_mismatch'")["c"] == 1
 
 
 def test_replay_of_the_majority_lobby_is_routed_by_session(app_module, client):
@@ -7101,3 +7104,162 @@ def test_qualifier_waits_when_a_top_place_is_unknown(app_module, client):
     # Admin trägt A als Sieger nach -> A und B sind drin.
     _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2, "C": 3}, teams)
     assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["B"][1])
+
+
+# ---------------------------------------------------------------------------
+# Duo: Anmeldung, Bestätigung, Zurückziehen, Platzierung
+# ---------------------------------------------------------------------------
+
+def _duo_registered(app_module, client, owner, mate, rid, pay=False):
+    make_user(app_module, owner, credits=10)
+    make_user(app_module, mate, credits=10)
+    link_epic(app_module, owner, owner.encode().hex().ljust(32, "0")[:32])
+    link_epic(app_module, mate, mate.encode().hex().ljust(32, "0")[:32])
+    team_id = _make_duo(app_module, owner, mate, "Duo-" + owner)
+    login_as(client, owner)
+    res = client.post(f"/api/matches/{rid}/join", json={"teamId": team_id, "payForTeammates": pay})
+    assert res.status_code == 200, res.get_json()
+    return team_id
+
+
+def test_duo_owner_sees_waiting_until_teammate_confirms(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=2)
+    _duo_registered(app_module, client, "dw_owner", "dw_mate", rid)
+    m = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert m["myStatus"] == "accepted" and m["myTeam"]["complete"] is False and len(m["myTeam"]["pending"]) == 1
+    assert m["myTeam"]["isOwner"] is True
+    card = next(x for x in client.get("/api/matches").get_json()["matches"] if x["id"] == rid)
+    assert card["myTeamPending"] is True
+    # Der Teammate sieht seine offene Anfrage auf der Rundenseite und bestätigt dort.
+    login_as(client, "dw_mate")
+    m = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert m["myStatus"] == "pending" and m["myTeam"]["firstRoundId"] == rid
+    assert db_one(app_module, "SELECT link FROM notifications WHERE user_id='dw_mate' AND type='match_request'")["link"] == f"round:{rid}"
+    assert client.post(f"/api/matches/requests/{rid}/accept").status_code == 200
+    login_as(client, "dw_owner")
+    m = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert m["myTeam"]["complete"] is True and m["myTeam"]["pending"] == []
+    card = next(x for x in client.get("/api/matches").get_json()["matches"] if x["id"] == rid)
+    assert card["myTeamPending"] is False
+
+
+def test_duo_decline_withdraws_the_whole_team_and_refunds(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=2)
+    _duo_registered(app_module, client, "dd_owner", "dd_mate", rid)
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dd_owner'")["credits"] == 8
+    login_as(client, "dd_mate")
+    assert client.post(f"/api/matches/requests/{rid}/decline").status_code == 200
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 0
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dd_owner'")["credits"] == 10
+    n = db_one(app_module, "SELECT title, body FROM notifications WHERE user_id='dd_owner' AND type='team_withdrawn'")
+    assert "abgelehnt" in n["body"] and "erstattet" in n["body"]
+    # Das Team kann sofort neu angemeldet werden.
+    login_as(client, "dd_owner")
+    team_id = db_one(app_module, "SELECT id FROM teams WHERE owner_id='dd_owner'")["id"]
+    assert client.post(f"/api/matches/{rid}/join", json={"teamId": team_id}).status_code == 200
+
+
+def test_duo_owner_can_withdraw_before_start_but_not_after(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=2)
+    _duo_registered(app_module, client, "dx_owner", "dx_mate", rid, pay=True)
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dx_owner'")["credits"] == 6
+    login_as(client, "dx_mate")
+    assert client.post(f"/api/matches/{rid}/team-withdraw").status_code == 403       # nur der Owner
+    login_as(client, "dx_owner")
+    res = client.post(f"/api/matches/{rid}/team-withdraw")
+    assert res.status_code == 200 and res.get_json()["refunded"] is True
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dx_owner'")["credits"] == 10
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='dx_mate' AND type='team_withdrawn'")["c"] == 1
+    # Nach dem Start geht es nicht mehr.
+    rid2 = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=30)))
+    team_id = db_one(app_module, "SELECT id FROM teams WHERE owner_id='dx_owner'")["id"]
+    assert client.post(f"/api/matches/{rid2}/join", json={"teamId": team_id}).status_code == 200
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(-timedelta(minutes=1)), rid2))
+    conn.commit(); conn.close()
+    assert client.post(f"/api/matches/{rid2}/team-withdraw").status_code == 400
+
+
+def test_duo_tournament_registration_and_withdraw_cover_all_games(app_module, client):
+    data = _create_tournament(client, teamSize=2, maxPlayers=100, reservedSlots=0)
+    t = client.post(f"/api/admin/matches/{data['id']}/make-tournament", json={"games": 3}).get_json()["tournament"]
+    g = [r["id"] for r in t["rounds"]]
+    _duo_registered(app_module, client, "dt_owner", "dt_mate", g[0])
+    login_as(client, "dt_mate")
+    # Anfrage auch von der Seite von Spiel 2 aus: gilt für Spiel 1 (und damit alle Spiele).
+    m = client.get(f"/api/matches/{g[1]}").get_json()["match"]
+    assert m["myTeam"]["firstRoundId"] == g[0]
+    assert client.post(f"/api/matches/requests/{g[0]}/accept").status_code == 200
+    assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='dt_mate'", g[2])["status"] == "accepted"
+    login_as(client, "dt_owner")
+    assert client.post(f"/api/matches/{g[2]}/team-withdraw").status_code == 200
+    for rid in g:
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 0
+
+
+def test_pending_teammate_and_owner_get_reminders(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=29)))
+    _duo_registered(app_module, client, "dr2_owner", "dr2_mate", rid)
+    app_module._last_reminder_check = None
+    conn = app_module.get_db()
+    app_module.send_round_reminders_if_needed(conn)
+    conn.close()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='dr2_mate' AND body LIKE 'Bestätige deine Teilnahme%'")["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='dr2_owner' AND title LIKE '%Teammate fehlt noch'")["c"] == 1
+
+
+def test_duo_better_team_placement_wins_when_replays_disagree(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=20)), min_players=1)
+    _duo_registered(app_module, client, "dp_owner", "dp_mate", rid)
+    login_as(client, "dp_mate")
+    client.post(f"/api/matches/requests/{rid}/accept")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (iso(-timedelta(minutes=20)), iso(-timedelta(minutes=25)), rid))
+    conn.commit(); conn.close()
+    epic_mate = "dp_mate".encode().hex().ljust(32, "0")[:32]
+    epic_owner = "dp_owner".encode().hex().ljust(32, "0")[:32]
+    # Der Teammate ist früh rausgeflogen: sein Replay zeigt Platz 9 ...
+    early = {"ownPlacement": 9, "totalPlayers": 20, "eliminations": [{"eliminated": epic_mate, "eliminator": None, "timeMs": 1000}]}
+    conn = app_module.get_db()
+    app_module.apply_replay_placements(conn, rid, "dp_mate", early)
+    conn.close()
+    assert db_one(app_module, "SELECT replay_placement FROM scrim_participants WHERE round_id=? AND user_id='dp_owner'", rid)["replay_placement"] == 9
+    # ... der Owner spielte weiter und gewann: Platz 1 gilt fürs ganze Team.
+    win = {"ownPlacement": 1, "totalPlayers": 20, "eliminations": [
+        {"eliminated": epic_mate, "eliminator": None, "timeMs": 1000},
+        {"eliminated": "f" * 32, "eliminator": epic_owner, "timeMs": 5000}]}
+    conn = app_module.get_db()
+    app_module.apply_replay_placements(conn, rid, "dp_owner", win)
+    conn.close()
+    for u in ("dp_owner", "dp_mate"):
+        assert db_one(app_module, "SELECT replay_placement FROM scrim_participants WHERE round_id=? AND user_id=?", rid, u)["replay_placement"] == 1
+
+
+def test_admin_restart_game_discards_results_of_the_aborted_match(app_module, client):
+    rid = make_round(app_module, entry_fee=0, starts_at=iso(timedelta(minutes=-20)), min_players=1)
+    make_user(app_module, "rs1")
+    link_epic(app_module, "rs1", _ep(5))
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid, placement, replay_placement, auto_reported) "
+                 "VALUES (?, 'rs1', 'accepted', 1, 3, 3, 1)", (rid,))
+    conn.execute("INSERT INTO round_eliminations (round_id, eliminated_epic_id, time_ms) VALUES (?, ?, 100)", (rid, _ep(9)))
+    conn.execute("UPDATE scrim_rounds SET match_code = 'OLD', match_code_set_at = ?, finished_at = ?, replay_complete = 1 WHERE id = ?",
+                 (iso(-timedelta(minutes=25)), iso(-timedelta(minutes=2)), rid))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{rid}/restart-game", json={"code": "NEW"}).status_code == 200
+    r = db_one(app_module, "SELECT * FROM scrim_rounds WHERE id=?", rid)
+    assert r["match_code"] == "NEW" and r["finished_at"] is None and r["replay_complete"] == 0
+    p = db_one(app_module, "SELECT placement, replay_placement, auto_reported FROM scrim_participants WHERE round_id=?", rid)
+    assert p["placement"] is None and p["replay_placement"] is None and p["auto_reported"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM round_eliminations WHERE round_id=?", rid)["c"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='rs1' AND type='round_restart'")["c"] == 1
+    # Ein Replay vom abgebrochenen Match (begann vor dem Neustart) wird nicht angenommen.
+    conn = app_module.get_db()
+    status, _ = app_module.apply_replay_placements(conn, rid, "rs1", {"ownPlacement": 2, "totalPlayers": 10, "eliminations": [],
+                                                                       "lengthMs": 600000},
+                                                   received_at=datetime.now(timezone.utc),
+                                                   started_at=datetime.now(timezone.utc) - timedelta(minutes=15))
+    conn.close()
+    assert status != "applied"

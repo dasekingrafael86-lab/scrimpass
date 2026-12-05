@@ -2540,6 +2540,29 @@ def send_round_reminders_if_needed(conn):
         if r["tournament_id"] and (r["game_no"] or 1) > 1 and stage != thresholds[-1]:
             continue
         shown = max(1, math.ceil(left_min))
+        # Team-Runden: wer seine Teilnahme noch nicht bestätigt hat, wird daran erinnert
+        # (zählt sonst nicht mit); der Owner erfährt, auf wen das Team noch wartet.
+        for p in conn.execute(
+            "SELECT sp.user_id, sp.team_id, t.owner_id, t.name AS team_name, u.username FROM scrim_participants sp "
+            "JOIN teams t ON t.id = sp.team_id JOIN users u ON u.id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'pending'", (r["id"],)).fetchall():
+            if (r["game_no"] or 1) > 1:
+                break
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO round_reminders_sent (round_id, user_id, minutes) VALUES (?, ?, ?)",
+                (r["id"], p["user_id"], stage),
+            )
+            if cur.rowcount:
+                create_notification(
+                    conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)} startet in {shown} Min.",
+                    f"Bestätige deine Teilnahme für „{p['team_name']}“ – sonst kannst du nicht mitspielen "
+                    f"und zählst nicht für dein Team.", link=f"round:{r['id']}")
+                if stage in (thresholds[0], thresholds[-1]) and p["owner_id"]:
+                    create_notification(
+                        conn, p["owner_id"], "match_request", f"{round_display_name(r, with_game=False)}: Teammate fehlt noch",
+                        f"{p['username'] or 'Dein Teammate'} hat die Teilnahme für „{p['team_name']}“ noch nicht bestätigt.",
+                        link=f"round:{r['id']}")
+                changed = True
         participants = conn.execute(
             "SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", (r["id"],)
         ).fetchall()
@@ -2743,7 +2766,7 @@ def postpone_round_for_missing_code(conn, round_row):
                             "Der Schlüssel erscheint auf der Rundenseite.", link=f"round:{round_row['id']}")
 
 
-def refund_round_entries(conn, round_id):
+def refund_round_entries(conn, round_id, user_ids=None):
     """Erstattet alle für eine Runde bezahlten Teilnahmegebühren (netto pro
     Person: bezahlt minus bereits erstattete Plätze, z. B. eine abgelehnte
     Team-Anfrage, die der Owner mitbezahlt hatte -- sonst doppelt erstattet).
@@ -2754,6 +2777,10 @@ def refund_round_entries(conn, round_id):
         "GROUP BY user_id, credit_type",
         (str(round_id),),
     ).fetchall()
+    if user_ids is not None:
+        # Nur bestimmte Spieler (z. B. ein zurückgezogenes Team) -- als Erstattung
+        # gebucht, damit eine spätere Stornierung der Runde nichts doppelt erstattet.
+        payments = [p for p in payments if p["user_id"] in set(user_ids)]
     plan_payers = {r["user_id"] for r in conn.execute(
         "SELECT user_id FROM scrim_participants WHERE round_id = ? AND entry_source = 'plan'", (round_id,)
     ).fetchall()}
@@ -2763,10 +2790,11 @@ def refund_round_entries(conn, round_id):
         if refund <= 0:
             continue
         refunded.add(p["user_id"])
+        reason = "match_entry_refund" if user_ids is not None else "match_cancelled_refund"
         if p["credit_type"] == "welcome":
-            add_welcome_credits(conn, p["user_id"], refund, "match_cancelled_refund", str(round_id))
+            add_welcome_credits(conn, p["user_id"], refund, reason, str(round_id))
         else:
-            add_credits(conn, p["user_id"], refund, "match_cancelled_refund", str(round_id))
+            add_credits(conn, p["user_id"], refund, reason, str(round_id))
             if p["user_id"] in plan_payers:
                 conn.execute("UPDATE users SET plan_credits = MIN(plan_credits + ?, credits) WHERE id = ?",
                              (refund, p["user_id"]))
@@ -3102,7 +3130,76 @@ def notify_match_request(conn, member_id, owner_id, team_name, round_id):
     create_notification(
         conn, member_id, "match_request", "Match-Anfrage",
         f"{owner_name} hat \"{team_name}\" für {round_display_name(row, with_game=False)} angemeldet – bitte bestätigen.",
+        link=f"round:{round_id}",
     )
+
+
+def team_entry_view(conn, round_row, user_id):
+    """Stand der eigenen Team-Anmeldung für die Rundenseite: wer ist dabei, wer
+    muss noch bestätigen. None ohne Team-Anmeldung."""
+    if not user_id or (round_row["team_size"] or 1) <= 1:
+        return None
+    first = first_game(conn, round_row)
+    me = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                      (first["id"], user_id)).fetchone()
+    if not me or me["team_id"] is None:
+        return None
+    team = conn.execute("SELECT id, name, owner_id FROM teams WHERE id = ?", (me["team_id"],)).fetchone()
+    rows = conn.execute(
+        "SELECT sp.user_id, sp.status, u.username FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+        "WHERE sp.round_id = ? AND sp.team_id = ? ORDER BY sp.status ASC, u.username ASC", (first["id"], me["team_id"])).fetchall()
+    members = [{"userId": r["user_id"], "username": r["username"], "status": r["status"],
+                "owner": bool(team and r["user_id"] == team["owner_id"])} for r in rows]
+    return {
+        "teamId": me["team_id"], "name": team["name"] if team else None,
+        "isOwner": bool(team and team["owner_id"] == user_id), "firstRoundId": first["id"],
+        "members": members, "pending": [m["username"] or "Teammate" for m in members if m["status"] == "pending"],
+        "complete": all(m["status"] == "accepted" for m in members) and len(members) >= (round_row["team_size"] or 1),
+    }
+
+
+def first_game(conn, round_row):
+    """Spiel 1 eines Turniers (dort liegt die Anmeldung), sonst die Runde selbst."""
+    if round_row["tournament_id"]:
+        games = tournament_games(conn, round_row["tournament_id"])
+        if games:
+            return games[0]
+    return round_row
+
+
+def withdraw_team_entry(conn, round_row, team_id, actor_id, declined=False):
+    """Zieht die Anmeldung eines Teams zurück (alle Mitglieder, bei einem Turnier für
+    alle Spiele) und erstattet bezahlte Teilnahmegebühren. Die übrigen Mitglieder
+    erfahren, warum. Committet nicht. Gibt die erstatteten Nutzer-IDs zurück."""
+    first = first_game(conn, round_row)
+    rows = conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?",
+                        (first["id"], team_id)).fetchall()
+    users = [r["user_id"] for r in rows]
+    if not users:
+        return set()
+    refunded = refund_round_entries(conn, first["id"], users)
+    for uid in users:
+        refund_welcome_entry(conn, first["id"], uid)
+    marks = ",".join("?" * len(users))
+    conn.execute(f"DELETE FROM scrim_participants WHERE round_id = ? AND user_id IN ({marks})", (first["id"], *users))
+    mirror_tournament_entry(conn, first)
+    actor = conn.execute("SELECT username FROM users WHERE id = ?", (actor_id,)).fetchone()
+    actor_name = (actor["username"] if actor else None) or "Ein Teammitglied"
+    team = conn.execute("SELECT name FROM teams WHERE id = ?", (team_id,)).fetchone()
+    name = round_display_name(first, with_game=False)
+    for uid in users:
+        if uid == actor_id:
+            continue
+        text = (f"{actor_name} hat die Teilnahme abgelehnt – die Anmeldung von „{team['name'] if team else 'deinem Team'}“ "
+                f"wurde deshalb zurückgezogen." if declined else
+                f"{actor_name} hat die Anmeldung von „{team['name'] if team else 'deinem Team'}“ zurückgezogen.")
+        if uid in refunded:
+            text += " Deine Teilnahmegebühr wurde erstattet."
+        if declined:
+            text += " Ihr könnt euch jederzeit neu anmelden."
+        create_notification(conn, uid, "team_withdrawn", f"{name}: Team-Anmeldung zurückgezogen", text,
+                            link=f"round:{first['id']}")
+    return refunded
 
 
 def prize_share(conn, round_id, user_id, placement):
@@ -5485,7 +5582,7 @@ def api_matches():
             "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (row["id"],)
         ).fetchone()["c"]
         participant = conn.execute(
-            "SELECT status, entry_paid, entry_source FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+            "SELECT status, entry_paid, entry_source, team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
             (row["id"], user_id),
         ).fetchone()
         matches.append({
@@ -5520,6 +5617,10 @@ def api_matches():
             "myEntrySource": participant["entry_source"] if participant else None,
             "joined": bool(participant),
             "myStatus": participant["status"] if participant else None,
+            # Team-Runde: wartet die Anmeldung noch auf die Bestätigung eines Teammates?
+            "myTeamPending": bool(participant and participant["team_id"] and conn.execute(
+                "SELECT 1 FROM scrim_participants WHERE round_id = ? AND team_id = ? AND status = 'pending'",
+                (row["id"], participant["team_id"])).fetchone()),
         })
     conn.close()
     return jsonify({"matches": matches})
@@ -5561,6 +5662,7 @@ def api_match_detail_player(round_id):
         "myEntryPaid": bool(participant["entry_paid"]) if participant else None,
         "myEntrySource": participant["entry_source"] if participant else None,
         "myTeamId": participant["team_id"] if participant else None,
+        "myTeam": team_entry_view(conn, row, user_id) if participant else None,
         "hasStarted": parse_iso(row["starts_at"]) <= datetime.now(timezone.utc),
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
@@ -6152,18 +6254,45 @@ def api_matches_requests_decline(round_id):
         conn.close()
         return jsonify({"error": REQUEST_EXPIRED_ERROR, "code": "round_started"}), 400
 
-    # War die Teilnahme vom Team-Owner vorausbezahlt (Mitbezahlen-Option), bekommt
-    # der Owner die Credits für diesen einen Platz zurück, nicht das ablehnende Mitglied.
-    if row["entry_paid"] and row["team_id"]:
-        team_row = conn.execute("SELECT owner_id FROM teams WHERE id = ?", (row["team_id"],)).fetchone()
-        if team_row:
-            add_credits(conn, team_row["owner_id"], round_row["entry_fee"], "match_entry_refund", str(round_id))
-
-    conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, user_id))
-    mirror_tournament_entry(conn, round_row)
+    if row["team_id"]:
+        # Ohne dieses Mitglied ist das Team nicht vollständig: die ganze Team-Anmeldung
+        # wird zurückgezogen (Gebühren zurück, auch eine vom Owner mitbezahlte), der
+        # Owner und die übrigen Mitglieder erfahren es und können sich neu anmelden.
+        withdraw_team_entry(conn, round_row, row["team_id"], user_id, declined=True)
+    else:
+        conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, user_id))
+        mirror_tournament_entry(conn, round_row)
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
+
+
+@app.route("/api/matches/<int:round_id>/team-withdraw", methods=["POST"])
+@login_required
+def api_matches_team_withdraw(round_id):
+    """Der Team-Owner zieht die Anmeldung seines Teams vor dem Start zurück
+    (z. B. weil der Teammate nicht bestätigt). Bezahlte Gebühren werden erstattet."""
+    user_id = session["user_id"]
+    conn = get_db()
+    try:
+        round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not round_row or round_row["status"] != "open":
+            return jsonify({"error": "Runde nicht gefunden oder nicht mehr offen."}), 404
+        if entry_has_started(conn, round_row):
+            return jsonify({"error": "Die Runde hat bereits begonnen – abmelden geht nicht mehr.", "code": "round_started"}), 400
+        first = first_game(conn, round_row)
+        me = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                          (first["id"], user_id)).fetchone()
+        if not me or me["team_id"] is None:
+            return jsonify({"error": "Du bist mit keinem Team für diese Runde angemeldet."}), 400
+        team = conn.execute("SELECT owner_id FROM teams WHERE id = ?", (me["team_id"],)).fetchone()
+        if not team or team["owner_id"] != user_id:
+            return jsonify({"error": "Nur der Team-Owner kann die Team-Anmeldung zurückziehen."}), 403
+        refunded = withdraw_team_entry(conn, round_row, me["team_id"], user_id)
+        conn.commit()
+        return jsonify({"ok": True, "refunded": user_id in refunded, "credits": get_credits(conn, user_id)})
+    finally:
+        conn.close()
 
 
 # ==================== ScrimPass Companion Client ====================
@@ -7124,6 +7253,23 @@ def resolve_event_sessions(conn, round_row):
             (len(s["users"]), -s["start"].timestamp(), sid) for sid, s in sessions.items()
             if s["mode_ok"] and len(s["users"]) >= need and lo <= s["start"] < hi
         ]
+        if not candidates:
+            # Der Playlist-Name passt nicht zur Teamgröße (z. B. heißt die Turnier-Insel
+            # intern anders als erwartet): Entscheidend ist trotzdem, wo die meisten
+            # Angemeldeten waren -- lieber werten als ein ganzes Spiel verwerfen.
+            candidates = [
+                (len(s["users"]), -s["start"].timestamp(), sid) for sid, s in sessions.items()
+                if len(s["users"]) >= need and lo <= s["start"] < hi
+            ]
+            if candidates:
+                app.logger.warning("Spiel #%s: Playlist passt nicht zur Teamgröße -- Mehrheits-Session trotzdem gewertet.",
+                                   g["id"])
+                title = f"Aktion nötig: Spielmodus prüfen ({round_display_name(g)})"
+                if not conn.execute("SELECT 1 FROM notifications WHERE title = ? LIMIT 1", (title,)).fetchone():
+                    notify_admins(conn, "mode_mismatch", title,
+                                  f"Die Lobby von {round_display_name(g)} lief laut Fortnite in einem Modus, der nicht zur "
+                                  f"Teamgröße der Runde passt. Gewertet wird trotzdem (die meisten Angemeldeten waren dort) – "
+                                  f"prüf kurz, ob die Lobby richtig eingestellt war.", link=f"round:{g['id']}")
         if candidates:
             chosen[g["id"]] = max(candidates)[2]
     return chosen
@@ -7146,9 +7292,8 @@ def session_verdict(conn, round_row, session_id):
         (event_key_of(round_row), session_id)).fetchall()
     if not rows:
         return None, None
-    team_size = (games[0]["team_size"] if games else round_row["team_size"]) or 1
-    if any(playlist_team_size(r["playlist"]) not in (None, team_size) for r in rows):
-        return None, "Dieses Match lief in einem anderen Modus (z. B. Duo statt Solo) -- es gehört nicht zur Runde."
+    # Kein hartes Aus mehr allein wegen des Playlist-Namens (siehe resolve_event_sessions):
+    # verworfen wird nur, wenn im selben Zeitraum eine andere Session die Mehrheit hat.
     start = min(parse_iso(r["started_at"]) for r in rows)
     lives = [game_live_at(g) for g in games]
     for i, g in enumerate(games):
@@ -8669,11 +8814,18 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             # festgehalten, auch wenn der Client schon gemeldet hat -- sie ist der
             # Beleg des Servers für einen Überlebenden (z. B. einen Sieger ohne
             # einzigen Kill, den sonst nichts im Replay als "war dabei" ausweist).
+            # Duo/Trio, eigenes Replay: zwei Teammitglieder können verschiedene Team-
+            # Platzierungen melden, wenn eines das Match vorzeitig verlassen hat
+            # (Absturz, rausgeflogen, zurück in die Lobby) -- dessen Aufnahme kann nur
+            # eine gleiche oder schlechtere Platzierung zeigen. Deshalb gilt dort die
+            # bessere; das Replay gehört nachweislich zu diesem Match (siehe oben).
+            better = team_size > 1 and own
             cur = conn.execute(
                 "UPDATE scrim_participants SET replay_placement = ? "
-                "WHERE round_id = ? AND user_id = ? AND replay_placement IS NULL"
+                "WHERE round_id = ? AND user_id = ? AND "
+                + ("(replay_placement IS NULL OR replay_placement > ?)" if better else "replay_placement IS NULL")
                 + ("" if team_size > 1 or own else " AND placement IS NULL"),
-                (placement, round_id, m["user_id"]),
+                (placement, round_id, m["user_id"], *((placement,) if better else ())),
             )
             applied_count += cur.rowcount
     _mark_round_finished_if_winner_known(conn, round_id)
@@ -9858,6 +10010,47 @@ def reschedule_from(conn, round_row, new_start, notify=True):
                                 "Der Beginn wurde verschoben – du bleibst angemeldet. Die neue Uhrzeit steht auf der Rundenseite.",
                                 link=f"round:{round_row['id']}")
     return [g["id"] for g in games]
+
+
+@app.route("/api/admin/matches/<int:round_id>/restart-game", methods=["POST"])
+@admin_required
+def api_admin_match_restart_game(round_id):
+    """Ein Spiel musste neu gestartet werden (Lobby abgestürzt, falsch besetzt ...):
+    alle Ergebnisse dieses Spiels verwerfen und nur noch Matches annehmen, die ab
+    jetzt beginnen. Replays und Client-Meldungen des abgebrochenen Matches gelten
+    damit als "zu früh" und werden aussortiert -- im Turnier rutscht das neue Match
+    auch nicht ins nächste Spiel. Optional ein neuer Schlüssel."""
+    data = request.get_json(silent=True) or {}
+    code = (data.get("code") or "").strip() or None
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not r or r["status"] != "open":
+            return jsonify({"error": "Nur ein offenes (noch nicht abgerechnetes) Spiel kann neu gestartet werden."}), 400
+        if parse_iso(r["starts_at"]) > datetime.now(timezone.utc):
+            return jsonify({"error": "Das Spiel hat noch nicht begonnen."}), 400
+        conn.execute("DELETE FROM round_eliminations WHERE round_id = ?", (round_id,))
+        conn.execute("DELETE FROM round_lobby_players WHERE round_id = ?", (round_id,))
+        conn.execute("DELETE FROM epic_name_suggestions WHERE round_id = ? AND status = 'open'", (round_id,))
+        conn.execute(
+            "UPDATE scrim_participants SET placement = NULL, replay_placement = NULL, auto_reported = 0, "
+            "epic_mismatch = 0, epic_unmatched = 0, client_outdated = 0, client_session_id = NULL WHERE round_id = ?",
+            (round_id,))
+        conn.execute(
+            "UPDATE scrim_rounds SET finished_at = NULL, replay_complete = 0, replay_total_players = NULL, "
+            "lobby_roster_replays = 0, match_code = COALESCE(?, match_code), match_code_set_at = ? WHERE id = ?",
+            (code, now_iso(), round_id))
+        name = round_display_name(r)
+        for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                              (round_id,)).fetchall():
+            create_notification(conn, p["user_id"], "round_restart", f"{name} wird neu gestartet",
+                                ("Neuer Schlüssel auf der Rundenseite. " if code else "")
+                                + "Das abgebrochene Match zählt nicht – nur das neue wird gewertet.",
+                                link=f"round:{round_id}")
+        conn.commit()
+        return jsonify({"ok": True})
+    finally:
+        conn.close()
 
 
 @app.route("/api/admin/matches/<int:round_id>/cancel", methods=["POST"])

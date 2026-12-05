@@ -883,6 +883,29 @@
     display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
   }
   .md-reg-title{font-weight:700; font-size:17px; margin-bottom:4px;}
+  .md-myteam-card{display:block; background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px; padding:18px 22px; margin:-8px 0 20px;}
+  .md-myteam-card > *{width:100%;}
+  .md-myteam-card[hidden]{display:none;}
+  .md-myteam-card.waiting{border-color:rgba(224,122,63,0.45); background:linear-gradient(180deg, rgba(224,122,63,0.08), transparent);}
+  .md-myteam-head{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px;}
+  .md-myteam-title{font-weight:700; font-size:15px;}
+  .md-myteam-state{font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:20px;}
+  .md-myteam-state.ok{color:var(--green); background:rgba(79,227,181,0.12);}
+  .md-myteam-state.wait{color:var(--orange); background:rgba(224,122,63,0.14);}
+  .md-myteam-members{display:flex; gap:8px; flex-wrap:wrap;}
+  .md-myteam-member{display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.04);
+    border:1px solid var(--border); font-size:13.5px;}
+  .md-myteam-member .st{font-size:12px; font-weight:700;}
+  .md-myteam-member .st.ok{color:var(--green);} .md-myteam-member .st.wait{color:var(--orange);}
+  .md-myteam-note{margin-top:10px; font-size:12.8px; color:var(--text-dim); line-height:1.5;}
+  .md-myteam-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;}
+  .md-myteam-actions button{padding:9px 14px; border-radius:10px; cursor:pointer; font-family:inherit; font-size:13px; font-weight:700;
+    color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
+  .md-myteam-actions button.primary{color:#fff; background:var(--gold); border-color:var(--gold);}
+  .md-myteam-actions button:hover{filter:brightness(1.1);}
+  .mdc-party{display:flex; gap:8px; margin-top:12px; padding:10px 12px; border-radius:10px; font-size:12.8px; line-height:1.5;
+    color:var(--text); background:rgba(124,92,255,0.10); border:1px solid rgba(124,92,255,0.35);}
+  .mdc-party[hidden]{display:none;}
   .md-reg-sub{color:var(--text-dim); font-size:13.5px;}
   .md-reg-card .btn-primary{flex-shrink:0; padding:14px 30px; font-size:14.5px; white-space:nowrap;}
   .md-join-wrap{position:relative; flex-shrink:0;}
@@ -3401,6 +3424,8 @@
             </div>
           </div>
 
+          <div class="md-myteam-card" id="matchdetail-team-card" hidden></div>
+
           <div class="md-code-card" id="matchdetail-code-card" hidden>
             <div class="mdc-head">
               <div class="mdc-icon" id="matchdetail-code-icon">🔑</div>
@@ -3420,6 +3445,7 @@
               <span><b>2</b>Fortnite → Lobby → Benutzerdefiniertes Matchmaking</span>
               <span><b>3</b>Einfügen &amp; beitreten</span>
             </div>
+            <div class="mdc-party" id="matchdetail-code-party" hidden>👥 <span>Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut bis zum Ende eures Teams zu und geht nicht vorher zurück in die Lobby.</span></div>
             <div class="mdc-note">Nur für angemeldete Teilnehmer · erscheint 2 Minuten vor Start · bitte nicht weitergeben</div>
           </div>
 
@@ -5476,7 +5502,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="mc-split-note">${escapeHtml(prizeSplitNote(m.teamSize, (m.breakdown || {})[1] || 0))}</div>
         </div>
 
-        <button class="mc-join" data-view-round="${m.tournament ? m.tournament.currentRoundId : m.id}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Anfrage ausstehend — ansehen' : '✓ Beigetreten — ansehen') : 'Scrim-Runde anschauen →')}</button>
+        <button class="mc-join" data-view-round="${m.tournament ? m.tournament.currentRoundId : m.id}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : 'Scrim-Runde anschauen →')}</button>
       </div>
     `;
     }).join('');
@@ -5541,6 +5567,68 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       tournamentCache = {id: tid, at: Date.now(), data};
       if(currentMatchDetailId === m.id) drawTournament(data, m);
     }).catch(() => {});
+  }
+
+  // ---------- Team-Anmeldung: wer ist dabei, wer muss noch bestätigen ----------
+  function renderTeamCard(m){
+    const el = document.getElementById('matchdetail-team-card');
+    const tm = m.myTeam;
+    if(!tm || m.status !== 'open'){ el.hidden = true; el.innerHTML = ''; return; }
+    const started = m.hasStarted || (m.tournament && m.tournament.started);
+    const imPending = m.myStatus === 'pending';
+    el.hidden = false;
+    el.classList.toggle('waiting', !tm.complete);
+    el.innerHTML = `
+      <div class="md-myteam-head">
+        <div class="md-myteam-title">👥 ${escapeHtml(tm.name || t('Dein Team'))}</div>
+        <span class="md-myteam-state ${tm.complete ? 'ok' : 'wait'}">${tm.complete ? t('✓ Team vollständig angemeldet') : t('⏳ Wartet auf Bestätigung')}</span>
+      </div>
+      <div class="md-myteam-members">${tm.members.map(x => `
+        <div class="md-myteam-member"><span data-i18n-skip>${escapeHtml(x.username || '')}</span>${x.owner ? ' 👑' : ''}
+          <span class="st ${x.status === 'accepted' ? 'ok' : 'wait'}">${x.status === 'accepted' ? t('✓ bestätigt') : t('⏳ ausstehend')}</span></div>`).join('')}
+      </div>
+      ${tm.complete ? '' : `<div class="md-myteam-note">${imPending
+        ? t('Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.')
+        : started
+          ? t('Die Runde hat begonnen – wer nicht bestätigt hat, zählt nicht für euer Team.')
+          : t('Euer Team ist erst angemeldet, wenn alle bestätigt haben: {names} muss die Anfrage noch annehmen (Profil → Teams → Match requests oder direkt auf dieser Seite).', {names: tm.pending.join(', ')})}</div>`}
+      ${started ? '' : `<div class="md-myteam-actions">
+        ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
+        ${tm.isOwner ? `<button type="button" data-team-withdraw>${t('Team-Anmeldung zurückziehen')}</button>` : ''}
+      </div>`}`;
+    el.querySelector('[data-team-accept]')?.addEventListener('click', () => answerTeamRequest(m, true));
+    el.querySelector('[data-team-decline]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () => answerTeamRequest(m, false)));
+    el.querySelector('[data-team-withdraw]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () => withdrawTeam(m)));
+  }
+  async function answerTeamRequest(m, accept){
+    const rid = (m.myTeam && m.myTeam.firstRoundId) || m.id;
+    try {
+      const res = await fetch(`/api/matches/requests/${rid}/${accept ? 'accept' : 'decline'}`, {method: 'POST'});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){
+        if(typeof handleJoinError === 'function') handleJoinError(data); else toast(data.error || t('Das hat nicht geklappt.'), 6000);
+        refreshMatchDetail();
+        return;
+      }
+      toast(accept ? t('Teilnahme bestätigt – ihr seid dabei!') : t('Abgelehnt – die Team-Anmeldung wurde zurückgezogen.'), 5000);
+      if(typeof data.credits === 'number') applyCredits(data.credits);
+      if(typeof data.freeCredits === 'number') applyFreeCredits(data.freeCredits);
+      if(typeof data.guthabenCents === 'number') applyGuthaben(data.guthabenCents);
+      if(typeof data.welcomeCredits === 'number') applyWelcome(data.welcomeCredits, data.welcomeFrozen);
+    } catch(e){ toast(t('Das hat nicht geklappt.')); }
+    refreshMatchDetail();
+    if(typeof loadMatches === 'function') loadMatches();
+  }
+  async function withdrawTeam(m){
+    try {
+      const res = await fetch(`/api/matches/${(m.myTeam && m.myTeam.firstRoundId) || m.id}/team-withdraw`, {method: 'POST'});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){ toast(data.error || t('Das hat nicht geklappt.'), 6000); return; }
+      toast(t('Team-Anmeldung zurückgezogen') + (data.refunded ? ' – ' + t('Gebühr erstattet') : ''), 5000);
+      if(typeof data.credits === 'number') applyCredits(data.credits);
+    } catch(e){ toast(t('Das hat nicht geklappt.')); }
+    refreshMatchDetail();
+    if(typeof loadMatches === 'function') loadMatches();
   }
 
   function tournamentTag(tn){
@@ -5845,6 +5933,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     `;
 
     renderTournamentTab(m);
+    renderTeamCard(m);
+    document.getElementById('matchdetail-code-party').hidden = !(m.teamSize > 1);
 
     const tiers = groupPrizeTiers(m.breakdown);
     document.getElementById('matchdetail-top-pool').textContent = m.prizePool;
@@ -6046,8 +6136,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       btn.textContent = m.tournament ? 'Spiel ausgewertet' : 'Runde abgeschlossen';
       btn.disabled = true;
     } else if(m.joined){
+      const tm = m.myTeam;
       if(m.myStatus === 'pending'){
-        btn.textContent = '⏳ Anfrage ausstehend';
+        // Vom Team-Owner angemeldet: hier direkt bestätigen (oder in der Teamkarte ablehnen).
+        if(m.hasStarted || (m.tournament && m.tournament.started)){
+          btn.textContent = t('Anfrage abgelaufen');
+          btn.disabled = true;
+        } else {
+          btn.textContent = t('✓ Teilnahme bestätigen');
+          btn.onclick = () => answerTeamRequest(m, true);
+        }
+      } else if(tm && !tm.complete){
+        btn.textContent = t('⏳ Warten auf Teammate');
         btn.disabled = true;
       } else if(canChangeFreeEntry(m)){
         // Gratis angemeldet: Klick öffnet ein kleines Menü (mit Tokens spielen / abmelden).
@@ -8706,7 +8806,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         try {
           const res = await fetch(`/api/matches/requests/${btn.dataset.roundId}/decline`, {method: 'POST'});
           if(res.ok){
-            toast('Match-Anfrage abgelehnt');
+            toast('Match-Anfrage abgelehnt – die Team-Anmeldung wurde zurückgezogen.', 5000);
           } else {
             // z. B. Runde hat schon begonnen: Anfrage ist abgelaufen
             const data = await res.json().catch(() => ({}));

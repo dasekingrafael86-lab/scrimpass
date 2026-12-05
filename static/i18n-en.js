@@ -1387,7 +1387,27 @@ window.SP_I18N_EN = {
 "Top {n} jedes Spiels": "Top {n} of every game",
 "Im Qualifier gibt es kein Preisgeld. Die Qualifizierten spielen im Finale „{f}“ um {p} Tokens.": "There's no prize money in the qualifier. The qualified players compete for {p} tokens in the final \"{f}\".",
 "Im Qualifier gibt es kein Preisgeld – die Qualifizierten spielen im Finale um das Preisgeld.": "There's no prize money in the qualifier – the qualified players compete for the prize money in the final.",
-"Dieses Spiel ist ausgewertet — wer sich qualifiziert hat, siehst du im Reiter „Turnier“.": "This game has been evaluated — see who qualified in the \"Tournament\" tab."
+"Dieses Spiel ist ausgewertet — wer sich qualifiziert hat, siehst du im Reiter „Turnier“.": "This game has been evaluated — see who qualified in the \"Tournament\" tab.",
+"Anfrage abgelaufen": "Request expired",
+"✓ Teilnahme bestätigen": "✓ Confirm participation",
+"⏳ Warten auf Teammate": "⏳ Waiting for teammate",
+"Dein Team": "Your team",
+"✓ Team vollständig angemeldet": "✓ Team fully registered",
+"⏳ Wartet auf Bestätigung": "⏳ Waiting for confirmation",
+"✓ bestätigt": "✓ confirmed",
+"⏳ ausstehend": "⏳ pending",
+"Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.": "Your team owner registered you. Confirm your participation, otherwise you can't play – if you decline, the whole team registration is withdrawn.",
+"Die Runde hat begonnen – wer nicht bestätigt hat, zählt nicht für euer Team.": "The round has started – anyone who didn't confirm doesn't count for your team.",
+"Euer Team ist erst angemeldet, wenn alle bestätigt haben: {names} muss die Anfrage noch annehmen (Profil → Teams → Match requests oder direkt auf dieser Seite).": "Your team is only registered once everyone has confirmed: {names} still needs to accept the request (Profile → Teams → Match requests or right on this page).",
+"Team-Anmeldung zurückziehen": "Withdraw team registration",
+"Teilnahme bestätigt – ihr seid dabei!": "Participation confirmed – you're in!",
+"Abgelehnt – die Team-Anmeldung wurde zurückgezogen.": "Declined – the team registration has been withdrawn.",
+"Team-Anmeldung zurückgezogen": "Team registration withdrawn",
+"Gebühr erstattet": "fee refunded",
+"⏳ Bitte Teilnahme bestätigen — ansehen": "⏳ Please confirm participation — view",
+"⏳ Warten auf Teammate — ansehen": "⏳ Waiting for teammate — view",
+"Match-Anfrage abgelehnt – die Team-Anmeldung wurde zurückgezogen.": "Match request declined – the team registration has been withdrawn.",
+"Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut bis zum Ende eures Teams zu und geht nicht vorher zurück in die Lobby.": "Duo/Trio: form a party in Fortnite first – only the party leader enters the key, otherwise you end up on different teams. Whoever is eliminated first keeps spectating until your team is out and doesn't return to the lobby early."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1396,6 +1416,14 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],
+    [/^(.+) hat die Teilnahme abgelehnt – die Anmeldung von „(.+)“ wurde deshalb zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?( Ihr könnt euch jederzeit neu anmelden\.)?$/, function (_, a, t, r, n) { return a + ' declined to take part – the registration of "' + t + '" has therefore been withdrawn.' + (r ? ' Your entry fee has been refunded.' : '') + (n ? ' You can register again at any time.' : ''); }],
+    [/^(.+) hat die Anmeldung von „(.+)“ zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?$/, function (_, a, t, r) { return a + ' withdrew the registration of "' + t + '".' + (r ? ' Your entry fee has been refunded.' : ''); }],
+    [/^Bestätige deine Teilnahme für „(.+)“ – sonst kannst du nicht mitspielen und zählst nicht für dein Team\.$/, 'Confirm your participation for "$1" – otherwise you can\'t play and don\'t count for your team.'],
+    [/^(.+): Teammate fehlt noch$/, function (_, r) { return T(r) + ': teammate still missing'; }],
+    [/^(.+) hat die Teilnahme für „(.+)“ noch nicht bestätigt\.$/, '$1 hasn\'t confirmed participation for "$2" yet.'],
+    [/^(.+) wird neu gestartet$/, function (_, r) { return T(r) + ' is being restarted'; }],
+    [/^(Neuer Schlüssel auf der Rundenseite\. )?Das abgebrochene Match zählt nicht – nur das neue wird gewertet\.$/, function (_, k) { return (k ? 'New key on the round page. ' : '') + 'The aborted match doesn\'t count – only the new one is scored.'; }],
     [/^(Dein Team „(.+)“ hat|Du hast) dich mit Platz (\d+) in Spiel (\d+) von (.+) fürs Finale qualifiziert( \((.+)\) – du bist automatisch angemeldet\.| – die Anmeldung fürs Finale folgt automatisch\.) Die restlichen Qualifier-Spiele musst du nicht mehr spielen\.$/, function (_, who, team, p, g, q, rest, fin) { return (team ? 'Your team "' + team + '" qualified' : 'You qualified') + ' for the final with place ' + p + ' in game ' + g + ' of ' + q + (fin ? ' (' + fin + ') – you are registered automatically.' : ' – your final registration follows automatically.') + ' You don\'t need to play the remaining qualifier games.'; }],
     [/^Nach einer Korrektur der Ergebnisse von (.+) bist du leider nicht mehr fürs Finale qualifiziert\. Fragen\? Melde dich über den Support\.$/, 'After a correction of the results of $1 you are unfortunately no longer qualified for the final. Questions? Contact support.'],
     [/^In (.+) hat „(.+)“ gespielt – das ähnelt deinem eingetragenen Epic-Namen „(.+)“\. Wenn das dein Account ist, bestätige es mit einem Klick, dann zählt deine Platzierung\.$/, function (_, r, a, b) { return '"' + a + '" played in ' + T(r) + ' – similar to the Epic name you entered, "' + b + '". If this is your account, confirm it with one click and your placement will count.'; }],
