@@ -883,6 +883,24 @@
     display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
   }
   .md-reg-title{font-weight:700; font-size:17px; margin-bottom:4px;}
+  .po-methods{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px;}
+  @media (max-width:560px){ .po-methods{grid-template-columns:1fr;} }
+  .po-method{display:flex; gap:12px; align-items:center; text-align:left; padding:14px 16px; border-radius:12px; cursor:pointer;
+    font-family:inherit; color:var(--text); background:rgba(255,255,255,0.03); border:1px solid var(--border-strong);}
+  .po-method b{display:block; font-size:14.5px;} .po-method small{display:block; font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .po-method .po-ic{font-size:24px;}
+  .po-method.active{border-color:var(--gold); background:var(--gold-soft);}
+  .po-brands{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;}
+  .po-brand, .po-value{padding:9px 14px; border-radius:10px; cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:700;
+    color:var(--text); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
+  .po-brand.active, .po-value.active{border-color:var(--gold); background:var(--gold-soft); color:var(--gold);}
+  .po-brand:disabled, .po-value:disabled{opacity:.4; cursor:not-allowed;}
+  .po-values{display:flex; flex-wrap:wrap; gap:8px;}
+  .po-code{display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;}
+  .po-code code{font-family:ui-monospace, Menlo, monospace; font-size:14px; padding:6px 10px; border-radius:8px;
+    background:rgba(79,227,181,0.10); border:1px solid rgba(79,227,181,0.35); color:var(--text); word-break:break-all;}
+  .po-code button{padding:6px 10px; border-radius:8px; cursor:pointer; font-family:inherit; font-size:12px; font-weight:700;
+    color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
   .md-myteam-card{display:block; background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px; padding:18px 22px; margin:-8px 0 20px;}
   .md-myteam-card > *{width:100%;}
   .md-myteam-card[hidden]{display:none;}
@@ -3847,12 +3865,32 @@
               <div class="bank-section-title">AUSZAHLUNG BEANTRAGEN</div>
               <div class="bank-section-body">
                 <div id="epic-verify-box" hidden></div>
-                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch kein Guthaben.</b> Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben um: <b>1 Token = 1 €</b>. Ab <b>12 €</b> überweisen wir dir das Guthaben auf dein Bankkonto. <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Tokens umtauschen</a></div>
+                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch kein Guthaben.</b> Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben um: <b>1 Token = 1 €</b>. Ab <b>12 €</b> zahlen wir dir das Guthaben aus – per Überweisung oder als Guthabenkarte (PlayStation, Xbox, Nintendo …). <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Tokens umtauschen</a></div>
                 <div id="payout-request-form">
-                  <div class="bank-field">
+                  <label class="field-label">AUSZAHLUNGSART</label>
+                  <div class="po-methods">
+                    <button type="button" class="po-method active" data-po-method="bank"><span class="po-ic">🏦</span><span><b>Banküberweisung</b><small>auf dein Konto (IBAN)</small></span></button>
+                    <button type="button" class="po-method" data-po-method="giftcard"><span class="po-ic">🎮</span><span><b>Guthabenkarte</b><small>PlayStation, Xbox, Nintendo &amp; mehr – keine Bankdaten nötig</small></span></button>
+                  </div>
+                  <div id="po-gift" hidden>
+                    <label class="field-label" style="margin-top:14px;">KARTE</label>
+                    <div class="po-brands" id="po-brands"></div>
+                    <div class="bank-row two" style="margin-top:12px;">
+                      <div class="bank-field">
+                        <label class="field-label">LAND DEINES STORE-KONTOS</label>
+                        <select class="field-input" id="po-region"></select>
+                      </div>
+                      <div class="bank-field" id="po-values-field">
+                        <label class="field-label">WERT</label>
+                        <div class="po-values" id="po-values"></div>
+                      </div>
+                    </div>
+                    <span class="field-hint">Wir kaufen die Karte für dich und schicken dir den Code – du findest ihn dann unten bei deinen Auszahlungsanfragen.</span>
+                  </div>
+                  <div class="bank-field" id="po-amount-field" style="margin-top:14px;">
                     <label class="field-label">BETRAG (€)</label>
                     <input class="field-input" type="number" id="payout-amount" min="12" step="0.01" placeholder="z.B. 12,00">
-                    <span class="field-hint">Mindestbetrag: 12,00€ · Verfügbares Guthaben: <span id="payout-available-guthaben">0,00€</span> · Überweisung auf dein Bankkonto</span>
+                    <span class="field-hint">Mindestbetrag: 12,00€ · Verfügbares Guthaben: <span id="payout-available-guthaben">0,00€</span> · <span id="po-amount-hint">Überweisung auf dein Bankkonto</span></span>
                   </div>
                   <button class="save-btn bank-save-btn" id="payout-request-btn" style="margin-top:12px;">Auszahlung beantragen</button>
                 </div>
@@ -8063,8 +8101,51 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     showView('redeem');
   });
 
+  // ---------- Auszahlungsart: Überweisung oder Guthabenkarte ----------
+  const po = {method: 'bank', brand: null, value: null, cards: [], regions: []};
+  function poCard(){ return po.cards.find(c => c.key === po.brand) || null; }
+  function renderPayoutMethod(){
+    document.querySelectorAll('[data-po-method]').forEach(b => b.classList.toggle('active', b.dataset.poMethod === po.method));
+    const gift = po.method === 'giftcard';
+    document.getElementById('po-gift').hidden = !gift;
+    const card = poCard();
+    // Feste Kartenwerte: Betrag kommt aus der Auswahl; freier Betrag (Amazon) oder Bank: Eingabefeld.
+    const fixed = gift && card && !card.free;
+    document.getElementById('po-amount-field').hidden = fixed;
+    document.getElementById('po-values-field').hidden = !fixed;
+    document.getElementById('po-amount-hint').textContent = gift
+      ? (card ? t('{label}-Gutschein mit beliebigem Betrag', {label: card.label}) : t('Wähle zuerst eine Karte'))
+      : t('Überweisung auf dein Bankkonto');
+    document.getElementById('po-brands').innerHTML = po.cards.map(c =>
+      `<button type="button" class="po-brand ${c.key === po.brand ? 'active' : ''}" data-po-brand="${c.key}">${escapeHtml(c.label)}</button>`).join('');
+    const available = typeof myGuthabenCents === 'number' ? myGuthabenCents : Infinity;
+    document.getElementById('po-values').innerHTML = card && card.values ? card.values.map(v =>
+      `<button type="button" class="po-value ${v === po.value ? 'active' : ''}" data-po-value="${v}" ${v * 100 > available ? 'disabled title="' + t('Nicht genug Guthaben') + '"' : ''}>${v} €</button>`).join('') : '';
+    document.querySelectorAll('[data-po-brand]').forEach(b => b.addEventListener('click', () => { po.brand = b.dataset.poBrand; po.value = null; renderPayoutMethod(); }));
+    document.querySelectorAll('[data-po-value]').forEach(b => b.addEventListener('click', () => { po.value = parseInt(b.dataset.poValue, 10); renderPayoutMethod(); }));
+  }
+  document.querySelectorAll('[data-po-method]').forEach(b => b.addEventListener('click', () => { po.method = b.dataset.poMethod; renderPayoutMethod(); }));
+  (async function loadPayoutOptions(){
+    try {
+      const data = await fetch('/api/payout/options').then(r => r.json());
+      po.cards = data.giftCards || [];
+      po.regions = data.regions || [];
+      document.getElementById('po-region').innerHTML = po.regions.map(r => `<option value="${r.key}">${escapeHtml(t(r.label))}</option>`).join('');
+    } catch(e){}
+    renderPayoutMethod();
+  })();
+
   document.getElementById('payout-request-btn').addEventListener('click', async () => {
-    const euroValue = parseFloat((document.getElementById('payout-amount').value || '').replace(',', '.'));
+    const card = poCard();
+    const gift = po.method === 'giftcard';
+    if(gift && !card){ toast(t('Bitte wähle eine Guthabenkarte aus.')); return; }
+    let euroValue;
+    if(gift && !card.free){
+      if(!po.value){ toast(t('Bitte wähle den Wert der Karte.')); return; }
+      euroValue = po.value;
+    } else {
+      euroValue = parseFloat((document.getElementById('payout-amount').value || '').replace(',', '.'));
+    }
     if(!euroValue || euroValue <= 0){
       toast('Bitte gültigen Betrag eingeben.');
       return;
@@ -8074,11 +8155,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return;
     }
     const amountCents = Math.round(euroValue * 100);
+    const body = {amountCents, method: po.method};
+    if(gift){ body.giftBrand = po.brand; body.giftRegion = document.getElementById('po-region').value; }
     try {
       const res = await fetch('/api/payout/request', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({amountCents}),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if(!res.ok){
@@ -8091,6 +8174,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       }
       applyGuthaben(data.guthabenCents);
       document.getElementById('payout-amount').value = '';
+      po.value = null;
+      renderPayoutMethod();
       updatePayoutGate();
       toast('Auszahlung beantragt!');
       loadPayoutRequests();
@@ -8116,14 +8201,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return;
     }
     el.innerHTML = requests.map(r => `
-      <div class="mh-row">
+      <div class="mh-row" style="flex-wrap:wrap;">
         <div class="mh-row-mode">
-          <div class="mh-row-label">${new Date(r.createdAt.replace(' ', 'T') + 'Z').toLocaleDateString(UI_LOCALE, {day:'numeric', month:'short', year:'numeric'})}</div>
+          <div class="mh-row-label">${new Date(r.createdAt.replace(' ', 'T') + 'Z').toLocaleDateString(UI_LOCALE, {day:'numeric', month:'short', year:'numeric'})} · ${r.method === 'giftcard' ? '🎮 ' + escapeHtml(r.giftLabel || t('Guthabenkarte')) + (r.giftRegion ? ' (' + escapeHtml(r.giftRegion) + ')' : '') : '🏦 ' + t('Überweisung')}</div>
           <div class="mh-row-mode-name">${formatEuro(r.amountCents)}</div>
         </div>
-        <div class="mh-row-type"><span class="mh-row-type-val">${escapeHtml(PAYOUT_STATUS_LABEL[r.status] || r.status)}</span></div>
+        <div class="mh-row-type"><span class="mh-row-type-val">${escapeHtml(r.method === 'giftcard' && r.status === 'paid' ? t('Code bereit') : (PAYOUT_STATUS_LABEL[r.status] || r.status))}</span></div>
+        ${r.giftCode ? `<div class="po-code" style="width:100%;"><span>${t('Dein Code:')}</span><code data-i18n-skip>${escapeHtml(r.giftCode)}</code><button type="button" data-copy-code="${escapeHtml(r.giftCode)}">${t('Kopieren')}</button></div>` : ''}
       </div>
     `).join('');
+    el.querySelectorAll('[data-copy-code]').forEach(b => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copyCode); toast(t('Code kopiert')); } catch(e){}
+    }));
   }
 
   // ---------- Teams ----------

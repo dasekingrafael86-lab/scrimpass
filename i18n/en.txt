@@ -1508,3 +1508,28 @@ Gebühr erstattet ||| fee refunded
 ⏳ Warten auf Teammate — ansehen ||| ⏳ Waiting for teammate — view
 Match-Anfrage abgelehnt – die Team-Anmeldung wurde zurückgezogen. ||| Match request declined – the team registration has been withdrawn.
 Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut bis zum Ende eures Teams zu und geht nicht vorher zurück in die Lobby. ||| Duo/Trio: form a party in Fortnite first – only the party leader enters the key, otherwise you end up on different teams. Whoever is eliminated first keeps spectating until your team is out and doesn't return to the lobby early.
+
+# ---------- Auszahlung als Guthabenkarte ----------
+AUSZAHLUNGSART ||| PAYOUT METHOD
+Banküberweisung ||| Bank transfer
+auf dein Konto (IBAN) ||| to your account (IBAN)
+Guthabenkarte ||| Gift card
+PlayStation, Xbox, Nintendo & mehr – keine Bankdaten nötig ||| PlayStation, Xbox, Nintendo & more – no bank details needed
+KARTE ||| CARD
+LAND DEINES STORE-KONTOS ||| COUNTRY OF YOUR STORE ACCOUNT
+WERT ||| VALUE
+Wir kaufen die Karte für dich und schicken dir den Code – du findest ihn dann unten bei deinen Auszahlungsanfragen. ||| We buy the card for you and send you the code – you'll find it below in your payout requests.
+{label}-Gutschein mit beliebigem Betrag ||| {label} gift card with any amount
+Wähle zuerst eine Karte ||| Choose a card first
+Überweisung auf dein Bankkonto ||| Transfer to your bank account
+Nicht genug Guthaben ||| Not enough balance
+Bitte wähle eine Guthabenkarte aus. ||| Please choose a gift card.
+Bitte wähle den Wert der Karte. ||| Please choose the card value.
+Überweisung ||| Bank transfer
+Code bereit ||| Code ready
+Dein Code: ||| Your code:
+Code kopiert ||| Code copied
+Deutschland ||| Germany
+Österreich ||| Austria
+Schweiz ||| Switzerland
+Dein Gutscheincode ist da ||| Your gift card code is here

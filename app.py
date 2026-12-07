@@ -1270,6 +1270,19 @@ WAIVER_CONSENT_ERROR = {
 }
 
 MIN_PAYOUT_CENTS = 1200  # 12 Euro (= 12 Tokens, 1 Token = 1 Euro) Mindestbetrag pro Auszahlung
+# Auszahlung als Guthabenkarte (digitaler Code, vom Admin gekauft). values: feste
+# Kartenwerte in Euro (Stand Dez. 2026, deutsche Stores -- bei Bedarf hier anpassen);
+# free: beliebiger Betrag ab dem Mindestbetrag (z. B. Amazon-Gutschein).
+GIFT_CARDS = {
+    "playstation": {"label": "PlayStation Store", "values": [20, 25, 50, 100]},
+    "xbox": {"label": "Xbox", "values": [15, 25, 50, 75, 100]},
+    "nintendo": {"label": "Nintendo eShop", "values": [15, 25, 50]},
+    "steam": {"label": "Steam", "values": [25, 50, 100]},
+    "amazon": {"label": "Amazon.de", "free": True},
+    "googleplay": {"label": "Google Play", "values": [15, 25, 50, 100]},
+    "apple": {"label": "Apple (App Store & iTunes)", "values": [15, 25, 50, 100]},
+}
+GIFT_REGIONS = {"DE": "Deutschland", "AT": "Österreich", "CH": "Schweiz"}
 
 
 def get_db():
@@ -1743,6 +1756,17 @@ def init_db():
         conn.execute("ALTER TABLE payout_requests ADD COLUMN paid_at TEXT")
     except sqlite3.OperationalError:
         pass
+    # Auszahlungsart: 'bank' (Überweisung) oder 'giftcard' (Guthabenkarte, z. B.
+    # PlayStation/Xbox/Nintendo). Bei Karten trägt der Admin den gekauften Code ein --
+    # verschlüsselt gespeichert, sichtbar nur für den Spieler selbst.
+    for ddl in ("ALTER TABLE payout_requests ADD COLUMN method TEXT NOT NULL DEFAULT 'bank'",
+                "ALTER TABLE payout_requests ADD COLUMN gift_brand TEXT",
+                "ALTER TABLE payout_requests ADD COLUMN gift_region TEXT",
+                "ALTER TABLE payout_requests ADD COLUMN gift_code_encrypted TEXT"):
+        try:
+            conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS cheat_reports (
@@ -9618,24 +9642,53 @@ def api_payout_bank_details_post():
     return jsonify({"ok": True})
 
 
+@app.route("/api/payout/options")
+def api_payout_options():
+    return jsonify({
+        "minCents": MIN_PAYOUT_CENTS,
+        "giftCards": [{"key": k, "label": v["label"], "values": v.get("values"), "free": bool(v.get("free"))}
+                      for k, v in GIFT_CARDS.items()],
+        "regions": [{"key": k, "label": v} for k, v in GIFT_REGIONS.items()],
+    })
+
+
 @app.route("/api/payout/request", methods=["POST"])
 @login_required
 def api_payout_request():
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
     amount_cents = data.get("amountCents")
+    method = data.get("method") or "bank"
+    if method not in ("bank", "giftcard"):
+        return jsonify({"error": "Unbekannte Auszahlungsart."}), 400
     if not isinstance(amount_cents, int) or amount_cents <= 0:
         return jsonify({"error": "Ungültiger Betrag."}), 400
     if amount_cents < MIN_PAYOUT_CENTS:
         return jsonify({"error": f"Mindestbetrag für eine Auszahlung sind {MIN_PAYOUT_CENTS // 100} Euro."}), 400
+    brand = region = None
+    if method == "giftcard":
+        brand = data.get("giftBrand")
+        region = data.get("giftRegion") or "DE"
+        card = GIFT_CARDS.get(brand)
+        if not card:
+            return jsonify({"error": "Bitte wähle eine Guthabenkarte aus."}), 400
+        if region not in GIFT_REGIONS:
+            return jsonify({"error": "Bitte wähle das Land deines Store-Kontos."}), 400
+        if card.get("free"):
+            if amount_cents % 100:
+                return jsonify({"error": "Bitte einen ganzen Euro-Betrag wählen."}), 400
+        elif amount_cents not in [v * 100 for v in card["values"]]:
+            return jsonify({"error": f"{card['label']}-Karten gibt es mit "
+                                     + ", ".join(f"{v} €" for v in card["values"]) + "."}), 400
 
     conn = get_db()
-    bank_details = conn.execute(
-        "SELECT 1 FROM payout_bank_details WHERE user_id = ?", (user_id,)
-    ).fetchone()
-    if not bank_details:
-        conn.close()
-        return jsonify({"error": "Bitte hinterlege zuerst deine Bankdaten."}), 400
+    if method == "bank":
+        bank_details = conn.execute(
+            "SELECT 1 FROM payout_bank_details WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if not bank_details:
+            conn.close()
+            return jsonify({"error": "Bitte hinterlege zuerst deine Bankdaten – oder wähle eine Guthabenkarte."}), 400
 
     # Ausgezahlt wird nur an Spieler, deren Epic-Konto bestätigt ist (per Epic-Login
     # oder per geprüftem Video) -- bzw. deren Video gerade geprüft wird.
@@ -9657,8 +9710,8 @@ def api_payout_request():
 
     add_guthaben_cents(conn, user_id, -amount_cents, "payout_request", None)
     conn.execute(
-        "INSERT INTO payout_requests (user_id, amount_cents) VALUES (?, ?)",
-        (user_id, amount_cents),
+        "INSERT INTO payout_requests (user_id, amount_cents, method, gift_brand, gift_region) VALUES (?, ?, ?, ?, ?)",
+        (user_id, amount_cents, method, brand, region),
     )
     conn.commit()
     guthaben_cents = get_guthaben_cents(conn, user_id)
@@ -9672,14 +9725,18 @@ def api_payout_requests_mine():
     user_id = session["user_id"]
     conn = get_db()
     rows = conn.execute(
-        "SELECT id, amount_cents, status, created_at FROM payout_requests "
-        "WHERE user_id = ? ORDER BY created_at DESC",
+        "SELECT id, amount_cents, status, created_at, method, gift_brand, gift_region, gift_code_encrypted "
+        "FROM payout_requests WHERE user_id = ? ORDER BY created_at DESC",
         (user_id,),
     ).fetchall()
     conn.close()
     return jsonify({
         "requests": [
-            {"id": r["id"], "amountCents": r["amount_cents"], "status": r["status"], "createdAt": r["created_at"]}
+            {"id": r["id"], "amountCents": r["amount_cents"], "status": r["status"], "createdAt": r["created_at"],
+             "method": r["method"] or "bank", "giftBrand": r["gift_brand"],
+             "giftLabel": GIFT_CARDS.get(r["gift_brand"] or "", {}).get("label"), "giftRegion": r["gift_region"],
+             # Der Code nur für den Spieler selbst, erst wenn er eingetragen ist.
+             "giftCode": decrypt_secret(r["gift_code_encrypted"]) if r["gift_code_encrypted"] and r["status"] == "paid" else None}
             for r in rows
         ]
     })
@@ -10950,6 +11007,9 @@ def api_admin_payout_requests():
                 "id": r["id"], "userId": r["user_id"], "username": r["username"],
                 "amountCents": r["amount_cents"], "status": r["status"], "createdAt": r["created_at"],
                 "hasBankDetails": bool(r["has_bank_details"]),
+                "method": r["method"] or "bank", "giftBrand": r["gift_brand"],
+                "giftLabel": GIFT_CARDS.get(r["gift_brand"] or "", {}).get("label"),
+                "giftRegion": r["gift_region"], "giftCodeSet": bool(r["gift_code_encrypted"]),
                 "paidBy": r["paid_by"], "paidAt": r["paid_at"],
                 "epicName": r["epic_name"], "epicVerified": bool(r["epic_verified_at"]),
             }
@@ -11024,15 +11084,30 @@ def api_admin_payout_requests_update(request_id):
     ).fetchone():
         conn.close()
         return jsonify({"error": "Das Epic-Konto dieses Spielers ist noch nicht bestätigt – prüfe zuerst sein Bestätigungsvideo (Bereich „Epic-Bestätigungen“)."}), 400
+    gift = (row["method"] or "bank") == "giftcard"
+    if status == "paid" and gift:
+        code = " ".join(str(data.get("giftCode") or "").split())[:200]
+        if len(code) < 4:
+            conn.close()
+            return jsonify({"error": "Trag den Code der Guthabenkarte ein."}), 400
+        conn.execute("UPDATE payout_requests SET gift_code_encrypted = ? WHERE id = ?", (encrypt_secret(code), request_id))
     if status == "paid":
         conn.execute(
             "UPDATE payout_requests SET paid_by = ?, paid_at = ? WHERE id = ?",
             (session["user_id"], now_iso(), request_id),
         )
-        create_notification(
-            conn, row["user_id"], "payout_paid", "Auszahlung überwiesen",
-            f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde überwiesen.", link="profile:payout",
-        )
+        if gift:
+            label = GIFT_CARDS.get(row["gift_brand"] or "", {}).get("label", "Guthabenkarte")
+            create_notification(
+                conn, row["user_id"], "payout_paid", "Dein Gutscheincode ist da",
+                f"Deine {label}-Karte über {format_euro_cents(row['amount_cents'])} ist bereit. "
+                f"Den Code findest du unter Profil → Auszahlung.", link="profile:payout",
+            )
+        else:
+            create_notification(
+                conn, row["user_id"], "payout_paid", "Auszahlung überwiesen",
+                f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde überwiesen.", link="profile:payout",
+            )
     if status == "rejected" and row["status"] != "rejected":
         add_guthaben_cents(conn, row["user_id"], row["amount_cents"], "payout_rejected", str(request_id))
         reason = (data.get("reason") or "").strip()[:300]
@@ -11045,7 +11120,8 @@ def api_admin_payout_requests_update(request_id):
     if status == "approved" and row["status"] == "pending":
         create_notification(
             conn, row["user_id"], "payout_approved", "Auszahlung genehmigt",
-            f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} ist genehmigt – die Überweisung folgt.",
+            f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} ist genehmigt – "
+            + ("dein Gutscheincode folgt." if gift else "die Überweisung folgt."),
             link="profile:payout",
         )
 

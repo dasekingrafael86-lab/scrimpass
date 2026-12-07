@@ -1202,19 +1202,25 @@
         <div class="payout-row">
           <span class="payout-user">${escapeHtml(r.username)}</span>
           <span class="payout-amount">${formatEuro(r.amountCents)}</span>
+          ${r.method === 'giftcard'
+            ? `<span class="status-pill" style="background:rgba(124,108,255,0.18); color:#b8adff;">🎮 ${escapeHtml(r.giftLabel || r.giftBrand || 'Guthabenkarte')} · ${escapeHtml(r.giftRegion || 'DE')}</span>`
+            : '<span class="status-pill">🏦 Überweisung</span>'}
           <span class="status-pill ${r.status === 'paid' || r.status === 'approved' ? 'completed' : ''}">${STATUS_LABEL[r.status] || r.status}</span>
-          ${!r.hasBankDetails ? '<span class="payout-warn">Keine Bankdaten hinterlegt</span>' : ''}
+          ${r.method !== 'giftcard' && !r.hasBankDetails ? '<span class="payout-warn">Keine Bankdaten hinterlegt</span>' : ''}
           ${r.epicVerified ? `<span class="status-pill completed" title="Epic-Konto bestätigt">✓ Epic ${escapeHtml(r.epicName || '')}</span>` : `<span class="payout-warn" title="Erst das Bestätigungsvideo prüfen">Epic nicht bestätigt${r.epicName ? ' (' + escapeHtml(r.epicName) + ')' : ''}</span>`}
           <span style="color:var(--text-faint); font-size:12px;">${r.createdAt}</span>
           <div class="payout-actions">
-            ${r.hasBankDetails ? `<button class="btn ghost small" data-show-bank="${r.id}">Bankdaten anzeigen</button>` : ''}
+            ${r.method !== 'giftcard' && r.hasBankDetails ? `<button class="btn ghost small" data-show-bank="${r.id}">Bankdaten anzeigen</button>` : ''}
             ${r.status === 'pending' ? `
               <button class="btn small" data-approve="${r.id}">Genehmigen</button>
               <button class="btn danger small" data-reject="${r.id}">Ablehnen</button>
             ` : ''}
-            ${r.status === 'approved' ? `<button class="btn small" data-paid="${r.id}">Ich habe überwiesen – als ausgezahlt markieren</button>` : ''}
+            ${r.status === 'approved' && r.method !== 'giftcard' ? `<button class="btn small" data-paid="${r.id}">Ich habe überwiesen – als ausgezahlt markieren</button>` : ''}
+            ${r.status === 'approved' && r.method === 'giftcard' ? `
+              <input data-gift-code="${r.id}" placeholder="Code der ${escapeHtml(r.giftLabel || 'Karte')} (${formatEuro(r.amountCents)}, ${escapeHtml(r.giftRegion || 'DE')})" style="min-width:280px; background:#000; border:1px solid var(--border-strong); border-radius:7px; padding:7px 10px; color:var(--text); font-family:ui-monospace,Menlo,monospace;">
+              <button class="btn small" data-gift-send="${r.id}">Code an Spieler senden</button>` : ''}
           </div>
-          ${r.status === 'paid' ? `<span class="payout-paid-info">Ausgezahlt von ${escapeHtml(r.paidBy || '–')} am ${r.paidAt || '–'}</span>` : ''}
+          ${r.status === 'paid' ? `<span class="payout-paid-info">${r.method === 'giftcard' ? 'Code gesendet' : 'Ausgezahlt'} von ${escapeHtml(r.paidBy || '–')} am ${r.paidAt || '–'}</span>` : ''}
         </div>
         <div class="bank-details" data-bank-panel="${r.id}" style="display:none;"></div>
       </div>
@@ -1234,6 +1240,18 @@
       updatePayoutRequest(btn.dataset.paid, 'paid');
     }));
     el.querySelectorAll('[data-show-bank]').forEach(btn => btn.addEventListener('click', () => toggleBankDetails(btn.dataset.showBank)));
+    el.querySelectorAll('[data-gift-send]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.giftSend;
+      const code = (el.querySelector(`[data-gift-code="${id}"]`).value || '').trim();
+      if(code.length < 4){ alert('Bitte den Code der Guthabenkarte eintragen.'); return; }
+      const {ok} = await askConfirm({title: 'Code an Spieler senden?', text: 'Der Spieler bekommt eine Benachrichtigung und sieht den Code in seinem Profil. Die Auszahlung gilt damit als erledigt.'});
+      if(!ok) return;
+      const {res, data} = await call(`/api/admin/payout-requests/${id}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({status: 'paid', giftCode: code}),
+      });
+      if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+      loadPayoutRequests();
+    }));
   }
 
   async function toggleBankDetails(id){

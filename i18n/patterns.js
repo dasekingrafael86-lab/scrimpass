@@ -5,6 +5,8 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll find the code under Profile → Payout.'],
+    [/^Deine Auszahlung über (.+) ist genehmigt – dein Gutscheincode folgt\.$/, 'Your payout of $1 has been approved – your gift card code is on its way.'],
     [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],
     [/^(.+) hat die Teilnahme abgelehnt – die Anmeldung von „(.+)“ wurde deshalb zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?( Ihr könnt euch jederzeit neu anmelden\.)?$/, function (_, a, t, r, n) { return a + ' declined to take part – the registration of "' + t + '" has therefore been withdrawn.' + (r ? ' Your entry fee has been refunded.' : '') + (n ? ' You can register again at any time.' : ''); }],
     [/^(.+) hat die Anmeldung von „(.+)“ zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?$/, function (_, a, t, r) { return a + ' withdrew the registration of "' + t + '".' + (r ? ' Your entry fee has been refunded.' : ''); }],

@@ -7315,3 +7315,49 @@ def test_provisional_placement_alone_is_scored_but_admin_is_told(app_module, cli
     conn.commit(); conn.close()
     assert db_one(app_module, "SELECT placement FROM scrim_participants WHERE round_id=? AND user_id='pa_owner'", rid)["placement"] == 39
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='placement_provisional'")["c"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Auszahlung als Guthabenkarte
+# ---------------------------------------------------------------------------
+
+def test_giftcard_payout_without_bank_details_and_code_delivery(app_module, client):
+    make_user(app_module, "gc1", guthaben_cents=5000)
+    link_epic(app_module, "gc1", "c1" + "0" * 30, verified=True)
+    login_as(client, "gc1")
+    opts = client.get("/api/payout/options").get_json()
+    assert any(c["key"] == "playstation" for c in opts["giftCards"])
+    # Kein Kartenwert, den es gibt -> abgelehnt, Guthaben unberührt.
+    res = client.post("/api/payout/request", json={"amountCents": 1300, "method": "giftcard", "giftBrand": "playstation"})
+    assert res.status_code == 400
+    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='gc1'")["guthaben_cents"] == 5000
+    # Gültig, ohne Bankdaten.
+    res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation", "giftRegion": "AT"})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["guthabenCents"] == 2500
+    rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='gc1'")["id"]
+    mine = client.get("/api/payout/requests").get_json()["requests"][0]
+    assert mine["method"] == "giftcard" and mine["giftLabel"] == "PlayStation Store" and mine["giftCode"] is None
+
+    login_as(client, "admin_test_user")
+    row = next(r for r in client.get("/api/admin/payout-requests").get_json()["requests"] if r["id"] == rid)
+    assert row["method"] == "giftcard" and row["giftRegion"] == "AT"
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "approved"}).status_code == 200
+    # Ohne Code geht "erledigt" nicht.
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid"}).status_code == 400
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid", "giftCode": "ABCD-1234-EFGH"}).status_code == 200
+    # Verschlüsselt gespeichert, nur der Spieler sieht ihn.
+    assert "ABCD" not in db_one(app_module, "SELECT gift_code_encrypted FROM payout_requests WHERE id=?", rid)["gift_code_encrypted"]
+    assert "Gutscheincode" in db_one(app_module, "SELECT title FROM notifications WHERE user_id='gc1' AND type='payout_paid'")["title"]
+    login_as(client, "gc1")
+    assert client.get("/api/payout/requests").get_json()["requests"][0]["giftCode"] == "ABCD-1234-EFGH"
+
+
+def test_giftcard_free_amount_and_bank_still_needs_details(app_module, client):
+    make_user(app_module, "gc2", guthaben_cents=5000)
+    link_epic(app_module, "gc2", "c2" + "0" * 30, verified=True)
+    login_as(client, "gc2")
+    assert client.post("/api/payout/request", json={"amountCents": 1700, "method": "giftcard", "giftBrand": "amazon"}).status_code == 200
+    assert client.post("/api/payout/request", json={"amountCents": 1750, "method": "giftcard", "giftBrand": "amazon"}).status_code == 400
+    res = client.post("/api/payout/request", json={"amountCents": 1500})
+    assert res.status_code == 400 and "Bankdaten" in res.get_json()["error"]
