@@ -1451,7 +1451,30 @@ window.SP_I18N_EN = {
 "1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.": "1 token = €1. Available: {n} withdrawable tokens. Withdrawable from €12 – to your account or as a gift card.",
 "1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.": "1 token = €1. Withdrawable from €12 – to your account or as a gift card.",
 "Betrag in € (ab 12)": "Amount in € (from 12)",
-"ab 15 €": "from €15"
+"ab 15 €": "from €15",
+"🏦 Aufs Bankkonto": "🏦 To bank account",
+"🎮 Als Guthabenkarte": "🎮 As a gift card",
+"Deine Bankdaten": "Your bank details",
+"– einmalig, verschlüsselt gespeichert": "– once, stored encrypted",
+"Straße und Hausnummer": "Street and house number",
+"Postleitzahl": "Postal code",
+"Stadt": "City",
+"🔒 Der Kontoinhaber muss du selbst sein. Wir überweisen genau an diese Daten.": "🔒 You must be the account holder. We transfer exactly to these details.",
+"Speichern & weiter": "Save & continue",
+"Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.": "We check the request and then transfer the money – you'll get a notification. You can see the status under Profile → Payout.",
+"Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens": "Available: <b>{g}</b> balance + <b>{n}</b> withdrawable tokens",
+"Für Auszahlungen brauchst du ein verknüpftes Epic-Konto.": "You need a linked Epic account for payouts.",
+"Jetzt eintragen": "Add now",
+"Vor deiner ersten Auszahlung bestätigst du einmal mit einem kurzen Video, dass das Epic-Konto dir gehört.": "Before your first payout you confirm once with a short video that the Epic account is yours.",
+"ändern": "change",
+"Alles": "All",
+"Mindestens 12 € · Überweisung nach kurzer Prüfung": "At least €12 · transfer after a short check",
+"{e} auszahlen": "Withdraw {e}",
+"Bitte alle Felder ausfüllen.": "Please fill in all fields.",
+"Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).": "This IBAN is invalid – please check carefully (typo?).",
+"{e} beantragt": "{e} requested",
+"Vorname": "First name",
+"Nachname": "Last name"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

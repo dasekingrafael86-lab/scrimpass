@@ -1902,6 +1902,39 @@
   .gc-chip{padding:9px 13px; border-radius:10px; background:var(--c); color:#fff; font-weight:900; font-size:14px; letter-spacing:.5px;
     box-shadow:0 8px 18px rgba(0,0,0,0.35); transform:rotate(-3deg);}
   .gc-chip:nth-child(even){transform:rotate(3deg);}
+  .join-modal.wd-modal{max-width:500px; text-align:left; max-height:calc(100vh - 48px); overflow-y:auto;}
+  .wd-head{text-align:center; margin-bottom:14px;}
+  .wd-balance{font-size:13.5px; color:var(--text-dim); margin-top:4px;}
+  .wd-balance b{color:var(--text);}
+  .wd-methods{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px;}
+  .wd-method{padding:11px 10px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:800;
+    color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
+  .wd-method.active{color:var(--gold); background:var(--gold-soft); border-color:var(--gold);}
+  .wd-step-title{font-weight:800; font-size:14.5px; margin-bottom:10px;}
+  .wd-step-title span{font-weight:600; font-size:12.5px; color:var(--text-faint);}
+  .wd-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .wd-grid .wd-span{grid-column:1 / -1;}
+  .wd-grid .field-input.bad{border-color:#e2596b;}
+  .wd-note{font-size:12.5px; color:var(--text-dim); margin:10px 0 12px;}
+  .wd-wide{width:100%; justify-content:center;}
+  .wd-account{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 14px; border-radius:12px;
+    background:rgba(255,255,255,0.03); border:1px solid var(--border); font-size:13.5px; margin-bottom:14px;}
+  .wd-account a{color:var(--gold); font-size:12.5px; font-weight:700;}
+  .wd-amount-box{display:flex; align-items:center; justify-content:center; gap:8px; padding:12px; border-radius:14px;
+    background:rgba(0,0,0,0.3); border:1px solid var(--border-strong);}
+  .wd-amount-box input{width:170px; background:transparent; border:none; outline:none; color:var(--text); font-family:inherit;
+    font-size:44px; font-weight:900; text-align:right;}
+  .wd-amount-box span{font-size:34px; font-weight:900; color:var(--text-dim);}
+  .wd-quick{display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:12px 0;}
+  .wd-quick button{padding:7px 13px; border-radius:20px; cursor:pointer; font-family:inherit; font-size:12.5px; font-weight:800;
+    color:var(--text); background:rgba(255,255,255,0.05); border:1px solid var(--border-strong);}
+  .wd-quick button:disabled{opacity:.35; cursor:not-allowed;}
+  .wd-summary{font-size:13px; color:var(--text-dim); line-height:1.55; text-align:center; margin-bottom:12px; min-height:20px;}
+  .wd-summary b{color:var(--text);} .wd-summary .bad{color:var(--orange); font-weight:700;}
+  .wd-done-icon{width:64px; height:64px; margin:4px auto 12px; border-radius:50%; display:grid; place-items:center; font-size:32px;
+    font-weight:900; color:#062420; background:var(--green);}
+  .wd-done-title{text-align:center; font-weight:900; font-size:20px;}
+  .wd-done-text{text-align:center; font-size:13.5px; color:var(--text-dim); line-height:1.55; margin:8px 0 16px;}
   .join-modal.gc-modal{max-width:520px; text-align:left; max-height:calc(100vh - 48px); overflow-y:auto;}
   .gc-head{text-align:center; margin-bottom:6px;}
   .gc-step{display:flex; align-items:center; gap:9px; margin:16px 0 9px; font-weight:800; font-size:14px; color:var(--text);}
@@ -4940,6 +4973,60 @@
       <button class="btn-secondary" id="epic-link-cancel">Abbrechen</button>
     </div>
     <span class="elm-alt" id="epic-link-oauth" hidden>Oder <a href="/auth/epic/login">direkt mit Epic Games anmelden</a> – dann ist dein Konto sofort bestätigt.</span>
+  </div>
+</div>
+
+<div class="modal-overlay" id="wd-overlay">
+  <div class="join-modal wd-modal" role="dialog" aria-modal="true" aria-labelledby="wd-title">
+    <button class="modal-close-x" id="wd-close" aria-label="Schließen">✕</button>
+    <div class="wd-head">
+      <div class="join-modal-icon">💶</div>
+      <h3 class="display" id="wd-title">Auszahlen</h3>
+      <div class="wd-balance" id="wd-balance"></div>
+    </div>
+    <div class="wd-methods">
+      <button type="button" class="wd-method active" data-wd-method="bank">🏦 Aufs Bankkonto</button>
+      <button type="button" class="wd-method" data-wd-method="giftcard">🎮 Als Guthabenkarte</button>
+    </div>
+    <div class="elm-error" id="wd-epic" hidden></div>
+
+    <div id="wd-bank-form" hidden>
+      <div class="wd-step-title">Deine Bankdaten <span>– einmalig, verschlüsselt gespeichert</span></div>
+      <div class="wd-grid">
+        <input class="field-input" id="wd-first" placeholder="Vorname" autocomplete="given-name">
+        <input class="field-input" id="wd-last" placeholder="Nachname" autocomplete="family-name">
+        <input class="field-input wd-span" id="wd-addr" placeholder="Straße und Hausnummer" autocomplete="street-address">
+        <input class="field-input" id="wd-zip" placeholder="Postleitzahl" autocomplete="postal-code">
+        <input class="field-input" id="wd-city" placeholder="Stadt" autocomplete="address-level2">
+        <select class="field-input wd-span" id="wd-country">
+          <option value="Deutschland">Deutschland</option><option value="Österreich">Österreich</option><option value="Schweiz">Schweiz</option>
+        </select>
+        <input class="field-input mono wd-span" id="wd-iban" placeholder="IBAN, z. B. DE89 3704 0044 0532 0130 00" autocomplete="off" spellcheck="false">
+        <input class="field-input mono wd-span" id="wd-bic" placeholder="BIC, z. B. COBADEFFXXX" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="wd-note">🔒 Der Kontoinhaber muss du selbst sein. Wir überweisen genau an diese Daten.</div>
+      <div class="elm-error" id="wd-bank-error" hidden></div>
+      <button class="btn-primary wd-wide" id="wd-bank-save">Speichern & weiter</button>
+    </div>
+
+    <div id="wd-amount-step" hidden>
+      <div class="wd-account" id="wd-account"></div>
+      <div class="wd-amount-box">
+        <input type="number" id="wd-amount" min="12" step="0.01" inputmode="decimal" placeholder="0">
+        <span>€</span>
+      </div>
+      <div class="wd-quick" id="wd-quick"></div>
+      <div class="wd-summary" id="wd-summary"></div>
+      <div class="elm-error" id="wd-error" hidden></div>
+      <button class="btn-primary wd-wide" id="wd-submit" disabled>Auszahlen</button>
+    </div>
+
+    <div id="wd-done" hidden>
+      <div class="wd-done-icon">✓</div>
+      <div class="wd-done-title" id="wd-done-title"></div>
+      <p class="wd-done-text">Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.</p>
+      <button class="btn-primary wd-wide" id="wd-done-btn">Fertig</button>
+    </div>
   </div>
 </div>
 
@@ -9712,6 +9799,157 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
   });
 
+  // ---------- Auszahlen-Fenster (oben 💶 → Auszahlen): Bankdaten einmalig, dann Betrag ----------
+  const wd = {bank: null, blocked: false};
+  const wdOverlay = document.getElementById('wd-overlay');
+  const wdShow = step => ['wd-bank-form', 'wd-amount-step', 'wd-done'].forEach(id => { document.getElementById(id).hidden = id !== step; });
+  function wdBudgetCents(){ return (myGuthabenCents || 0) + (myCredits || 0) * 100; }
+  function wdBalanceLine(){
+    document.getElementById('wd-balance').innerHTML = t('Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens', {g: formatEuro(myGuthabenCents || 0), n: myCredits || 0});
+  }
+  function ibanValid(raw){
+    const iban = String(raw || '').replace(/\s+/g, '').toUpperCase();
+    if(!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+    const r = iban.slice(4) + iban.slice(0, 4);
+    let mod = 0;
+    for(const ch of r){ const v = parseInt(ch, 36); for(const d of String(v)) mod = (mod * 10 + Number(d)) % 97; }
+    return mod === 1;
+  }
+  async function openWithdrawModal(){
+    if(!isLoggedIn){ requireLogin(); return; }
+    document.querySelectorAll('[data-wd-method]').forEach(b => b.classList.toggle('active', b.dataset.wdMethod === 'bank'));
+    ['wd-error', 'wd-bank-error', 'wd-epic'].forEach(id => { document.getElementById(id).hidden = true; });
+    wdBalanceLine();
+    wdOverlay.classList.add('open');
+    try {
+      const [bank, ver] = await Promise.all([
+        fetch('/api/payout/bank-details').then(r => r.json()),
+        fetch('/api/epic/verification').then(r => r.json()).catch(() => ({})),
+      ]);
+      wd.bank = bank.bankDetails;
+      wd.blocked = !!(ver && (ver.linked === false || (!ver.verified && ver.status !== 'pending')));
+      const epicBox = document.getElementById('wd-epic');
+      if(ver && ver.linked === false){
+        epicBox.innerHTML = t('Für Auszahlungen brauchst du ein verknüpftes Epic-Konto.') + ` <a href="#" data-wd-epic style="color:var(--gold);">${t('Jetzt eintragen')}</a>`;
+        epicBox.hidden = false;
+      } else if(ver && !ver.verified && ver.status !== 'pending'){
+        epicBox.innerHTML = t('Vor deiner ersten Auszahlung bestätigst du einmal mit einem kurzen Video, dass das Epic-Konto dir gehört.') + ` <a href="#" data-wd-verify style="color:var(--gold);">${t('Jetzt bestätigen')}</a>`;
+        epicBox.hidden = false;
+      }
+      epicBox.querySelector('[data-wd-epic]')?.addEventListener('click', ev => { ev.preventDefault(); closeWithdrawModal(); openEpicLinkModal(); });
+      epicBox.querySelector('[data-wd-verify]')?.addEventListener('click', ev => {
+        ev.preventDefault(); closeWithdrawModal(); showView('profile');
+        document.querySelector('.profile-tab[data-tab="payout"]')?.click();
+      });
+    } catch(e){ wd.bank = null; }
+    if(wd.bank) showWithdrawAmount(); else showWithdrawBankForm();
+  }
+  function closeWithdrawModal(){ wdOverlay.classList.remove('open'); }
+  function showWithdrawBankForm(){
+    const b = wd.bank || {};
+    document.getElementById('wd-first').value = b.firstName || '';
+    document.getElementById('wd-last').value = b.lastName || '';
+    document.getElementById('wd-addr').value = b.addressLine1 || '';
+    document.getElementById('wd-zip').value = b.postalCode || '';
+    document.getElementById('wd-city').value = b.city || '';
+    if(b.country) document.getElementById('wd-country').value = b.country;
+    document.getElementById('wd-iban').value = '';
+    document.getElementById('wd-bic').value = '';
+    wdShow('wd-bank-form');
+    setTimeout(() => document.getElementById(b.firstName ? 'wd-iban' : 'wd-first').focus(), 60);
+  }
+  function showWithdrawAmount(){
+    const b = wd.bank;
+    document.getElementById('wd-account').innerHTML = `<span>🏦 <b data-i18n-skip>${escapeHtml((b.firstName || '') + ' ' + (b.lastName || ''))}</b> · IBAN •••• ${escapeHtml(b.ibanLast4 || '')}</span><a href="#" id="wd-change">${t('ändern')}</a>`;
+    document.getElementById('wd-change').addEventListener('click', ev => { ev.preventDefault(); showWithdrawBankForm(); });
+    const budget = wdBudgetCents();
+    document.getElementById('wd-quick').innerHTML = [12, 25, 50].map(v =>
+      `<button type="button" data-wd-quick="${v}" ${v * 100 > budget ? 'disabled' : ''}>${v} €</button>`).join('')
+      + `<button type="button" data-wd-quick="all" ${budget < 1200 ? 'disabled' : ''}>${t('Alles')} (${formatEuro(budget)})</button>`;
+    document.getElementById('wd-amount').value = '';
+    wdShow('wd-amount-step');
+    renderWithdrawSummary();
+    setTimeout(() => document.getElementById('wd-amount').focus(), 60);
+  }
+  function wdAmountCents(){
+    const v = parseFloat(String(document.getElementById('wd-amount').value || '').replace(',', '.'));
+    return v > 0 ? Math.round(v * 100) : 0;
+  }
+  function renderWithdrawSummary(){
+    const cents = wdAmountCents();
+    const sum = document.getElementById('wd-summary');
+    const btn = document.getElementById('wd-submit');
+    if(!cents){
+      sum.innerHTML = t('Mindestens 12 € · Überweisung nach kurzer Prüfung');
+      btn.disabled = true; btn.textContent = t('Auszahlen');
+      return;
+    }
+    const fromG = Math.min(cents, myGuthabenCents || 0);
+    const tokens = Math.ceil((cents - fromG) / 100);
+    const ok = cents >= 1200 && cents <= wdBudgetCents() && !wd.blocked;
+    sum.innerHTML = (ok || wd.blocked) && cents >= 1200 && cents <= wdBudgetCents()
+      ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
+      : `<span class="bad">${cents < 1200 ? t('Mindestens 12 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`;
+    btn.disabled = !ok;
+    btn.textContent = ok ? t('{e} auszahlen', {e: formatEuro(cents)}) : t('Auszahlen');
+  }
+  document.getElementById('wd-close').addEventListener('click', closeWithdrawModal);
+  document.getElementById('wd-done-btn').addEventListener('click', closeWithdrawModal);
+  wdOverlay.addEventListener('click', e => { if(e.target === wdOverlay) closeWithdrawModal(); });
+  document.querySelectorAll('[data-wd-method]').forEach(b => b.addEventListener('click', () => {
+    if(b.dataset.wdMethod === 'giftcard'){ closeWithdrawModal(); openGiftModal(); }
+  }));
+  document.getElementById('wd-amount').addEventListener('input', renderWithdrawSummary);
+  document.getElementById('wd-quick').addEventListener('click', e => {
+    const b = e.target.closest('[data-wd-quick]'); if(!b || b.disabled) return;
+    const v = b.dataset.wdQuick === 'all' ? wdBudgetCents() / 100 : parseInt(b.dataset.wdQuick, 10);
+    document.getElementById('wd-amount').value = Number.isInteger(v) ? v : v.toFixed(2);
+    renderWithdrawSummary();
+  });
+  document.getElementById('wd-iban').addEventListener('input', e => {
+    e.target.classList.toggle('bad', e.target.value.replace(/\s+/g, '').length >= 15 && !ibanValid(e.target.value));
+  });
+  document.getElementById('wd-bank-save').addEventListener('click', async () => {
+    const err = document.getElementById('wd-bank-error');
+    err.hidden = true;
+    const v = id => document.getElementById(id).value.trim();
+    const body = {firstName: v('wd-first'), lastName: v('wd-last'), addressLine1: v('wd-addr'), postalCode: v('wd-zip'),
+                  city: v('wd-city'), country: v('wd-country'), iban: v('wd-iban'), bic: v('wd-bic')};
+    const missing = Object.entries(body).find(([k, val]) => !val);
+    if(missing){ err.textContent = t('Bitte alle Felder ausfüllen.'); err.hidden = false; return; }
+    if(!ibanValid(body.iban)){ err.textContent = t('Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).'); err.hidden = false; return; }
+    const btn = document.getElementById('wd-bank-save');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/payout/bank-details', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){ err.textContent = data.error || t('Das hat nicht geklappt.'); err.hidden = false; return; }
+      const fresh = await fetch('/api/payout/bank-details').then(r => r.json());
+      wd.bank = fresh.bankDetails;
+      showWithdrawAmount();
+    } catch(e){ err.textContent = t('Das hat nicht geklappt.'); err.hidden = false; }
+    finally { btn.disabled = false; }
+  });
+  document.getElementById('wd-submit').addEventListener('click', async () => {
+    const err = document.getElementById('wd-error');
+    const btn = document.getElementById('wd-submit');
+    err.hidden = true;
+    btn.disabled = true;
+    const cents = wdAmountCents();
+    try {
+      const res = await fetch('/api/payout/request', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({amountCents: cents, method: 'bank', fromTokens: true})});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){ err.textContent = data.error || t('Das hat nicht geklappt.'); err.hidden = false; renderWithdrawSummary(); return; }
+      applyGuthaben(data.guthabenCents);
+      if(typeof data.credits === 'number') applyCredits(data.credits);
+      applyConvertGate();
+      document.getElementById('wd-done-title').textContent = t('{e} beantragt', {e: formatEuro(cents)});
+      wdShow('wd-done');
+      if(typeof loadPayoutRequests === 'function') loadPayoutRequests();
+    } catch(e){ err.textContent = t('Das hat nicht geklappt.'); err.hidden = false; renderWithdrawSummary(); }
+  });
+
   // ---------- Shop: Auszahlung als Guthabenkarte (ein Fenster, ein Klick) ----------
   const GC_COLORS = {playstation: '#0070d1', xbox: '#107c10', nintendo: '#e60012', steam: '#2a475e', amazon: '#ff9900', googleplay: '#34a853', apple: '#9aa0a6'};
   const gc = {brand: null, value: null};
@@ -10109,8 +10347,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   });
   document.getElementById('guthaben-item-payout').addEventListener('click', () => {
     closeGuthabenDropdown();
-    showView('profile');
-    document.querySelector('.profile-tab[data-tab="payout"]').click();
+    openWithdrawModal();
   });
 
   // ---------- Tokens-Aufschlüsselung-Dropdown (nur Anzeige, keine Aktionen) ----------

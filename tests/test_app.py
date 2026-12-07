@@ -7378,3 +7378,27 @@ def test_shop_giftcard_converts_missing_tokens_in_one_step(app_module, client):
                                                    "fromTokens": True})
     assert res.status_code == 400
     assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 5
+
+
+def test_bank_details_validate_iban_and_bic(app_module, client):
+    make_user(app_module, "ib1")
+    login_as(client, "ib1")
+    bad = dict(BANK_DETAILS, iban="DE89370400440532013001")
+    res = client.post("/api/payout/bank-details", json=bad)
+    assert res.status_code == 400 and res.get_json()["field"] == "iban"
+    res = client.post("/api/payout/bank-details", json=dict(BANK_DETAILS, bic="XYZ"))
+    assert res.status_code == 400 and res.get_json()["field"] == "bic"
+    # Leerzeichen und Kleinbuchstaben sind in Ordnung.
+    ok = dict(BANK_DETAILS, iban="de89 3704 0044 0532 0130 00", bic="cobadeffxxx")
+    assert client.post("/api/payout/bank-details", json=ok).status_code == 200
+    assert client.get("/api/payout/bank-details").get_json()["bankDetails"]["ibanLast4"] == "3000"
+
+
+def test_bank_withdraw_converts_tokens_in_one_step(app_module, client):
+    make_user(app_module, "ib2", guthaben_cents=500, credits=10)
+    link_epic(app_module, "ib2", "d2" + "0" * 30, verified=True)
+    login_as(client, "ib2")
+    assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
+    res = client.post("/api/payout/request", json={"amountCents": 1250, "method": "bank", "fromTokens": True})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["convertedTokens"] == 8 and res.get_json()["guthabenCents"] == 50

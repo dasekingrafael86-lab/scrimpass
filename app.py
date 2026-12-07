@@ -9570,6 +9570,14 @@ def api_transactions():
     return jsonify({"transactions": transactions})
 
 
+def iban_valid(iban):
+    """Formal gültige IBAN (Länderkürzel, Prüfziffern, Mod-97-Prüfsumme)."""
+    if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", iban or ""):
+        return False
+    digits = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
+    return int(digits) % 97 == 1
+
+
 @app.route("/api/payout/bank-details")
 @login_required
 def api_payout_bank_details_get():
@@ -9602,9 +9610,18 @@ def api_payout_bank_details_post():
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
     required = ["firstName", "lastName", "addressLine1", "city", "postalCode", "country", "iban", "bic"]
+    labels = {"firstName": "Vorname", "lastName": "Nachname", "addressLine1": "Adresse", "city": "Stadt",
+              "postalCode": "Postleitzahl", "country": "Land", "iban": "IBAN", "bic": "BIC"}
     for field in required:
         if not (data.get(field) or "").strip():
-            return jsonify({"error": f"Feld '{field}' fehlt."}), 400
+            return jsonify({"error": f"Bitte {labels[field]} ausfüllen.", "field": field}), 400
+    iban = re.sub(r"\s+", "", str(data["iban"])).upper()
+    if not iban_valid(iban):
+        return jsonify({"error": "Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).", "field": "iban"}), 400
+    bic = re.sub(r"\s+", "", str(data["bic"])).upper()
+    if not re.fullmatch(r"[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?", bic):
+        return jsonify({"error": "Dieser BIC ist ungültig – 8 oder 11 Zeichen, z. B. COBADEFFXXX.", "field": "bic"}), 400
+    data["iban"], data["bic"] = iban, bic
 
     conn = get_db()
     conn.execute(
