@@ -1480,7 +1480,8 @@ window.SP_I18N_EN = {
 "PlayStation, Xbox, Nintendo, Steam, Amazon … · ohne Bankdaten": "PlayStation, Xbox, Nintendo, Steam, Amazon … · no bank details",
 "‹ Zurück": "‹ Back",
 "{c} über {e} beantragt": "{c} worth {e} requested",
-"Wir kaufen die Karte und schicken dir den Code, meist innerhalb von 24 Stunden – du bekommst eine Benachrichtigung und findest ihn unter Profil → Auszahlung.": "We buy the card and send you the code, usually within 24 hours – you'll get a notification and find it under Profile → Payout."
+"Wir kaufen die Karte und schicken dir den Code, meist innerhalb von 24 Stunden – du bekommst eine Benachrichtigung und findest ihn unter Profil → Auszahlung.": "We buy the card and send you the code, usually within 24 hours – you'll get a notification and find it under Profile → Payout.",
+"Insgesamt auszahlbar": "Withdrawable in total"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

@@ -1904,8 +1904,26 @@
   .gc-chip:nth-child(even){transform:rotate(3deg);}
   .join-modal.wd-modal{max-width:500px; text-align:left; max-height:calc(100vh - 48px); overflow-y:auto;}
   .wd-head{text-align:center; margin-bottom:14px;}
-  .wd-balance{font-size:13.5px; color:var(--text-dim); margin-top:4px;}
-  .wd-balance b{color:var(--text);}
+  .wd-balance{margin-top:14px;}
+  .wd-bal-tiles{display:flex; align-items:stretch; gap:8px;}
+  .wd-bal-tile{flex:1; display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; text-align:left;
+    background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
+  .wd-bal-tile b{display:block; font-size:18px; font-weight:900; color:var(--text); line-height:1.1;}
+  .wd-bal-tile small{display:block; font-size:11.5px; color:var(--text-faint); margin-top:2px;}
+  .wd-bal-ic{width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-size:18px; flex-shrink:0;
+    background:var(--gold-soft);}
+  .wd-bal-ic .credit-icon{width:18px; height:18px;}
+  .cv-visual{flex-direction:column; justify-content:center; gap:10px; padding:0 14px;}
+  .cv-tiles{display:flex; align-items:center; gap:8px; width:100%;}
+  .cv-tiles .wd-bal-tile{min-width:0; padding:10px;}
+  .cv-tiles .wd-bal-tile b{font-size:16px;}
+  .cv-arrow{font-size:20px; font-weight:900; color:var(--gold); flex-shrink:0;}
+  .cv-visual .wd-bal-total{width:100%; text-align:center;}
+  .wd-bal-plus{display:grid; place-items:center; font-weight:900; color:var(--text-faint); font-size:18px;}
+  .wd-bal-total{margin-top:10px; padding:9px 12px; border-radius:10px; font-size:13px; color:var(--text-dim);
+    background:linear-gradient(90deg, rgba(79,227,181,0.10), rgba(124,92,255,0.08)); border:1px solid rgba(79,227,181,0.25);}
+  .wd-bal-total b{color:var(--green); font-size:15px; font-weight:900;}
+  .wd-bal-total span{color:var(--text-faint); font-size:12px;}
   .wd-option{display:flex; align-items:center; gap:14px; width:100%; margin-bottom:10px; padding:16px 18px; border-radius:14px;
     cursor:pointer; font-family:inherit; text-align:left; color:var(--text); background:rgba(255,255,255,0.03);
     border:1px solid var(--border-strong); transition:border-color .15s, background .15s, transform .15s;}
@@ -4061,7 +4079,7 @@
             <div class="redeem-title display">In Guthaben umtauschen</div>
             <div class="price-pill">💶 1:1</div>
           </div>
-          <div class="redeem-visual">
+          <div class="redeem-visual cv-visual" id="convert-visual">
             <div class="redeem-icon">💶</div>
           </div>
           <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
@@ -7626,6 +7644,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function applyCredits(v){
     myCredits = v;
     updateCreditsDisplay();
+    try { applyConvertGate(); } catch(e){}
   }
   function applyFreeCredits(v){
     myFreeCredits = v;
@@ -7642,6 +7661,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function applyGuthaben(cents){
     myGuthabenCents = cents;
     document.getElementById('guthaben-balance').textContent = formatEuro(myGuthabenCents);
+    try { applyConvertGate(); } catch(e){}
   }
 
   let isAdmin = false;
@@ -9786,6 +9806,17 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Kein Plan-Bezug mehr nötig -- "credits" sind unabhängig vom Plan-Status
   // immer direkt eintauschbar (Gratis-Kredite dagegen nie, siehe Backend).
   function applyConvertGate(){
+    // Stand als Kacheln: auszahlbare Tokens → Guthaben (wie im Auszahlen-Fenster)
+    const vis = document.getElementById('convert-visual');
+    if(vis && isLoggedIn){
+      vis.innerHTML = `
+        <div class="cv-tiles">
+          <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${myCredits || 0}</b><small>${t('Auszahlbare Tokens')}</small></span></div>
+          <div class="cv-arrow">→</div>
+          <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(myGuthabenCents || 0)}</b><small>${t('Guthaben')}</small></span></div>
+        </div>
+        <div class="wd-bal-total">${t('Insgesamt auszahlbar')} <b>${formatEuro((myGuthabenCents || 0) + (myCredits || 0) * 100)}</b></div>`;
+    }
     const caption = document.getElementById('convert-caption');
     const input = document.getElementById('convert-amount-input');
     const submitBtn = document.getElementById('convert-submit-btn');
@@ -9855,7 +9886,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   }
   function wdBudgetCents(){ return (myGuthabenCents || 0) + (myCredits || 0) * 100; }
   function wdBalanceLine(){
-    document.getElementById('wd-balance').innerHTML = t('Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens', {g: formatEuro(myGuthabenCents || 0), n: myCredits || 0});
+    const g = myGuthabenCents || 0, n = myCredits || 0;
+    document.getElementById('wd-balance').innerHTML = `
+      <div class="wd-bal-tiles">
+        <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(g)}</b><small>${t('Guthaben')}</small></span></div>
+        <div class="wd-bal-plus">+</div>
+        <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${n}</b><small>${t('Auszahlbare Tokens')}</small></span></div>
+      </div>
+      <div class="wd-bal-total">${t('Insgesamt auszahlbar')} <b>${formatEuro(g + n * 100)}</b> <span>· 1 Token = 1 €</span></div>`;
   }
   function ibanValid(raw){
     const iban = String(raw || '').replace(/\s+/g, '').toUpperCase();
