@@ -1429,7 +1429,29 @@ window.SP_I18N_EN = {
 "Code kopiert": "Code copied",
 "Österreich": "Austria",
 "Schweiz": "Switzerland",
-"Dein Gutscheincode ist da": "Your gift card code is here"
+"Dein Gutscheincode ist da": "Your gift card code is here",
+"Als Guthabenkarte": "As a gift card",
+"🎮 ab 15 €": "🎮 from €15",
+"PlayStation, Xbox, Nintendo & mehr – ohne Bankdaten. Code kommt direkt in dein Profil.": "PlayStation, Xbox, Nintendo & more – no bank details. The code goes straight to your profile.",
+"Karte wählen": "Choose card",
+"Als Guthabenkarte auszahlen": "Pay out as a gift card",
+"Wähl Karte und Wert – wir schicken dir den Code, meist innerhalb von 24 Stunden.": "Pick card and value – we send you the code, usually within 24 hours.",
+"Wert": "Value",
+"Land deines Store-Kontos": "Country of your store account",
+"Jetzt einlösen": "Redeem now",
+"Jetzt einlösen – {e} €": "Redeem now – €{e}",
+"Beliebiger Betrag ab 12 €": "Any amount from €12",
+"Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens (1 Token = 1 €).": "Available: <b>{g}</b> balance + <b>{n}</b> withdrawable tokens (1 token = €1).",
+"Du bekommst:": "You get:",
+"Bezahlt mit {parts}.": "Paid with {parts}.",
+"Mindestens 12 €.": "At least €12.",
+"Dafür reicht dein Guthaben nicht.": "Your balance isn't enough for this.",
+"Jetzt bestätigen": "Confirm now",
+"Eingelöst! Deinen Code findest du gleich unter Profil → Auszahlung.": "Redeemed! You'll find your code under Profile → Payout shortly.",
+"1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.": "1 token = €1. Available: {n} withdrawable tokens. Withdrawable from €12 – to your account or as a gift card.",
+"1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.": "1 token = €1. Withdrawable from €12 – to your account or as a gift card.",
+"Betrag in € (ab 12)": "Amount in € (from 12)",
+"ab 15 €": "from €15"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

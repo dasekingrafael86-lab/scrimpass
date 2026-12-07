@@ -1280,7 +1280,7 @@ GIFT_CARDS = {
     "steam": {"label": "Steam", "values": [25, 50, 100]},
     "amazon": {"label": "Amazon.de", "free": True},
     "googleplay": {"label": "Google Play", "values": [15, 25, 50, 100]},
-    "apple": {"label": "Apple (App Store & iTunes)", "values": [15, 25, 50, 100]},
+    "apple": {"label": "Apple / App Store", "values": [15, 25, 50, 100]},
 }
 GIFT_REGIONS = {"DE": "Deutschland", "AT": "Österreich", "CH": "Schweiz"}
 
@@ -9704,6 +9704,17 @@ def api_payout_request():
         }), 400
 
     guthaben_cents = get_guthaben_cents(conn, user_id)
+    converted = 0
+    if amount_cents > guthaben_cents and data.get("fromTokens"):
+        # Shop: fehlendes Guthaben im selben Schritt aus auszahlungsfähigen Tokens
+        # umtauschen (1 Token = 1 €) -- kein Umweg über "erst umtauschen".
+        converted = -(-(amount_cents - guthaben_cents) // 100)
+        if converted > get_credits(conn, user_id):
+            conn.close()
+            return jsonify({"error": "Nicht genug Guthaben und auszahlungsfähige Tokens."}), 400
+        add_credits(conn, user_id, -converted, "manual_conversion", None)
+        add_guthaben_cents(conn, user_id, converted * 100, "manual_conversion", None)
+        guthaben_cents = get_guthaben_cents(conn, user_id)
     if amount_cents > guthaben_cents:
         conn.close()
         return jsonify({"error": "Nicht genug Guthaben."}), 400
@@ -9715,8 +9726,9 @@ def api_payout_request():
     )
     conn.commit()
     guthaben_cents = get_guthaben_cents(conn, user_id)
+    credits = get_credits(conn, user_id)
     conn.close()
-    return jsonify({"ok": True, "guthabenCents": guthaben_cents})
+    return jsonify({"ok": True, "guthabenCents": guthaben_cents, "credits": credits, "convertedTokens": converted})
 
 
 @app.route("/api/payout/requests")

@@ -7361,3 +7361,20 @@ def test_giftcard_free_amount_and_bank_still_needs_details(app_module, client):
     assert client.post("/api/payout/request", json={"amountCents": 1750, "method": "giftcard", "giftBrand": "amazon"}).status_code == 400
     res = client.post("/api/payout/request", json={"amountCents": 1500})
     assert res.status_code == 400 and "Bankdaten" in res.get_json()["error"]
+
+
+def test_shop_giftcard_converts_missing_tokens_in_one_step(app_module, client):
+    make_user(app_module, "gc3", guthaben_cents=1000, credits=20)
+    link_epic(app_module, "gc3", "c3" + "0" * 30, verified=True)
+    login_as(client, "gc3")
+    # 25 € Karte: 10 € Guthaben + 15 Tokens werden automatisch umgetauscht.
+    res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation",
+                                                   "fromTokens": True})
+    assert res.status_code == 200, res.get_json()
+    d = res.get_json()
+    assert d["convertedTokens"] == 15 and d["credits"] == 5 and d["guthabenCents"] == 0
+    # Zu wenig insgesamt -> nichts wird umgetauscht.
+    res = client.post("/api/payout/request", json={"amountCents": 5000, "method": "giftcard", "giftBrand": "playstation",
+                                                   "fromTokens": True})
+    assert res.status_code == 400
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 5

@@ -1898,6 +1898,26 @@
     background:radial-gradient(circle at 50% 55%, rgba(58,160,168,0.32), rgba(58,160,168,0.02) 65%);
   }
   .redeem-icon{font-size:80px; filter:drop-shadow(0 10px 16px rgba(0,0,0,0.4));}
+  .gc-visual{flex-wrap:wrap; gap:8px; align-content:center; padding:0 14px;}
+  .gc-chip{padding:9px 13px; border-radius:10px; background:var(--c); color:#fff; font-weight:900; font-size:14px; letter-spacing:.5px;
+    box-shadow:0 8px 18px rgba(0,0,0,0.35); transform:rotate(-3deg);}
+  .gc-chip:nth-child(even){transform:rotate(3deg);}
+  .join-modal.gc-modal{max-width:520px; text-align:left; max-height:calc(100vh - 48px); overflow-y:auto;}
+  .gc-head{text-align:center; margin-bottom:6px;}
+  .gc-step{display:flex; align-items:center; gap:9px; margin:16px 0 9px; font-weight:800; font-size:14px; color:var(--text);}
+  .gc-no{width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; background:var(--gold-soft); color:var(--gold);}
+  .gc-brands{display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px;}
+  .gc-brand{display:flex; align-items:center; gap:9px; padding:10px 12px; border-radius:12px; cursor:pointer; font-family:inherit;
+    font-size:13.5px; font-weight:700; color:var(--text); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong); text-align:left;}
+  .gc-brand i{width:12px; height:12px; border-radius:4px; background:var(--c); flex-shrink:0; font-style:normal;}
+  .gc-brand.active{border-color:var(--gold); background:var(--gold-soft);}
+  .gc-values{display:flex; flex-wrap:wrap; gap:8px; min-height:20px;}
+  .gc-values .po-value{min-width:72px;}
+  .gc-values .gc-hint{font-size:13px; color:var(--text-faint);}
+  .gc-summary{margin:18px 0 12px; padding:12px 14px; border-radius:12px; font-size:13.5px; line-height:1.55; color:var(--text-dim);
+    background:rgba(255,255,255,0.03); border:1px solid var(--border);}
+  .gc-summary b{color:var(--text);}
+  .gc-summary .bad{color:var(--orange); font-weight:700;}
   .redeem-visual.has-img{height:auto; aspect-ratio:16/10; background:#000; cursor:zoom-in;}
   .redeem-visual.has-img img{width:100%; height:100%; object-fit:cover; display:block; transition:transform .25s ease;}
   .redeem-visual.has-img:hover img{transform:scale(1.03);}
@@ -3999,10 +4019,26 @@
           <div class="redeem-visual">
             <div class="redeem-icon">💶</div>
           </div>
-          <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 12 € auf dein Bankkonto auszahlbar.</p>
+          <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
           <input class="field-input" type="number" id="convert-amount-input" min="1" placeholder="Anzahl Tokens" style="width:100%; margin-bottom:10px;" hidden>
           <button class="redeem-btn" id="convert-submit-btn" hidden>Umtauschen</button>
           <a class="redeem-btn" href="#" id="convert-plan-link" style="display:none; text-align:center;">Plan ansehen</a>
+        </div>
+
+        <div class="redeem-card teal" id="shop-giftcard-card" data-redeem-category="payout">
+          <div class="redeem-card-top">
+            <div class="redeem-title display">Als Guthabenkarte</div>
+            <div class="price-pill">ab 15 €</div>
+          </div>
+          <div class="redeem-visual gc-visual">
+            <span class="gc-chip" style="--c:#0070d1;">PS</span>
+            <span class="gc-chip" style="--c:#107c10;">XBOX</span>
+            <span class="gc-chip" style="--c:#e60012;">eShop</span>
+            <span class="gc-chip" style="--c:#2a475e;">STEAM</span>
+            <span class="gc-chip" style="--c:#ff9900;">amazon</span>
+          </div>
+          <p class="redeem-caption">PlayStation, Xbox, Nintendo & mehr – ohne Bankdaten. Code kommt direkt in dein Profil.</p>
+          <button class="redeem-btn" id="shop-giftcard-btn">Karte wählen</button>
         </div>
 
         <div class="redeem-card purple" data-redeem-category="rewards">
@@ -4904,6 +4940,31 @@
       <button class="btn-secondary" id="epic-link-cancel">Abbrechen</button>
     </div>
     <span class="elm-alt" id="epic-link-oauth" hidden>Oder <a href="/auth/epic/login">direkt mit Epic Games anmelden</a> – dann ist dein Konto sofort bestätigt.</span>
+  </div>
+</div>
+
+<div class="modal-overlay" id="gc-overlay">
+  <div class="join-modal gc-modal" role="dialog" aria-modal="true" aria-labelledby="gc-title">
+    <button class="modal-close-x" id="gc-close" aria-label="Schließen">✕</button>
+    <div class="gc-head">
+      <div class="join-modal-icon">🎮</div>
+      <h3 class="display" id="gc-title">Als Guthabenkarte auszahlen</h3>
+      <p class="join-modal-text">Wähl Karte und Wert – wir schicken dir den Code, meist innerhalb von 24 Stunden.</p>
+    </div>
+    <div class="gc-step"><span class="gc-no">1</span>Karte</div>
+    <div class="gc-brands" id="gc-brands"></div>
+    <div class="gc-step"><span class="gc-no">2</span>Wert</div>
+    <div class="gc-values" id="gc-values"></div>
+    <div class="gc-free" id="gc-free" hidden>
+      <input class="field-input" type="number" id="gc-amount" min="12" step="1" placeholder="Betrag in € (ab 12)">
+    </div>
+    <div class="gc-step"><span class="gc-no">3</span>Land deines Store-Kontos</div>
+    <select class="field-input" id="gc-region"></select>
+    <div class="gc-summary" id="gc-summary"></div>
+    <div class="elm-error" id="gc-error" role="alert" hidden></div>
+    <div class="join-modal-actions">
+      <button class="btn-primary" id="gc-submit" disabled>Jetzt einlösen</button>
+    </div>
   </div>
 </div>
 
@@ -9612,8 +9673,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const input = document.getElementById('convert-amount-input');
     const submitBtn = document.getElementById('convert-submit-btn');
     const planLink = document.getElementById('convert-plan-link');
-    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auf dein Bankkonto auszahlbar.', {n: myCredits})
-      : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 12 € auf dein Bankkonto auszahlbar.');
+    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.', {n: myCredits})
+      : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.');
+    if(typeof renderGiftModal === 'function' && document.getElementById('gc-overlay').classList.contains('open')) renderGiftModal();
     input.hidden = false;
     submitBtn.hidden = false;
     planLink.style.display = 'none';
@@ -9647,6 +9709,104 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       toast(`${amount} Tokens in ${formatEuro(amount * 100)} umgetauscht!`);
     } catch(e){
       toast('Umtausch fehlgeschlagen');
+    }
+  });
+
+  // ---------- Shop: Auszahlung als Guthabenkarte (ein Fenster, ein Klick) ----------
+  const GC_COLORS = {playstation: '#0070d1', xbox: '#107c10', nintendo: '#e60012', steam: '#2a475e', amazon: '#ff9900', googleplay: '#34a853', apple: '#9aa0a6'};
+  const gc = {brand: null, value: null};
+  const gcOverlay = document.getElementById('gc-overlay');
+  function gcAmountEuro(){
+    const card = (po.cards || []).find(c => c.key === gc.brand);
+    if(!card) return 0;
+    if(card.free) return parseInt(document.getElementById('gc-amount').value, 10) || 0;
+    return gc.value || 0;
+  }
+  function renderGiftModal(){
+    const cards = po.cards || [];
+    const card = cards.find(c => c.key === gc.brand);
+    const budget = (myGuthabenCents || 0) + (myCredits || 0) * 100;  // Guthaben + umtauschbare Tokens
+    document.getElementById('gc-brands').innerHTML = cards.map(c =>
+      `<button type="button" class="gc-brand ${c.key === gc.brand ? 'active' : ''}" data-gc-brand="${c.key}"><i style="--c:${GC_COLORS[c.key] || '#888'}"></i>${escapeHtml(c.label)}</button>`).join('');
+    document.getElementById('gc-free').hidden = !(card && card.free);
+    document.getElementById('gc-values').innerHTML = !card ? `<span class="gc-hint">${t('Wähle zuerst eine Karte')}</span>`
+      : card.free ? `<span class="gc-hint">${t('Beliebiger Betrag ab 12 €')}</span>`
+      : card.values.map(v => `<button type="button" class="po-value ${v === gc.value ? 'active' : ''}" data-gc-value="${v}" ${v * 100 > budget ? 'disabled title="' + t('Nicht genug Guthaben') + '"' : ''}>${v} €</button>`).join('');
+    const euro = gcAmountEuro();
+    const sum = document.getElementById('gc-summary');
+    const btn = document.getElementById('gc-submit');
+    if(!card || !euro){
+      sum.innerHTML = t('Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens (1 Token = 1 €).', {g: formatEuro(myGuthabenCents || 0), n: myCredits || 0});
+      btn.disabled = true; btn.textContent = t('Jetzt einlösen');
+      return;
+    }
+    const cents = euro * 100;
+    const fromG = Math.min(cents, myGuthabenCents || 0);
+    const tokens = Math.ceil((cents - fromG) / 100);
+    const ok = euro >= 12 && cents <= budget;
+    sum.innerHTML = `${t('Du bekommst:')} <b>${escapeHtml(card.label)} · ${euro} €</b><br>`
+      + (ok ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
+            : `<span class="bad">${euro < 12 ? t('Mindestens 12 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`);
+    btn.disabled = !ok;
+    btn.textContent = t('Jetzt einlösen – {e} €', {e: euro});
+  }
+  function openGiftModal(){
+    if(!isLoggedIn){ requireLogin(); return; }
+    document.getElementById('gc-region').innerHTML = (po.regions || []).map(r => `<option value="${r.key}">${escapeHtml(t(r.label))}</option>`).join('');
+    document.getElementById('gc-error').hidden = true;
+    renderGiftModal();
+    gcOverlay.classList.add('open');
+  }
+  function closeGiftModal(){ gcOverlay.classList.remove('open'); }
+  document.getElementById('shop-giftcard-btn').addEventListener('click', openGiftModal);
+  document.getElementById('gc-close').addEventListener('click', closeGiftModal);
+  gcOverlay.addEventListener('click', e => { if(e.target === gcOverlay) closeGiftModal(); });
+  document.getElementById('gc-brands').addEventListener('click', e => {
+    const b = e.target.closest('[data-gc-brand]'); if(!b) return;
+    gc.brand = b.dataset.gcBrand; gc.value = null; renderGiftModal();
+  });
+  document.getElementById('gc-values').addEventListener('click', e => {
+    const b = e.target.closest('[data-gc-value]'); if(!b || b.disabled) return;
+    gc.value = parseInt(b.dataset.gcValue, 10); renderGiftModal();
+  });
+  document.getElementById('gc-amount').addEventListener('input', renderGiftModal);
+  document.getElementById('gc-submit').addEventListener('click', async () => {
+    const btn = document.getElementById('gc-submit');
+    const err = document.getElementById('gc-error');
+    err.hidden = true;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/payout/request', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({amountCents: gcAmountEuro() * 100, method: 'giftcard', giftBrand: gc.brand,
+                              giftRegion: document.getElementById('gc-region').value, fromTokens: true}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){
+        if(data.code === 'epic_unverified' || data.code === 'epic_not_linked'){
+          err.innerHTML = escapeHtml(data.error) + ` <a href="#" id="gc-verify-link" style="color:var(--gold);">${t('Jetzt bestätigen')}</a>`;
+          err.hidden = false;
+          document.getElementById('gc-verify-link').addEventListener('click', ev => {
+            ev.preventDefault(); closeGiftModal(); showView('profile');
+            document.querySelector('.profile-tab[data-tab="payout"]')?.click();
+          });
+        } else {
+          err.textContent = data.error || t('Das hat nicht geklappt.');
+          err.hidden = false;
+        }
+        renderGiftModal();
+        return;
+      }
+      applyGuthaben(data.guthabenCents);
+      if(typeof data.credits === 'number') applyCredits(data.credits);
+      applyConvertGate();
+      closeGiftModal();
+      gc.value = null;
+      toast(t('Eingelöst! Deinen Code findest du gleich unter Profil → Auszahlung.'), 6000);
+      if(typeof loadPayoutRequests === 'function') loadPayoutRequests();
+    } catch(e){
+      err.textContent = t('Das hat nicht geklappt.'); err.hidden = false;
+      renderGiftModal();
     }
   });
 
