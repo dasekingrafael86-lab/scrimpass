@@ -1906,6 +1906,18 @@
   .wd-head{text-align:center; margin-bottom:14px;}
   .wd-balance{font-size:13.5px; color:var(--text-dim); margin-top:4px;}
   .wd-balance b{color:var(--text);}
+  .wd-option{display:flex; align-items:center; gap:14px; width:100%; margin-bottom:10px; padding:16px 18px; border-radius:14px;
+    cursor:pointer; font-family:inherit; text-align:left; color:var(--text); background:rgba(255,255,255,0.03);
+    border:1px solid var(--border-strong); transition:border-color .15s, background .15s, transform .15s;}
+  .wd-option:hover{border-color:var(--gold); background:var(--gold-soft); transform:translateY(-1px);}
+  .wd-option-ic{width:46px; height:46px; border-radius:12px; display:grid; place-items:center; font-size:24px;
+    background:rgba(124,92,255,0.14); flex-shrink:0;}
+  .wd-option-txt b{display:block; font-size:15.5px;} .wd-option-txt small{display:block; font-size:12.5px; color:var(--text-dim); margin-top:3px;}
+  .wd-option-chev{margin-left:auto; font-size:26px; color:var(--text-faint);}
+  .wd-back{background:none; border:none; padding:0; margin:0 0 12px; cursor:pointer; font-family:inherit; font-size:13px;
+    font-weight:700; color:var(--text-dim);}
+  .wd-back:hover{color:var(--text);}
+  #wd-gift .gc-step:first-child{margin-top:0;}
   .wd-methods{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px;}
   .wd-method{padding:11px 10px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:800;
     color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
@@ -4984,13 +4996,28 @@
       <h3 class="display" id="wd-title">Auszahlen</h3>
       <div class="wd-balance" id="wd-balance"></div>
     </div>
-    <div class="wd-methods">
-      <button type="button" class="wd-method active" data-wd-method="bank">🏦 Aufs Bankkonto</button>
-      <button type="button" class="wd-method" data-wd-method="giftcard">🎮 Als Guthabenkarte</button>
-    </div>
     <div class="elm-error" id="wd-epic" hidden></div>
 
+    <div id="wd-choice">
+      <button type="button" class="wd-option" data-wd-pick="bank">
+        <span class="wd-option-ic">🏦</span>
+        <span class="wd-option-txt"><b>Aufs Bankkonto</b><small>Überweisung per IBAN · ab 12 €</small></span>
+        <span class="wd-option-chev">›</span>
+      </button>
+      <button type="button" class="wd-option" data-wd-pick="giftcard">
+        <span class="wd-option-ic">🎮</span>
+        <span class="wd-option-txt"><b>Als Guthabenkarte</b><small>PlayStation, Xbox, Nintendo, Steam, Amazon … · ohne Bankdaten</small></span>
+        <span class="wd-option-chev">›</span>
+      </button>
+    </div>
+
+    <div id="wd-gift" hidden>
+      <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
+      <div id="wd-gift-slot"></div>
+    </div>
+
     <div id="wd-bank-form" hidden>
+      <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
       <div class="wd-step-title">Deine Bankdaten <span>– einmalig, verschlüsselt gespeichert</span></div>
       <div class="wd-grid">
         <input class="field-input" id="wd-first" placeholder="Vorname" autocomplete="given-name">
@@ -5010,6 +5037,7 @@
     </div>
 
     <div id="wd-amount-step" hidden>
+      <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
       <div class="wd-account" id="wd-account"></div>
       <div class="wd-amount-box">
         <input type="number" id="wd-amount" min="12" step="0.01" inputmode="decimal" placeholder="0">
@@ -5024,7 +5052,7 @@
     <div id="wd-done" hidden>
       <div class="wd-done-icon">✓</div>
       <div class="wd-done-title" id="wd-done-title"></div>
-      <p class="wd-done-text">Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.</p>
+      <p class="wd-done-text" id="wd-done-text">Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.</p>
       <button class="btn-primary wd-wide" id="wd-done-btn">Fertig</button>
     </div>
   </div>
@@ -5038,6 +5066,7 @@
       <h3 class="display" id="gc-title">Als Guthabenkarte auszahlen</h3>
       <p class="join-modal-text">Wähl Karte und Wert – wir schicken dir den Code, meist innerhalb von 24 Stunden.</p>
     </div>
+    <div id="gc-panel">
     <div class="gc-step"><span class="gc-no">1</span>Karte</div>
     <div class="gc-brands" id="gc-brands"></div>
     <div class="gc-step"><span class="gc-no">2</span>Wert</div>
@@ -5051,6 +5080,7 @@
     <div class="elm-error" id="gc-error" role="alert" hidden></div>
     <div class="join-modal-actions">
       <button class="btn-primary" id="gc-submit" disabled>Jetzt einlösen</button>
+    </div>
     </div>
   </div>
 </div>
@@ -9802,7 +9832,27 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // ---------- Auszahlen-Fenster (oben 💶 → Auszahlen): Bankdaten einmalig, dann Betrag ----------
   const wd = {bank: null, blocked: false};
   const wdOverlay = document.getElementById('wd-overlay');
-  const wdShow = step => ['wd-bank-form', 'wd-amount-step', 'wd-done'].forEach(id => { document.getElementById(id).hidden = id !== step; });
+  const wdShow = step => ['wd-choice', 'wd-gift', 'wd-bank-form', 'wd-amount-step', 'wd-done'].forEach(id => { document.getElementById(id).hidden = id !== step; });
+  // Die Guthabenkarten-Ansicht gibt es nur einmal: im Shop steckt sie im eigenen Fenster,
+  // beim Auszahlen wird sie in dieses Fenster umgehängt.
+  function moveGiftPanel(intoWithdraw){
+    const panel = document.getElementById('gc-panel');
+    const target = intoWithdraw ? document.getElementById('wd-gift-slot') : document.querySelector('#gc-overlay .gc-modal');
+    if(panel.parentElement !== target) target.appendChild(panel);
+  }
+  function wdPick(which){
+    if(which === 'giftcard'){
+      moveGiftPanel(true);
+      document.getElementById('gc-region').innerHTML = (po.regions || []).map(r => `<option value="${r.key}">${escapeHtml(t(r.label))}</option>`).join('');
+      document.getElementById('gc-error').hidden = true;
+      renderGiftModal();
+      wdShow('wd-gift');
+    } else if(wd.bank){
+      showWithdrawAmount();
+    } else {
+      showWithdrawBankForm();
+    }
+  }
   function wdBudgetCents(){ return (myGuthabenCents || 0) + (myCredits || 0) * 100; }
   function wdBalanceLine(){
     document.getElementById('wd-balance').innerHTML = t('Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens', {g: formatEuro(myGuthabenCents || 0), n: myCredits || 0});
@@ -9817,9 +9867,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   }
   async function openWithdrawModal(){
     if(!isLoggedIn){ requireLogin(); return; }
-    document.querySelectorAll('[data-wd-method]').forEach(b => b.classList.toggle('active', b.dataset.wdMethod === 'bank'));
     ['wd-error', 'wd-bank-error', 'wd-epic'].forEach(id => { document.getElementById(id).hidden = true; });
     wdBalanceLine();
+    wdShow('wd-choice');
     wdOverlay.classList.add('open');
     try {
       const [bank, ver] = await Promise.all([
@@ -9842,7 +9892,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         document.querySelector('.profile-tab[data-tab="payout"]')?.click();
       });
     } catch(e){ wd.bank = null; }
-    if(wd.bank) showWithdrawAmount(); else showWithdrawBankForm();
   }
   function closeWithdrawModal(){ wdOverlay.classList.remove('open'); }
   function showWithdrawBankForm(){
@@ -9896,8 +9945,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('wd-close').addEventListener('click', closeWithdrawModal);
   document.getElementById('wd-done-btn').addEventListener('click', closeWithdrawModal);
   wdOverlay.addEventListener('click', e => { if(e.target === wdOverlay) closeWithdrawModal(); });
-  document.querySelectorAll('[data-wd-method]').forEach(b => b.addEventListener('click', () => {
-    if(b.dataset.wdMethod === 'giftcard'){ closeWithdrawModal(); openGiftModal(); }
+  document.querySelectorAll('[data-wd-pick]').forEach(b => b.addEventListener('click', () => wdPick(b.dataset.wdPick)));
+  document.querySelectorAll('[data-wd-back]').forEach(b => b.addEventListener('click', () => {
+    ['wd-error', 'wd-bank-error'].forEach(id => { document.getElementById(id).hidden = true; });
+    wdShow('wd-choice');
   }));
   document.getElementById('wd-amount').addEventListener('input', renderWithdrawSummary);
   document.getElementById('wd-quick').addEventListener('click', e => {
@@ -9945,6 +9996,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(typeof data.credits === 'number') applyCredits(data.credits);
       applyConvertGate();
       document.getElementById('wd-done-title').textContent = t('{e} beantragt', {e: formatEuro(cents)});
+      document.getElementById('wd-done-text').textContent = t('Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.');
+      wdBalanceLine();
       wdShow('wd-done');
       if(typeof loadPayoutRequests === 'function') loadPayoutRequests();
     } catch(e){ err.textContent = t('Das hat nicht geklappt.'); err.hidden = false; renderWithdrawSummary(); }
@@ -9985,11 +10038,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     sum.innerHTML = `${t('Du bekommst:')} <b>${escapeHtml(card.label)} · ${euro} €</b><br>`
       + (ok ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
             : `<span class="bad">${euro < 12 ? t('Mindestens 12 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`);
-    btn.disabled = !ok;
+    btn.disabled = !ok || (wdOverlay.classList.contains('open') && wd.blocked);
     btn.textContent = t('Jetzt einlösen – {e} €', {e: euro});
   }
   function openGiftModal(){
     if(!isLoggedIn){ requireLogin(); return; }
+    moveGiftPanel(false);
     document.getElementById('gc-region').innerHTML = (po.regions || []).map(r => `<option value="${r.key}">${escapeHtml(t(r.label))}</option>`).join('');
     document.getElementById('gc-error').hidden = true;
     renderGiftModal();
@@ -10025,7 +10079,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           err.innerHTML = escapeHtml(data.error) + ` <a href="#" id="gc-verify-link" style="color:var(--gold);">${t('Jetzt bestätigen')}</a>`;
           err.hidden = false;
           document.getElementById('gc-verify-link').addEventListener('click', ev => {
-            ev.preventDefault(); closeGiftModal(); showView('profile');
+            ev.preventDefault(); closeGiftModal(); closeWithdrawModal(); showView('profile');
             document.querySelector('.profile-tab[data-tab="payout"]')?.click();
           });
         } else {
@@ -10038,9 +10092,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       applyGuthaben(data.guthabenCents);
       if(typeof data.credits === 'number') applyCredits(data.credits);
       applyConvertGate();
-      closeGiftModal();
+      const card = (po.cards || []).find(c => c.key === gc.brand);
+      const euro = gcAmountEuro();
       gc.value = null;
-      toast(t('Eingelöst! Deinen Code findest du gleich unter Profil → Auszahlung.'), 6000);
+      if(wdOverlay.classList.contains('open')){
+        document.getElementById('wd-done-title').textContent = t('{c} über {e} beantragt', {c: card ? card.label : t('Guthabenkarte'), e: euro + ' €'});
+        document.getElementById('wd-done-text').textContent = t('Wir kaufen die Karte und schicken dir den Code, meist innerhalb von 24 Stunden – du bekommst eine Benachrichtigung und findest ihn unter Profil → Auszahlung.');
+        wdBalanceLine();
+        wdShow('wd-done');
+      } else {
+        closeGiftModal();
+        toast(t('Eingelöst! Deinen Code findest du gleich unter Profil → Auszahlung.'), 6000);
+      }
       if(typeof loadPayoutRequests === 'function') loadPayoutRequests();
     } catch(e){
       err.textContent = t('Das hat nicht geklappt.'); err.hidden = false;

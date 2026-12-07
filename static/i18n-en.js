@@ -1474,7 +1474,13 @@ window.SP_I18N_EN = {
 "Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).": "This IBAN is invalid – please check carefully (typo?).",
 "{e} beantragt": "{e} requested",
 "Vorname": "First name",
-"Nachname": "Last name"
+"Nachname": "Last name",
+"Aufs Bankkonto": "To bank account",
+"Überweisung per IBAN · ab 12 €": "Transfer via IBAN · from €12",
+"PlayStation, Xbox, Nintendo, Steam, Amazon … · ohne Bankdaten": "PlayStation, Xbox, Nintendo, Steam, Amazon … · no bank details",
+"‹ Zurück": "‹ Back",
+"{c} über {e} beantragt": "{c} worth {e} requested",
+"Wir kaufen die Karte und schicken dir den Code, meist innerhalb von 24 Stunden – du bekommst eine Benachrichtigung und findest ihn unter Profil → Auszahlung.": "We buy the card and send you the code, usually within 24 hours – you'll get a notification and find it under Profile → Payout."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
