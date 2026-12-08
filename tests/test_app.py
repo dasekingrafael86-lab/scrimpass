@@ -7513,3 +7513,76 @@ def test_qualified_team_is_removed_from_other_qualifier_days(app_module, client)
     assert set(users_a) <= _final_entrants(app_module, final)
     for r in q2["rounds"]:
         assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", r["id"])["c"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Weitergegebener Code: mehrdeutige Epic-Namen und Überlauf-Lobbys
+# ---------------------------------------------------------------------------
+def test_one_lobby_account_similar_to_two_players_is_ambiguous(app_module, client):
+    # "MaxPower" (nicht angemeldet, Code weitergegeben) ähnelt zwei Angemeldeten -> niemand bekommt ihn per Klick.
+    rid = _lobby_setup(app_module, {"am1": "MaxPowr", "am2": "MaxPowe"})
+    _roster(app_module, rid, [(_ep(61), "MaxPower"), (_ep(62), "Someone")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE status='open'")["c"] == 0
+    for u in ("am1", "am2"):
+        assert db_one(app_module, "SELECT epic_ambiguous FROM scrim_participants WHERE round_id=? AND user_id=?", rid, u)["epic_ambiguous"] == 1
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id=? AND type='epic_ambiguous'", u)["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='epic_ambiguous'")["c"] == 2
+    login_as(client, "am1")
+    my = client.get(f"/api/matches/{rid}").get_json()["match"]["myResult"]
+    assert my["placement"] is None and my["issue"] == "name_ambiguous" and "Support" in my["issueText"]
+    # erneuter Abgleich: keine doppelten Hinweise
+    _roster(app_module, rid, [(_ep(61), "MaxPower")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='am1' AND type='epic_ambiguous'")["c"] == 1
+
+
+def test_two_equally_similar_lobby_accounts_are_ambiguous(app_module, client):
+    rid = _lobby_setup(app_module, {"an1": "ShadowKing"})
+    _roster(app_module, rid, [(_ep(71), "ShadowKng"), (_ep(72), "ShadowKin")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='an1' AND status='open'")["c"] == 0
+    assert db_one(app_module, "SELECT epic_ambiguous FROM scrim_participants WHERE round_id=? AND user_id='an1'", rid)["epic_ambiguous"] == 1
+    assert _epic_of(app_module, "an1").startswith("pending-")
+
+
+def test_same_entered_name_twice_is_shown_as_ambiguous(app_module, client):
+    rid = _lobby_setup(app_module, {"ad1": "Twin", "ad2": "twin"})
+    _roster(app_module, rid, [(_ep(81), "Twin")])
+    for u in ("ad1", "ad2"):
+        assert db_one(app_module, "SELECT epic_ambiguous FROM scrim_participants WHERE round_id=? AND user_id=?", rid, u)["epic_ambiguous"] == 1
+
+
+def test_stale_suggestion_cannot_be_confirmed_when_another_player_wants_the_same_account(app_module, client):
+    rid = _lobby_setup(app_module, {"sc1": "Ghosty", "sc2": "Ghostyy"})
+    # Alt-Zustand: zwei offene Vorschläge für dasselbe Konto
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for u in ("sc1", "sc2"):
+        conn.execute("INSERT INTO epic_name_suggestions (user_id, round_id, epic_id, name, created_at) VALUES (?, ?, ?, 'Ghostie', ?)",
+                     (u, rid, _ep(91), iso(timedelta(0))))
+    conn.commit(); conn.close()
+    sid = db_one(app_module, "SELECT id FROM epic_name_suggestions WHERE user_id='sc1'")["id"]
+    login_as(client, "sc1")
+    res = client.post(f"/api/epic/name-suggestions/{sid}", json={"accept": True})
+    assert res.status_code == 409 and res.get_json()["code"] == "name_ambiguous"
+    assert _epic_of(app_module, "sc1").startswith("pending-")
+
+
+def test_replay_from_overflow_lobby_is_replaced_by_the_main_lobby(app_module, client):
+    # Mehr als 100 im Code: p4 und p5 landen in einer Überlauf-Lobby (Session 8), p4 lädt zuerst hoch.
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1      # kleine Testlobby: ein angemeldeter Mitspieler reicht als Beleg
+    players = ["p1", "p2", "p3", "p4", "p5"]
+    t, ids = _live_tournament(app_module, client, players)
+    h = {u: _client_headers(app_module, client, u) for u in players}
+    for u in ("p4", "p5"):
+        _report(client, h[u], ids[0], None, session=8, started_min=-38)
+    parsed = {"ownPlacement": 1, "totalPlayers": 3, "eliminations": _elims([(81, 4), (5, 4)]), "sessionId": _sid(8)}
+    assert _apply(app_module, ids[0], "p4", parsed)[0] == "applied"
+    assert db_one(app_module, "SELECT replay_session_id FROM scrim_rounds WHERE id=?", ids[0])["replay_session_id"] == _sid(8)
+    # Danach melden p1-p3 die echte Turnier-Lobby (Session 5) -> sie hat die Mehrheit, das falsche Replay fliegt raus
+    for u in ("p1", "p2", "p3"):
+        _report(client, h[u], ids[0], None, session=5, started_min=-38)
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM round_eliminations WHERE round_id=?", ids[0])["c"] == 0
+    # Das Replay der Turnier-Lobby wird übernommen, das der Überlauf-Lobby abgelehnt
+    parsed = {"ownPlacement": 1, "totalPlayers": 3, "eliminations": _elims([(3, 1), (2, 1)]), "sessionId": _sid(5)}
+    assert _apply(app_module, ids[0], "p1", parsed)[0] == "applied"
+    assert db_one(app_module, "SELECT replay_session_id FROM scrim_rounds WHERE id=?", ids[0])["replay_session_id"] == _sid(5)
+    parsed = {"ownPlacement": 1, "totalPlayers": 3, "eliminations": _elims([(81, 4), (5, 4)]), "sessionId": _sid(8)}
+    assert _apply(app_module, ids[0], "p4", parsed)[0] == "no_match_found"

@@ -2236,6 +2236,20 @@ def init_db():
         conn.execute("ALTER TABLE scrim_participants ADD COLUMN epic_unmatched INTEGER NOT NULL DEFAULT 0")
     except sqlite3.OperationalError:
         pass
+    # Nur Name eingetragen, und in der Lobby passen mehrere Konten (bzw. ein Konto passt
+    # zu mehreren Teilnehmern) ähnlich gut: nicht automatisch zuordnen -- "?" im
+    # Leaderboard, der Support bestätigt, welches Konto wirklich seins ist.
+    try:
+        conn.execute("ALTER TABLE scrim_participants ADD COLUMN epic_ambiguous INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+    # Aus welcher Fortnite-Session (Lobby) stammt das gespeicherte Replay eines Spiels?
+    # Stellt sich eine andere Session als die Turnier-Lobby heraus (z. B. Überlauf-Lobby
+    # bei mehr als 100 Spielern im Code), wird das Replay verworfen und ersetzt.
+    try:
+        conn.execute("ALTER TABLE scrim_rounds ADD COLUMN replay_session_id TEXT")
+    except sqlite3.OperationalError:
+        pass
     # Platzierung aus einer Aufnahme, die endete, bevor das eigene Team ausgeschieden
     # war (Verbindung weg, vorzeitig in die Lobby, Absturz): nur eine Zwischenstand --
     # wird von jeder verlässlichen Aufnahme ersetzt, der Admin bekommt einen Hinweis.
@@ -5920,7 +5934,7 @@ def api_match_detail_player(round_id):
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
             if (row["finished_at"] or row["replay_complete"]
-                    or issue in ("name_suggestion", "name_unmatched")):
+                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
                 if issue == "name_suggestion":
@@ -6800,7 +6814,8 @@ def placement_issues(conn, round_row, user_ids):
       no_recording_client -- Client war aktiv, aber kein Replay kam an -> Replay hilft
       no_recording      -- weder Client noch Replay -> Replay hilft"""
     rows = conn.execute(
-        "SELECT sp.user_id, sp.epic_mismatch, sp.epic_unmatched, sp.client_outdated, sp.checked_in_at, ec.epic_account_id "
+        "SELECT sp.user_id, sp.epic_mismatch, sp.epic_unmatched, sp.epic_ambiguous, sp.client_outdated, sp.checked_in_at, "
+        "ec.epic_account_id "
         "FROM scrim_participants sp LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
         "WHERE sp.round_id = ?", (round_row["id"],)).fetchall()
     suggested = {r["user_id"] for r in conn.execute(
@@ -6820,7 +6835,9 @@ def placement_issues(conn, round_row, user_ids):
         epic = (r["epic_account_id"] or "").lower()
         if r["epic_account_id"] and not epic_id_known(epic) and not r["epic_mismatch"]:
             # Nur der Name ist eingetragen, die ID steht noch nicht fest.
-            if r["user_id"] in suggested:
+            if r["epic_ambiguous"]:
+                out[r["user_id"]] = "name_ambiguous"
+            elif r["user_id"] in suggested:
                 out[r["user_id"]] = "name_suggestion"
             elif r["epic_unmatched"]:
                 out[r["user_id"]] = "name_unmatched"
@@ -6840,6 +6857,9 @@ def placement_issues(conn, round_row, user_ids):
 
 
 PLACEMENT_ISSUE_TEXT = {
+    "name_ambiguous": "Deine Platzierung konnte wegen deines Epic-Namens nicht eindeutig zugeordnet werden – in der "
+                      "Lobby passen mehrere Konten bzw. mehrere Spieler zu diesem Namen. Melde dich beim Support, "
+                      "damit wir bestätigen, dass das Konto in der Runde deins ist.",
     "name_suggestion": "In dieser Runde hat ein Spieler mit einem ähnlichen Namen gespielt. Ist das dein Account?",
     "name_unmatched": "Noch keine Platzierung zuordenbar: Dein eingetragener Epic-Name kommt in der Lobby nicht vor. "
                       "Prüf, ob du den richtigen Fortnite-Namen hinterlegt hast (Profil → Verbindungen).",
@@ -6998,8 +7018,8 @@ def fill_epic_account_id(conn, user_id, account_id, name, source):
         "UPDATE epic_verifications SET epic_account_id = ? WHERE user_id = ? AND lower(epic_account_id) = lower(?)",
         (account_id, user_id, link["epic_account_id"]))
     conn.execute(
-        "UPDATE scrim_participants SET epic_mismatch = 0, epic_unmatched = 0 WHERE user_id = ? AND round_id IN "
-        "(SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
+        "UPDATE scrim_participants SET epic_mismatch = 0, epic_unmatched = 0, epic_ambiguous = 0 WHERE user_id = ? "
+        "AND round_id IN (SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
     # Offene Namensvorschläge erledigen sich: die eigenen und fremde für dieses Konto.
     conn.execute("UPDATE epic_name_suggestions SET status = 'superseded', decided_at = ? "
                  "WHERE status = 'open' AND (user_id = ? OR epic_id = ?)", (now_iso(), user_id, account_id))
@@ -7180,6 +7200,7 @@ def match_lobby_names(conn, round_id):
                 taken = linked_ids()
 
     # Wer hat welchen Namen genau so eingetragen (nur Name, noch ohne ID)?
+    fuzzy = []
     claims = {}
     for l in pending:
         claims.setdefault(epic_name_key(l["display_name"]), []).append(l["user_id"])
@@ -7194,7 +7215,8 @@ def match_lobby_names(conn, round_id):
                     taken.add(exact[0])
             elif len(claims.get(key, [])) > 1:
                 # Mehrere Teilnehmer haben genau diesen Namen eingetragen: der Admin entscheidet
-                # (einmal pro Spiel und Name melden).
+                # (einmal pro Spiel und Name melden); bis dahin "?" im Leaderboard.
+                flag_epic_ambiguous(conn, rnd, uid, entered)
                 title = f"Aktion nötig: Epic-Name „{free[exact[0]]}“ doppelt"
                 for admin_id in ADMIN_USER_IDS:
                     if not conn.execute("SELECT 1 FROM notifications WHERE user_id = ? AND title = ? AND link = ?",
@@ -7209,26 +7231,45 @@ def match_lobby_names(conn, round_id):
                             f"Eintrag unter „Epic-Verknüpfungen“, dann ordnet ScrimPass den richtigen zu.",
                             link=f"round:{round_id}")
             continue
-        candidates = sorted(
-            (d, i, n) for i, n in free.items()
-            if epic_name_key(n) not in claims                      # genau eingetragene Namen gehen vor
-            for d in [epic_name_distance(entered, n)] if d)
-        if candidates:
+        fuzzy.append(l)
+        continue
+
+    # Ähnliche Namen (Tippfehler) -- erst alle Kandidaten sammeln, dann entscheiden:
+    # eindeutig (ein bestes Konto, das zu niemand anderem passt) -> "Ist das dein
+    # Account?"; mehrdeutig -> "?" im Leaderboard und Support (siehe flag_epic_ambiguous).
+    # So kann niemand mit einem Klick die Platzierung eines fremden, ähnlich heißenden
+    # Spielers übernehmen (z. B. wenn der Code an Nicht-Angemeldete weitergegeben wurde).
+    free = {i: n for i, n in roster.items() if i not in taken}
+    best = {}
+    for l in fuzzy:
+        cands = sorted((d, i, n) for i, n in free.items()
+                       if epic_name_key(n) not in claims                  # genau eingetragene Namen gehen vor
+                       for d in [epic_name_distance(l["display_name"], n)] if d)
+        if cands:
+            best[l["user_id"]] = [(i, n) for d, i, n in cands if d == cands[0][0]]
+    wanted_by = {}
+    for uid, lst in best.items():
+        for i, _n in lst:
+            wanted_by.setdefault(i, set()).add(uid)
+    for l in fuzzy:
+        uid, entered = l["user_id"], l["display_name"]
+        lst = best.get(uid)
+        if lst:
             conn.execute("UPDATE scrim_participants SET epic_unmatched = 0 WHERE round_id = ? AND user_id = ?",
                          (round_id, uid))
-            best = candidates[0][0]
-            for d, i, n in candidates[:EPIC_NAME_SUGGESTION_MAX]:
-                if d > best:
-                    break
-                cur = conn.execute(
-                    "INSERT OR IGNORE INTO epic_name_suggestions (user_id, round_id, epic_id, name, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)", (uid, round_id, i, n, now_iso()))
-                if cur.rowcount:
-                    create_notification(
-                        conn, uid, "epic_name_suggestion", "Ist das dein Account?",
-                        f"In {round_display_name(rnd)} hat „{n}“ gespielt – das ähnelt deinem eingetragenen "
-                        f"Epic-Namen „{entered}“. Wenn das dein Account ist, bestätige es mit einem Klick, "
-                        f"dann zählt deine Platzierung.", link=f"round:{round_id}")
+            if len(lst) > 1 or len(wanted_by.get(lst[0][0], ())) > 1:
+                flag_epic_ambiguous(conn, rnd, uid, entered, [n for _i, n in lst])
+                continue
+            i, n = lst[0]
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO epic_name_suggestions (user_id, round_id, epic_id, name, created_at) "
+                "VALUES (?, ?, ?, ?, ?)", (uid, round_id, i, n, now_iso()))
+            if cur.rowcount:
+                create_notification(
+                    conn, uid, "epic_name_suggestion", "Ist das dein Account?",
+                    f"In {round_display_name(rnd)} hat „{n}“ gespielt – das ähnelt deinem eingetragenen "
+                    f"Epic-Namen „{entered}“. Wenn das dein Account ist, bestätige es mit einem Klick, "
+                    f"dann zählt deine Platzierung.", link=f"round:{round_id}")
             continue
         if full and not l["epic_unmatched"]:
             conn.execute("UPDATE scrim_participants SET epic_unmatched = 1 WHERE round_id = ? AND user_id = ?",
@@ -7245,9 +7286,34 @@ def match_lobby_names(conn, round_id):
                     f"Profil → Verbindungen.", link=f"round:{round_id}")
 
 
+def flag_epic_ambiguous(conn, rnd, user_id, entered, candidates=None):
+    """Mehrdeutiger Epic-Name in diesem Spiel: Platzierung wird nicht zugeordnet
+    ("?" im Leaderboard), offene Vorschläge verfallen, Spieler und Admins werden
+    je einmal pro Spiel benachrichtigt. Committet nicht."""
+    round_id = rnd["id"]
+    conn.execute("UPDATE epic_name_suggestions SET status = 'superseded', decided_at = ? "
+                 "WHERE round_id = ? AND user_id = ? AND status = 'open'", (now_iso(), round_id, user_id))
+    cur = conn.execute("UPDATE scrim_participants SET epic_ambiguous = 1, epic_unmatched = 0 "
+                       "WHERE round_id = ? AND user_id = ? AND epic_ambiguous = 0", (round_id, user_id))
+    if not cur.rowcount:
+        return
+    create_notification(
+        conn, user_id, "epic_ambiguous", "Platzierung braucht eine Bestätigung",
+        f"Zu deinem Epic-Namen „{entered}“ passen in der Lobby von {round_display_name(rnd)} mehrere Konten bzw. "
+        f"mehrere Spieler – deshalb ordnen wir dir die Platzierung nicht automatisch zu. Melde dich beim Support, "
+        f"damit wir bestätigen, dass das Konto in der Runde deins ist.", link=f"round:{round_id}")
+    user = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+    notify_admins(
+        conn, "epic_ambiguous", f"Aktion nötig: Epic-Name mehrdeutig ({round_display_name(rnd)})",
+        f"{(user['username'] if user else None) or user_id} hat „{entered}“ eingetragen; in der Lobby passen "
+        + (", ".join(f"„{c}“" for c in candidates) if candidates else "mehrere Einträge")
+        + ". Bitte prüfen (z. B. per Bestätigungsvideo) und das richtige Konto unter „Epic-Verknüpfungen“ zuordnen.",
+        link=f"round:{round_id}")
+
+
 def rematch_user_lobbies(conn, user_id):
     """Nach einer Namensänderung: alle offenen Spiele des Spielers mit Lobby-Liste neu abgleichen."""
-    conn.execute("UPDATE scrim_participants SET epic_unmatched = 0 WHERE user_id = ? AND round_id IN "
+    conn.execute("UPDATE scrim_participants SET epic_unmatched = 0, epic_ambiguous = 0 WHERE user_id = ? AND round_id IN "
                  "(SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
     conn.execute("UPDATE epic_name_suggestions SET status = 'superseded', decided_at = ? "
                  "WHERE user_id = ? AND status = 'open'", (now_iso(), user_id))
@@ -7291,6 +7357,18 @@ def api_epic_name_suggestion_decide(suggestion_id):
             link = conn.execute("SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
             if not link or epic_id_known(link["epic_account_id"]):
                 return jsonify({"error": "Dein Epic-Konto ist bereits zugeordnet.", "code": "epic_support"}), 400
+            # Passt dasselbe Lobby-Konto auch zu einem anderen Teilnehmer, entscheidet der Support.
+            other = conn.execute(
+                "SELECT 1 FROM epic_name_suggestions WHERE epic_id = ? AND user_id != ? AND status = 'open'",
+                (s["epic_id"], user_id)).fetchone()
+            ambiguous = conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ? AND epic_ambiguous = 1",
+                                     (s["round_id"], user_id)).fetchone()
+            if other or ambiguous:
+                rnd = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (s["round_id"],)).fetchone()
+                flag_epic_ambiguous(conn, rnd, user_id, s["name"])
+                conn.commit()
+                return jsonify({"error": "Zu diesem Namen passen mehrere Spieler – bitte melde dich beim Support, "
+                                         "damit wir bestätigen, dass das Konto deins ist.", "code": "name_ambiguous"}), 409
             # Hat ein anderer Teilnehmer genau diesen Namen eingetragen, gehört er ihm.
             key = epic_name_key(s["name"])
             for o in conn.execute(
@@ -7516,6 +7594,19 @@ def session_verdict(conn, round_row, session_id):
     return None, None
 
 
+def clear_round_replay(conn, round_id):
+    """Verwirft die Replay-Auswertung eines offenen Spiels (Eliminierungen,
+    Replay-Platzierungen, Lobby-Liste), z. B. weil sie aus der falschen Lobby
+    stammt. Client-Meldungen und Admin-Einträge bleiben. Committet nicht."""
+    app.logger.warning("Replay-Auswertung von Runde #%s verworfen (falsche Lobby).", round_id)
+    conn.execute("DELETE FROM round_eliminations WHERE round_id = ?", (round_id,))
+    conn.execute("DELETE FROM round_lobby_players WHERE round_id = ?", (round_id,))
+    conn.execute("UPDATE scrim_participants SET replay_placement = NULL, replay_provisional = 0 WHERE round_id = ?",
+                 (round_id,))
+    conn.execute("UPDATE scrim_rounds SET replay_complete = 0, replay_total_players = NULL, replay_length_ms = NULL, "
+                 "replay_session_id = NULL, lobby_roster_replays = 0 WHERE id = ?", (round_id,))
+
+
 def apply_event_sessions(conn, round_row):
     """Schreibt die Client-Platzierungen aller offenen Spiele aus dem
     Mehrheitsabgleich: wer in der gewählten Session war und eine Platzierung
@@ -7528,6 +7619,10 @@ def apply_event_sessions(conn, round_row):
         if g["status"] != "open":
             continue
         sid = chosen.get(g["id"])
+        if sid and g["replay_session_id"] and g["replay_session_id"] != sid:
+            # Das gespeicherte Replay stammt aus einer anderen Lobby als der, in der die
+            # meisten Angemeldeten waren -> verwerfen; das Replay der Turnier-Lobby ersetzt es.
+            clear_round_replay(conn, g["id"])
         reported = {}
         if sid:
             reported = {r["user_id"]: r["placement"] for r in conn.execute(
@@ -8746,6 +8841,13 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         round_row, round_id = target, target["id"]
     if not round_row or round_row["status"] != "open":
         return "round_not_open", "Runde nicht gefunden oder bereits abgeschlossen."
+    replay_sid = normalize_session_id(parsed.get("sessionId"))
+    if by_session is not None and replay_sid and round_row["replay_session_id"] \
+            and round_row["replay_session_id"] != replay_sid:
+        # Gespeichert ist das Replay einer anderen Lobby (z. B. Überlauf-Lobby bei mehr als
+        # 100 Spielern im Code) -- dieses hier stammt aus der Turnier-Lobby und ersetzt es.
+        clear_round_replay(conn, round_id)
+        round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
     if not round_row["tournament_id"] and start_known and started + REPLAY_START_SLACK < game_live_at(round_row):
         # Ein Match, das begann, bevor die Runde dran war (Schlüssel noch nicht sichtbar),
         # kann nicht die Runde sein -- z. B. ein Aufwärm-Match mit denselben Spielern.
@@ -8935,8 +9037,9 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             length_ms = 0
         conn.execute(
             "UPDATE scrim_rounds SET replay_total_players = ?, replay_complete = MAX(replay_complete, ?), "
-            "replay_length_ms = MAX(COALESCE(replay_length_ms, 0), ?) WHERE id = ?",
-            (total_players, 1 if complete else 0, int(length_ms), round_id))
+            "replay_length_ms = MAX(COALESCE(replay_length_ms, 0), ?), "
+            "replay_session_id = COALESCE(?, replay_session_id) WHERE id = ?",
+            (total_players, 1 if complete else 0, int(length_ms), replay_sid, round_id))
 
     # Alle Epic-IDs, die im Replay vorkommen (ausgeschieden oder als Eliminierer).
     ids_in_replay = {(e.get("eliminated") or "").lower() for e in eliminations if e.get("eliminated")} | {
@@ -10342,11 +10445,12 @@ def api_admin_match_restart_game(round_id):
         conn.execute("DELETE FROM epic_name_suggestions WHERE round_id = ? AND status = 'open'", (round_id,))
         conn.execute(
             "UPDATE scrim_participants SET placement = NULL, replay_placement = NULL, auto_reported = 0, "
-            "epic_mismatch = 0, epic_unmatched = 0, client_outdated = 0, client_session_id = NULL WHERE round_id = ?",
+            "epic_mismatch = 0, epic_unmatched = 0, epic_ambiguous = 0, client_outdated = 0, client_session_id = NULL "
+            "WHERE round_id = ?",
             (round_id,))
         conn.execute(
             "UPDATE scrim_rounds SET finished_at = NULL, replay_complete = 0, replay_total_players = NULL, "
-            "lobby_roster_replays = 0, match_code = COALESCE(?, match_code), match_code_set_at = ? WHERE id = ?",
+            "replay_session_id = NULL, lobby_roster_replays = 0, match_code = COALESCE(?, match_code), match_code_set_at = ? WHERE id = ?",
             (code, now_iso(), round_id))
         name = round_display_name(r)
         for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",

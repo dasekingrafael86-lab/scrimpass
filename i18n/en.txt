@@ -1680,3 +1680,6 @@ Finale · Tag {n} ||| Final · Day {n}
 Finale Tag {n} ansehen → ||| View final day {n} →
 Tageswertung + Combined über alle {n} Spiele ||| Day standings + combined over all {n} games
 Ergebnis ||| Result
+Deine Platzierung konnte wegen deines Epic-Namens nicht eindeutig zugeordnet werden – in der Lobby passen mehrere Konten bzw. mehrere Spieler zu diesem Namen. Melde dich beim Support, damit wir bestätigen, dass das Konto in der Runde deins ist. ||| Your placement couldn't be assigned clearly because of your Epic name – several accounts or several players in the lobby match it. Contact support so we can confirm the account in this round is yours.
+Platzierung braucht eine Bestätigung ||| Placement needs confirmation
+Zu diesem Namen passen mehrere Spieler – bitte melde dich beim Support, damit wir bestätigen, dass das Konto deins ist. ||| Several players match this name – please contact support so we can confirm the account is yours.
