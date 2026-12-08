@@ -2243,16 +2243,16 @@
   .wl-terms{font-size:11.5px; color:var(--text-faint); line-height:1.5; margin-bottom:10px;}
   .wl-later{font:inherit; font-size:13px; font-weight:600; color:var(--text-faint); background:none; border:0; cursor:pointer; padding:6px 10px;}
   .wl-later:hover{color:var(--text);}
-  /* Dropmaps pausiert (neue Season) -- Hinweis im Look des Willkommensangebots */
-  .dm-paused{display:flex; justify-content:center; padding:60px 20px 80px;}
+  /* Dropmaps pausiert (neue Season) -- kleiner Hinweis */
+  .dm-paused{display:flex; justify-content:center; padding:60px 20px;}
   .dm-paused[hidden]{display:none;}
-  .dm-paused-card{max-width:480px; padding:34px 28px 26px; box-shadow:0 24px 60px rgba(0,0,0,0.35);}
-  .dm-paused-card .wl-sub{line-height:1.6; margin-bottom:20px;}
-  .dm-progress-step{border-color:rgba(124,92,255,0.45);}
-  .dm-spin{border-color:rgba(124,92,255,0.25) !important; border-top-color:var(--gold) !important; animation:dmSpin 1s linear infinite;}
-  @keyframes dmSpin{to{transform:rotate(360deg);}}
-  .dm-paused-actions{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:6px;}
-  .dm-paused-actions button{padding:12px 18px; font-size:14px;}
+  .dm-paused-card{display:flex; align-items:center; gap:14px; max-width:420px; padding:16px 20px; border-radius:16px;
+    background:radial-gradient(ellipse 90% 80% at 0% 0%, rgba(124,92,255,0.16), transparent 70%), var(--bg-elev);
+    border:1px solid rgba(124,92,255,0.3);}
+  .dm-paused-ic{width:44px; height:44px; flex-shrink:0; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:22px;
+    background:linear-gradient(135deg,#7c5cff,#4f8bff);}
+  .dm-paused-card b{display:block; font-size:15px; margin-bottom:2px;}
+  .dm-paused-card span{font-size:13px; color:var(--text-dim); line-height:1.45;}
   .wl-card{
     margin:22px 34px 16px; padding:18px 20px; border-radius:18px; display:flex; align-items:center; gap:16px; flex-wrap:wrap;
     background:linear-gradient(100deg, rgba(124,92,255,0.13), rgba(124,92,255,0.02) 65%), var(--bg-elev);
@@ -4539,21 +4539,9 @@
     <!-- ==================== VIEW: DROPMAPS ==================== -->
     <section class="view" id="view-dropmaps">
       <div class="dm-paused" id="dm-paused">
-        <div class="wl-modal dm-paused-card">
-          <div class="wl-gift">🗺️</div>
-          <div class="wl-eyebrow">NEUE SEASON</div>
-          <h2 class="display">Neue Dropmaps in Arbeit</h2>
-          <p class="wl-sub">Mit der neuen Fortnite-Season hat sich die Map verändert. Deshalb erstellen wir gerade alle Dropmaps neu – sie stehen dir in Kürze wieder zur Verfügung.</p>
-          <div class="wl-steps">
-            <div class="wl-step done"><span class="ck"></span><div><b>Neue Season gestartet</b><span>Map-Änderungen werden ausgewertet</span></div></div>
-            <div class="wl-step dm-progress-step"><span class="ck dm-spin"></span><div><b>Dropmaps werden neu erstellt</b><span>Landepunkte, Routen und Loot für die neue Map</span></div></div>
-            <div class="wl-step"><span class="ck"></span><div><b>Bald wieder verfügbar</b><span>Freigeschaltete Maps und Masterclass-Zugriff bleiben erhalten</span></div></div>
-          </div>
-          <p class="wl-terms">Bis dahin: Ab in die Free Scrims oder die Turniere!</p>
-          <div class="dm-paused-actions">
-            <button class="btn-primary" type="button" data-view="matches">⚔ Free Scrims spielen</button>
-            <button class="ghost-btn" type="button" data-view="tournaments">🏆 Zu den Turnieren</button>
-          </div>
+        <div class="dm-paused-card">
+          <span class="dm-paused-ic">🗺️</span>
+          <div><b>Neue Dropmaps kommen bald</b><span>Wegen der neuen Season erstellen wir die Dropmaps gerade neu.</span></div>
         </div>
       </div>
       <div class="dmx-wrap" id="dmx-wrap" hidden>

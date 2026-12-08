@@ -1665,3 +1665,5 @@ Bis dahin: Ab in die Free Scrims oder die Turniere! ||| Until then: jump into th
 ⚔ Free Scrims spielen ||| ⚔ Play free scrims
 🏆 Zu den Turnieren ||| 🏆 Go to tournaments
 Wegen der neuen Season werden gerade neue Dropmaps erstellt – sie sind bald wieder verfügbar. ||| New dropmaps are being made for the new season – they'll be available again soon.
+Neue Dropmaps kommen bald ||| New dropmaps coming soon
+Wegen der neuen Season erstellen wir die Dropmaps gerade neu. ||| We're rebuilding the dropmaps for the new season.

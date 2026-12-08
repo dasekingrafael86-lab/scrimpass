@@ -1552,7 +1552,9 @@ window.SP_I18N_EN = {
 "Bis dahin: Ab in die Free Scrims oder die Turniere!": "Until then: jump into the free scrims or the tournaments!",
 "⚔ Free Scrims spielen": "⚔ Play free scrims",
 "🏆 Zu den Turnieren": "🏆 Go to tournaments",
-"Wegen der neuen Season werden gerade neue Dropmaps erstellt – sie sind bald wieder verfügbar.": "New dropmaps are being made for the new season – they'll be available again soon."
+"Wegen der neuen Season werden gerade neue Dropmaps erstellt – sie sind bald wieder verfügbar.": "New dropmaps are being made for the new season – they'll be available again soon.",
+"Neue Dropmaps kommen bald": "New dropmaps coming soon",
+"Wegen der neuen Season erstellen wir die Dropmaps gerade neu.": "We're rebuilding the dropmaps for the new season."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
