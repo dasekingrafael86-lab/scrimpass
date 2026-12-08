@@ -1244,7 +1244,9 @@ def qualifier_final_card(conn, trow):
         return {}
     fg = tournament_games(conn, final["id"])
     return {"finalId": final["id"], "finalTitle": final["title"], "finalRoundId": fg[0]["id"] if fg else None,
-            "finalPrizePool": tournament_prize_pool(conn, final), "finalGameWinPrize": game_win_prize(final)}
+            "finalPrizePool": tournament_prize_pool(conn, final), "finalGameWinPrize": game_win_prize(final),
+            "finalPrizes": tournament_prizes(final), "finalGames": len([g for g in fg if g["status"] != "cancelled"]),
+            "finalGameTimes": [g["starts_at"] for g in fg if g["status"] != "cancelled"]}
 
 
 def tournament_series(conn, trow):
@@ -3499,6 +3501,13 @@ def notify_round_result(conn, user_id, round_id, placement, credits_won):
     row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
     name = round_display_name(row)
     trow = tournament_row(conn, row)
+    if trow and tournament_format(trow) == "qualifier":
+        # Qualifier: keine Punkte -- jedes Spiel zählt einzeln, ob es fürs Finale reicht,
+        # sagt die eigene Benachrichtigung "Fürs Finale qualifiziert".
+        create_notification(conn, user_id, "match_result", f"{name} ausgewertet",
+                            f"Platz {placement}. Alle Spiele und Leaderboards findest du im Reiter "
+                            f"„Spiele & Leaderboard“.", link=f"round:{round_id}")
+        return
     if trow:
         placement_pts = {int(k): int(v) for k, v in json.loads(trow["placement_json"]).items()}
         mine = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
@@ -6063,6 +6072,7 @@ def api_match_detail_player(round_id):
                 "placement": e["placement"],
                 "userId": e["user_id"],
                 "username": e["username"],
+                "teamId": e["team_id"], "teamName": e["team_name"],
                 "creditsWon": e["credits_won"],
                 "epicMismatch": unassigned,
                 "issue": own_issue if (e["user_id"] == user_id and not e["placement"]) else None,

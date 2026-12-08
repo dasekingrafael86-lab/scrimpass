@@ -1568,7 +1568,32 @@ window.SP_I18N_EN = {
 "Ergebnis": "Result",
 "Deine Platzierung konnte wegen deines Epic-Namens nicht eindeutig zugeordnet werden – in der Lobby passen mehrere Konten bzw. mehrere Spieler zu diesem Namen. Melde dich beim Support, damit wir bestätigen, dass das Konto in der Runde deins ist.": "Your placement couldn't be assigned clearly because of your Epic name – several accounts or several players in the lobby match it. Contact support so we can confirm the account in this round is yours.",
 "Platzierung braucht eine Bestätigung": "Placement needs confirmation",
-"Zu diesem Namen passen mehrere Spieler – bitte melde dich beim Support, damit wir bestätigen, dass das Konto deins ist.": "Several players match this name – please contact support so we can confirm the account is yours."
+"Zu diesem Namen passen mehrere Spieler – bitte melde dich beim Support, damit wir bestätigen, dass das Konto deins ist.": "Several players match this name – please contact support so we can confirm the account is yours.",
+"🎟️ Finalplätze & Preise": "🎟️ Final spots & prizes",
+"🎮 Spiele & Leaderboard": "🎮 Games & leaderboard",
+"Fürs Finale qualifiziert!": "Qualified for the final!",
+"Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.": "Game {g} · place {p} – you're automatically registered for the final.",
+"Du bist angemeldet": "You're registered",
+"Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.": "For all {n} games of this qualifier day – each counts on its own.",
+"Noch nicht angemeldet": "Not registered yet",
+"Einmal anmelden = alle {n} Spiele dieses Tages.": "Sign up once = all {n} games of this day.",
+"Zur Anmeldung": "Sign up",
+"gewertet": "scored",
+"läuft": "live",
+"QUALIFIER": "QUALIFIER",
+"{n} Spiele · jedes einzeln gewertet · Top {q} {w} pro Spiel → Finale": "{n} games · each scored on its own · top {q} {w} per game → final",
+"Gewertet": "Scored",
+"Läuft gerade": "Live now",
+"Startet in {d}": "Starts in {d}",
+"Wird geladen …": "Loading …",
+"Leaderboard folgt nach dem Spiel": "Leaderboard follows after the game",
+"Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.": "The top {n} go straight to the final – qualified teams skip the remaining games, then the next team moves up.",
+"Im Qualifier gibt es kein Preisgeld – die Besten jedes Spiels ziehen ins Finale ein.": "There's no prize money in the qualifier – the best of every game make it to the final.",
+"je Spielsieg": "per game win",
+"Beträge pro {w}, im Team geteilt.": "Amounts per {w}, split within the team.",
+"Eine Anmeldung gilt für alle {n} Spiele dieses Quali-Tags.": "One registration covers all {n} games of this qualifier day.",
+"{w} für den Quali-Tag anmelden": "Register your {w} for the qualifier day",
+"Finalplätze": "Final spots"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
