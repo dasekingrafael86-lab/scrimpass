@@ -1598,7 +1598,10 @@ window.SP_I18N_EN = {
 "Platz {p} in Spiel {g}": "Place {p} in game {g}",
 "Dein Stand": "Your standing",
 "{p} Punkte · {w} Siege · {k} Kills": "{p} points · {w} wins · {k} kills",
-"{p} Punkte · 1 Sieg · {k} Kills": "{p} points · 1 win · {k} kills"
+"{p} Punkte · 1 Sieg · {k} Kills": "{p} points · 1 win · {k} kills",
+"Kostenlos – keine Teilnahmegebühr": "Free – no entry fee",
+"für das ganze Team": "for the whole team",
+"Runde beitreten – gratis": "Join round – free"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

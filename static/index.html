@@ -3149,6 +3149,7 @@
     display:flex; align-items:center; gap:11px; background:#000; border:1px solid var(--border-strong);
     border-radius:12px; padding:13px 15px; margin-top:4px; cursor:pointer;
   }
+  .tjm-pay-row[hidden]{display:none;}
   .tjm-pay-row input{width:18px; height:18px; accent-color:var(--gold); flex-shrink:0;}
   .tjm-pay-row span{font-size:13.5px; font-weight:600;}
   .tjm-cost{
@@ -7105,7 +7106,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         openTeamJoinModal(m.id, m.teamSize, m.entryFee);
       };
     } else {
-      btn.textContent = `Runde beitreten — ${m.entryFee} Tokens`;
+      btn.textContent = m.entryFee ? `Runde beitreten — ${m.entryFee} Tokens` : t('Runde beitreten – gratis');
       btn.onclick = () => {
         toast('📋 No Rules: alles erlaubt – nur Cheaten und Teamen sind verboten', 3800);
         if(myCredits < m.entryFee && myWelcomeCredits < m.entryFee){
@@ -7552,6 +7553,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     tjmSelectedTeamId = null;
     document.getElementById('tjm-title').textContent = `${TEAM_SIZE_LABELS[teamSize] || 'Team'}-Runde beitreten`;
     document.getElementById('tjm-pay-checkbox').checked = false;
+    // Ohne Teilnahmegebühr gibt es nichts mitzubezahlen
+    document.querySelector('.tjm-pay-row').hidden = !entryFee;
     updateTjmPayLabel(teamSize, entryFee);
 
     const eligible = myTeams.filter(t => t.isOwner && t.size === teamSize && t.members.length === t.size);
@@ -7602,6 +7605,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const pay = document.getElementById('tjm-pay-checkbox').checked;
     const el = document.getElementById('tjm-cost');
     const coin = '<span class="credit-icon"></span>';
+    if(!tjmEntryFee){
+      el.classList.remove('short');
+      el.innerHTML = `<span>🎟️ ${t('Kostenlos – keine Teilnahmegebühr')}</span><span>${t('für das ganze Team')}</span>`;
+      document.getElementById('tjm-confirm-btn').disabled = !document.querySelector('#tjm-team-list .tjm-team-option');
+      return;
+    }
     if(pay){
       const total = tjmTeamSize * tjmEntryFee;
       const short = myCredits < total;
@@ -7632,7 +7641,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const res = await fetch(`/api/matches/${tjmMatchId}/join`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({teamId: tjmSelectedTeamId, payForTeammates}),
+        body: JSON.stringify({teamId: tjmSelectedTeamId, payForTeammates: payForTeammates && !!tjmEntryFee}),
       });
       const data = await res.json();
       if(!res.ok){ handleJoinError(data); return; }
