@@ -1479,6 +1479,105 @@
   }
   .mc-join:hover{filter:brightness(1.05);}
 
+  /* ---------- Turniere ---------- */
+  .tz-list{padding:26px 34px 60px; display:flex; flex-direction:column; gap:34px;}
+  .tz-loading{color:var(--text-faint); font-size:14px; padding:40px 0; text-align:center;}
+  .tz-series{display:flex; flex-direction:column; gap:18px;}
+  .tz-hero{
+    position:relative; overflow:hidden; display:flex; align-items:stretch; justify-content:space-between; gap:20px; flex-wrap:wrap;
+    padding:26px 28px; border-radius:20px; border:1px solid rgba(124,92,255,0.38);
+    background:radial-gradient(120% 140% at 0% 0%, rgba(124,92,255,0.22), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgba(79,139,255,0.16), transparent 60%), var(--bg-elev);
+  }
+  .tz-hero-main{flex:1 1 360px; min-width:0;}
+  .tz-eyebrow{font-size:11.5px; letter-spacing:1.4px; font-weight:800; color:var(--gold); margin-bottom:8px;}
+  .tz-title{font-family:'Space Grotesk'; font-size:30px; letter-spacing:-0.6px; line-height:1.15; margin-bottom:8px;}
+  .tz-lead{color:var(--text-dim); font-size:14.5px; line-height:1.55; max-width:560px; margin-bottom:14px;}
+  .tz-chips{display:flex; gap:8px; flex-wrap:wrap;}
+  .tz-chip{font-size:12.5px; font-weight:700; padding:7px 13px; border-radius:999px; background:rgba(255,255,255,0.05); border:1px solid var(--border-strong); color:var(--text-dim);}
+  .tz-chip.green{color:#46e08a; background:rgba(70,224,138,0.10); border-color:rgba(70,224,138,0.35);}
+  .tz-pool{
+    flex:0 0 auto; min-width:170px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    padding:18px 26px; border-radius:16px; background:rgba(10,10,20,0.35); border:1px solid rgba(169,149,255,0.35);
+  }
+  .tz-pool .lbl{font-size:10.5px; letter-spacing:1px; font-weight:800; color:var(--text-faint);}
+  .tz-pool b{font-family:'Space Grotesk'; font-size:40px; line-height:1.1; color:var(--gold); text-shadow:0 0 24px rgba(169,149,255,0.35);}
+  .tz-pool small{font-size:12px; color:var(--text-dim); font-weight:600;}
+
+  .tz-steps{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px;}
+  .tz-step{display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:14px; background:var(--bg-elev); border:1px solid var(--border-strong); position:relative;}
+  .tz-step .n{width:32px; height:32px; flex-shrink:0; border-radius:10px; display:flex; align-items:center; justify-content:center; font-family:'Space Grotesk'; font-weight:800; color:#fff; background:linear-gradient(135deg,#7c5cff,#4f8bff);}
+  .tz-step b{display:block; font-size:14.5px;}
+  .tz-step small{display:block; font-size:12.5px; color:var(--text-dim); margin-top:2px;}
+  .tz-step:not(:last-child)::after{content:'›'; position:absolute; right:-10px; top:50%; transform:translateY(-50%); color:var(--text-faint); font-size:20px; font-weight:700; z-index:1;}
+
+  .tz-rules{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  .tz-rule{display:flex; gap:10px; align-items:flex-start; padding:13px 16px; border-radius:14px; background:rgba(255,255,255,0.03); border:1px solid var(--border);}
+  .tz-rule span{font-size:16px; line-height:1.4;}
+  .tz-rule p{font-size:13.5px; line-height:1.55; color:var(--text-dim);}
+  .tz-hl{display:block; margin-top:4px; color:#f0b429; font-weight:700;}
+
+  .tz-prizes{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px;}
+  .tz-prize{display:flex; flex-direction:column; align-items:center; gap:2px; padding:14px 10px; border-radius:14px; background:var(--bg-elev); border:1px solid var(--border-strong); text-align:center;}
+  .tz-prize .m{font-size:22px;}
+  .tz-prize .p{font-size:11.5px; font-weight:800; letter-spacing:.4px; color:var(--text-faint); text-transform:uppercase;}
+  .tz-prize b{font-family:'Space Grotesk'; font-size:24px; color:var(--text);}
+  .tz-prize small{font-size:11.5px; color:var(--text-faint); min-height:14px;}
+  .tz-prize.gold{border-color:rgba(240,180,41,0.45); background:linear-gradient(180deg, rgba(240,180,41,0.10), transparent 70%), var(--bg-elev);}
+  .tz-prize.gold b{color:#f6c445;}
+  .tz-prize.silver b{color:#d9def0;}
+  .tz-prize.bronze b{color:#f0995a;}
+  .tz-prize.win{border-color:rgba(70,224,138,0.40); background:linear-gradient(180deg, rgba(70,224,138,0.09), transparent 70%), var(--bg-elev);}
+  .tz-prize.win b{color:#46e08a;}
+
+  .tz-sub{display:flex; align-items:center; gap:10px; margin-top:8px; flex-wrap:wrap;}
+  .tz-sub h3{font-family:'Space Grotesk'; font-size:20px; letter-spacing:-0.3px;}
+  .tz-sub-count{font-size:12px; font-weight:800; padding:3px 9px; border-radius:999px; background:rgba(124,92,255,0.16); color:var(--gold);}
+  .tz-sub-note{font-size:12.5px; color:var(--text-faint); font-weight:600;}
+  .tz-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:22px;}
+  .tz-card .mc-title{font-size:20px;}
+  .tz-grid-final, .tz-grid-single{grid-template-columns:minmax(0, 620px);}
+  .tz-hero.sm{padding:20px 24px;}
+  .tz-hero.sm .tz-title{font-size:24px;}
+  .tz-hero.sm .tz-pool{min-width:150px; padding:12px 20px;}
+  .tz-hero.sm .tz-pool b{font-size:30px;}
+  .tz-card-final{border-color:rgba(240,180,41,0.40); background:linear-gradient(180deg, rgba(240,180,41,0.06), transparent 40%), var(--bg-elev);}
+  .tz-plan .tz-games{display:flex; flex-direction:column; gap:6px;}
+  .tz-game{display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:10px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border); font-size:13px;}
+  .tz-game .no{font-weight:700;}
+  .tz-game .at{color:var(--text-dim); font-weight:600; font-variant-numeric:tabular-nums;}
+  .tz-game .q{font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:999px; color:var(--gold); background:rgba(124,92,255,0.14); white-space:nowrap;}
+  .tz-game.plus{border-color:rgba(240,180,41,0.45); background:rgba(240,180,41,0.07);}
+  .tz-game.plus .q{color:#f0b429; background:rgba(240,180,41,0.14);}
+  .tz-game.done .at{color:#46e08a;}
+  .tz-day{display:flex; align-items:center; gap:12px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border); margin-bottom:6px;}
+  .tz-day-d{font-weight:800; font-size:13px; min-width:74px;}
+  .tz-day-games{display:flex; gap:6px; flex-wrap:wrap;}
+  .tz-g{font-size:12px; font-weight:700; color:var(--text-dim); padding:3px 8px; border-radius:7px; background:rgba(255,255,255,0.05);}
+  .tz-g.done{color:#46e08a;}
+  .tz-divider{display:flex; align-items:center; gap:14px; color:var(--text-faint); font-size:12px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;}
+  .tz-divider::before, .tz-divider::after{content:''; flex:1; height:1px; background:var(--border-strong);}
+
+  .tz-teaser{
+    grid-column:1/-1; display:flex; align-items:center; gap:14px; width:100%; text-align:left; cursor:pointer;
+    padding:14px 18px; border-radius:16px; color:var(--text);
+    border:1px solid rgba(124,92,255,0.38); background:linear-gradient(90deg, rgba(124,92,255,0.16), rgba(79,139,255,0.06)), var(--bg-elev);
+  }
+  .tz-teaser:hover{filter:brightness(1.08);}
+  .tz-teaser-ic{font-size:24px;}
+  .tz-teaser-txt{flex:1; min-width:0;}
+  .tz-teaser-txt b{display:block; font-size:14.5px;}
+  .tz-teaser-txt small{display:block; font-size:12.5px; color:var(--text-dim); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tz-teaser-go{font-size:13px; font-weight:800; color:var(--gold); white-space:nowrap;}
+  @media (max-width: 760px){
+    .tz-list{padding:20px 20px 50px;}
+    .tz-steps, .tz-rules{grid-template-columns:1fr;}
+    .tz-step:not(:last-child)::after{display:none;}
+    .tz-title{font-size:24px;}
+    .tz-pool{width:100%; flex-direction:row; justify-content:space-between; padding:14px 18px;}
+    .tz-pool b{font-size:30px;}
+    .tz-teaser-go{display:none;}
+  }
+
   /* ---------- Shop header (Profile/Redeem) ---------- */
   .shop-head{padding:38px 34px 0; display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;}
   .profile-mini{display:flex; align-items:center; gap:10px; font-weight:700; font-size:15px;}
@@ -2144,6 +2243,16 @@
   .wl-terms{font-size:11.5px; color:var(--text-faint); line-height:1.5; margin-bottom:10px;}
   .wl-later{font:inherit; font-size:13px; font-weight:600; color:var(--text-faint); background:none; border:0; cursor:pointer; padding:6px 10px;}
   .wl-later:hover{color:var(--text);}
+  /* Dropmaps pausiert (neue Season) -- Hinweis im Look des Willkommensangebots */
+  .dm-paused{display:flex; justify-content:center; padding:60px 20px 80px;}
+  .dm-paused[hidden]{display:none;}
+  .dm-paused-card{max-width:480px; padding:34px 28px 26px; box-shadow:0 24px 60px rgba(0,0,0,0.35);}
+  .dm-paused-card .wl-sub{line-height:1.6; margin-bottom:20px;}
+  .dm-progress-step{border-color:rgba(124,92,255,0.45);}
+  .dm-spin{border-color:rgba(124,92,255,0.25) !important; border-top-color:var(--gold) !important; animation:dmSpin 1s linear infinite;}
+  @keyframes dmSpin{to{transform:rotate(360deg);}}
+  .dm-paused-actions{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:6px;}
+  .dm-paused-actions button{padding:12px 18px; font-size:14px;}
   .wl-card{
     margin:22px 34px 16px; padding:18px 20px; border-radius:18px; display:flex; align-items:center; gap:16px; flex-wrap:wrap;
     background:linear-gradient(100deg, rgba(124,92,255,0.13), rgba(124,92,255,0.02) 65%), var(--bg-elev);
@@ -3100,6 +3209,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 6l7 7-8.5 8.5a2 2 0 0 1-2.8 0L4 15.8a2 2 0 0 1 0-2.8L12.5 4a2 2 0 0 1 2.8 0z"/></svg>
         Free Scrims
       </button>
+      <button class="nav-item nav-item-lg" data-view="tournaments">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
+        Turniere
+      </button>
     </div>
 
     <div class="nav-label">MASTERCLASS</div>
@@ -3479,6 +3592,16 @@
       <div class="match-grid" id="match-grid">
         <!-- match cards injected by JS -->
       </div>
+    </section>
+
+    <!-- ==================== VIEW: TURNIERE ==================== -->
+    <section class="view" id="view-tournaments">
+      <div class="page-head">
+        <h1 class="display">Turniere</h1>
+        <p>Alle Turniere an einem Ort – Qualifier, Finale und Preisgeld auf einen Blick.</p>
+        <div class="open-pill"><span class="live-dot"></span> <span id="tz-count">0</span> <span id="tz-count-label">anstehende Turniere</span></div>
+      </div>
+      <div class="tz-list" id="tz-list"></div>
     </section>
 
     <!-- ==================== VIEW: SCRIM-RUNDE DETAIL ==================== -->
@@ -4415,7 +4538,25 @@
 
     <!-- ==================== VIEW: DROPMAPS ==================== -->
     <section class="view" id="view-dropmaps">
-      <div class="dmx-wrap">
+      <div class="dm-paused" id="dm-paused">
+        <div class="wl-modal dm-paused-card">
+          <div class="wl-gift">🗺️</div>
+          <div class="wl-eyebrow">NEUE SEASON</div>
+          <h2 class="display">Neue Dropmaps in Arbeit</h2>
+          <p class="wl-sub">Mit der neuen Fortnite-Season hat sich die Map verändert. Deshalb erstellen wir gerade alle Dropmaps neu – sie stehen dir in Kürze wieder zur Verfügung.</p>
+          <div class="wl-steps">
+            <div class="wl-step done"><span class="ck"></span><div><b>Neue Season gestartet</b><span>Map-Änderungen werden ausgewertet</span></div></div>
+            <div class="wl-step dm-progress-step"><span class="ck dm-spin"></span><div><b>Dropmaps werden neu erstellt</b><span>Landepunkte, Routen und Loot für die neue Map</span></div></div>
+            <div class="wl-step"><span class="ck"></span><div><b>Bald wieder verfügbar</b><span>Freigeschaltete Maps und Masterclass-Zugriff bleiben erhalten</span></div></div>
+          </div>
+          <p class="wl-terms">Bis dahin: Ab in die Free Scrims oder die Turniere!</p>
+          <div class="dm-paused-actions">
+            <button class="btn-primary" type="button" data-view="matches">⚔ Free Scrims spielen</button>
+            <button class="ghost-btn" type="button" data-view="tournaments">🏆 Zu den Turnieren</button>
+          </div>
+        </div>
+      </div>
+      <div class="dmx-wrap" id="dmx-wrap" hidden>
         <div class="dmx-hero">
           <div class="dmx-hero-left">
             <div class="dmx-hero-icon">🗺️</div>
@@ -5644,7 +5785,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   // "X offene Runden": eben beendete Runden stehen noch kurz in der Liste, zählen aber nicht mit.
   function countListedRounds(){
     return matchesStatusFilter === 'mine' ? openMatches.length
-      : openMatches.filter(m => m.phase !== 'finished' && m.phase !== 'cancelled').length;
+      : openMatches.filter(m => !m.tournament && m.phase !== 'finished' && m.phase !== 'cancelled').length;
   }
 
   function renderMatches(){
@@ -5665,14 +5806,48 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
       `;
       return;
     }
-    grid.innerHTML = openMatches.map(m => {
+    const list = visibleOpenMatches();
+    const tourneys = matchesStatusFilter === 'open' ? openMatches.filter(m => m.tournament) : [];
+    const banner = tourneys.length ? tournamentsTeaserHtml(tourneys) : '';
+    if(!list.length){
+      grid.innerHTML = banner + `
+        <div class="profile-empty lg" style="grid-column:1/-1;">
+          <div class="profile-empty-icon-circle">🪂</div>
+          <div class="profile-empty-title">Aktuell keine offenen Runden</div>
+          <div class="profile-empty-sub">Schau bald wieder vorbei — neue Scrim-Runden werden laufend eröffnet.</div>
+        </div>`;
+    } else {
+      grid.innerHTML = banner + list.map(m => matchCardHtml(m)).join('');
+    }
+    bindMatchCards(grid);
+  }
+
+  // Free Scrims ("Offene Runden"): Turniere stehen im eigenen Reiter "Turniere".
+  function visibleOpenMatches(){
+    return matchesStatusFilter === 'open' ? openMatches.filter(m => !m.tournament) : openMatches;
+  }
+
+  function tournamentsTeaserHtml(tourneys){
+    const upcoming = tourneys.filter(m => m.phase !== 'finished' && m.phase !== 'cancelled');
+    const next = upcoming.slice().sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0];
+    return `<button class="tz-teaser" type="button" data-go-tournaments>
+      <span class="tz-teaser-ic">🏆</span>
+      <span class="tz-teaser-txt"><b>${t('Turniere haben jetzt einen eigenen Bereich')}</b>
+        <small>${next ? t('Nächstes: {x}', {x: escapeHtml(next.title || t('Turnier')) + ' · ' + formatCardDate(next.startsAt)}) : t('Qualifier, Finale und alle Ergebnisse an einem Ort')}</small></span>
+      <span class="tz-teaser-go">${t('Zu den Turnieren')} →</span>
+    </button>`;
+  }
+
+  // Eine Runden-Karte (Free Scrims und Turniere). opts.title ersetzt den Titel,
+  // opts.series zeigt statt der Preisverteilung den Spielplan des Turniers.
+  function matchCardHtml(m, opts = {}){
       const isCompleted = m.phase === 'finished' || m.phase === 'cancelled';
       const feeShown = m.joined ? (m.myEntryPaid ? m.entryFee : 0) : m.entryFee;
       return `
-      <div class="match-card">
+      <div class="match-card${opts.series ? ' tz-card' : ''}${opts.series && m.tournament && m.tournament.format === 'final' ? ' tz-card-final' : ''}">
         <div class="mc-top">
-          <div class="mc-title">${m.title ? `🏆 ${escapeHtml(m.title)}` : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Scrim No Rules`}
-            <div class="mc-date">${formatCardDate(m.startsAt)}</div>
+          <div class="mc-title">${opts.title ? opts.title : m.title ? `🏆 ${escapeHtml(m.title)}` : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Scrim No Rules`}
+            <div class="mc-date">${opts.date || formatCardDate(m.startsAt)}</div>
           </div>
 ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live</div>`
             : m.phase === 'held' ? `<div class="mc-phase held" title="${escapeHtml(m.heldReason || '')}">⏸ Beginn aufgeschoben</div>`
@@ -5685,7 +5860,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <span class="mc-tag">${escapeHtml(m.region)}</span>
           <span class="mc-tag mode">${escapeHtml(m.mode)}</span>
           ${m.teamSize > 1 ? `<span class="mc-tag">👥 Team (${m.teamSize})</span>` : ''}
-          ${m.tournament ? `<span class="mc-tag">${tournamentTag(m.tournament)}</span>` : ''}
+          ${m.tournament && !opts.series ? `<span class="mc-tag">${tournamentTag(m.tournament)}</span>` : ''}
         </div>
         <div class="mc-stats">
           <div class="mc-stat time">
@@ -5720,7 +5895,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           ${m.tournament && m.tournament.format === 'qualifier' ? `
           <div class="mc-pool">
             <span class="lbl">${t('QUALIFIKATION')}</span>
-            <span class="val">🎟️ ${t('Top {n} → Finale', {n: m.tournament.qualifyPerGame || 2})}</span>
+            <span class="val">🎟️ ${opts.series ? t('{n} Finalplätze', {n: qualifierSpots(m.tournament)}) : t('Top {n} → Finale', {n: m.tournament.qualifyPerGame || 2})}</span>
           </div>` : `
           <div class="mc-pool">
             <span class="lbl">PREISPOOL</span>
@@ -5728,7 +5903,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           </div>`}
         </div>
 
-        <div class="mc-breakdown">
+        ${opts.series ? seriesCardDetails(m) : `        <div class="mc-breakdown">
           <div class="mc-breakdown-title">Preisverteilung <span class="mc-breakdown-mode">${m.teamSize > 1 ? 'pro Team' : 'pro Spieler'}</span></div>
           <div class="breakdown-table">
             ${cardPrizeTiers(m.breakdown).map(t => `<div class="row ${t.startP === 1 ? 'top1' : ''} ${t.endP <= 3 ? 'podium' : ''} ${t.fullRow ? 'full' : ''}"><span class="place">${t.startP === t.endP ? `Platz ${t.startP}` : `Platz ${t.startP}–${t.endP}`}</span><span class="credits">${t.credits}<span class="credit-icon"></span></span></div>`).join('')}
@@ -5736,12 +5911,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="mc-split-note">${escapeHtml(prizeSplitNote(m.teamSize, (m.breakdown || {})[1] || 0))}</div>
         </div>
 
-        <button class="mc-join" data-view-round="${m.tournament ? m.tournament.currentRoundId : m.id}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : 'Scrim-Runde anschauen →')}</button>
+`}
+        <button class="mc-join" data-view-round="${m.tournament ? m.tournament.currentRoundId : m.id}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (opts.cta || 'Scrim-Runde anschauen →'))}</button>
       </div>
     `;
-    }).join('');
+  }
 
-    grid.querySelectorAll('.mc-join').forEach(btn => {
+  function bindMatchCards(root){
+    root.querySelectorAll('[data-go-tournaments]').forEach(b => b.addEventListener('click', () => showView('tournaments')));
+    root.querySelectorAll('.mc-join').forEach(btn => {
       btn.addEventListener('click', async () => {
         await openMatchDetail(parseInt(btn.dataset.viewRound, 10));
         // beendetes Turnier: gleich die Gesamtwertung zeigen
@@ -5779,6 +5957,183 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       i = j+1;
     }
     return tiers;
+  }
+
+  // ---------- Reiter "Turniere": Serien (Qualifier-Tage + Finale) und Einzelturniere ----------
+  let lastListView = 'matches';
+  let tournamentList = [];
+  async function loadTournaments(){
+    const box = document.getElementById('tz-list');
+    if(!tournamentList.length) box.innerHTML = `<div class="tz-loading">${t('Turniere werden geladen …')}</div>`;
+    try {
+      const res = await fetch('/api/matches?status=tournaments');
+      tournamentList = (await res.json()).matches || [];
+    } catch(e){ tournamentList = []; }
+    renderTournaments();
+  }
+
+  const tzTime = s => new Date(String(s).replace(' ', 'T') + 'Z');
+  const tzClock = s => tzTime(s).toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'});
+  const tzDay = (s, withWeekday) => tzTime(s).toLocaleDateString(UI_LOCALE, withWeekday ? {weekday:'short', day:'2-digit', month:'2-digit'} : {day:'2-digit', month:'2-digit'});
+  const tzDone = m => m.phase === 'finished' || m.phase === 'cancelled';
+  const tzEuro = n => `${n} €`;
+
+  function renderTournaments(){
+    const box = document.getElementById('tz-list');
+    const groups = new Map();
+    tournamentList.forEach(m => {
+      const s = (m.tournament && m.tournament.series) || {id: 'r' + m.id, role: 'single'};
+      if(!groups.has(s.id)) groups.set(s.id, {series: s, items: []});
+      groups.get(s.id).items.push(m);
+    });
+    const all = [...groups.values()];
+    const firstOpen = g => g.items.filter(m => !tzDone(m)).map(m => String(m.startsAt)).sort()[0] || '9';
+    const series = all.filter(g => g.series.role !== 'single').sort((a, b) => firstOpen(a).localeCompare(firstOpen(b)));
+    const singles = all.filter(g => g.series.role === 'single').sort((a, b) => firstOpen(a).localeCompare(firstOpen(b)));
+    const upcoming = all.filter(g => g.items.some(m => !tzDone(m))).length;
+    document.getElementById('tz-count').textContent = upcoming;
+    document.getElementById('tz-count-label').textContent = upcoming === 1 ? t('anstehendes Turnier') : t('anstehende Turniere');
+    if(!all.length){
+      box.innerHTML = `<div class="profile-empty lg">
+          <div class="profile-empty-icon-circle">🏆</div>
+          <div class="profile-empty-title">${t('Gerade keine Turniere')}</div>
+          <div class="profile-empty-sub">${t('Neue Turniere erscheinen hier, sobald sie angekündigt sind. Bis dahin: ab in die Free Scrims!')}</div>
+        </div>`;
+      return;
+    }
+    box.innerHTML = series.map(seriesBlockHtml).join('')
+      + (singles.length ? `${series.length ? `<div class="tz-divider"><span>${t('Weitere Turniere')}</span></div>` : ''}${singles.map(singleBlockHtml).join('')}` : '');
+    bindMatchCards(box);
+  }
+
+  function seriesBlockHtml(g){
+    const quals = g.items.filter(m => m.tournament.format === 'qualifier')
+      .sort((a, b) => (a.tournament.series.dayNo || 0) - (b.tournament.series.dayNo || 0));
+    const final = g.items.find(m => m.tournament.format === 'final');
+    const ref = final || quals[0];
+    const teamWord = ref.teamSize === 2 ? t('Duos') : ref.teamSize === 3 ? t('Trios') : t('Spieler');
+    const perGame = (quals[0] && quals[0].tournament.qualifyPerGame) || 2;
+    const finalDays = final ? [...new Set(final.tournament.gameTimes.map(s => tzDay(s)))] : [];
+    const qualDates = quals.map(m => tzDay(m.startsAt));
+    const pool = final ? final.prizePool : 0;
+    const winPrize = final ? (final.tournament.gameWinPrize || 0) : 0;
+    const free = g.items.every(m => !m.entryFee);
+    // Sonderregeln (z. B. Tag 5 und 6: im 1. Spiel die Top 3)
+    const special = {};
+    quals.forEach(m => Object.entries(m.tournament.qualifyOverrides || {}).forEach(([game, n]) => {
+      const key = `${game}|${n}`;
+      (special[key] = special[key] || []).push(m.tournament.series.dayNo);
+    }));
+    const specialText = Object.entries(special).map(([key, days]) => {
+      const [game, n] = key.split('|');
+      return t('An Quali-Tag {d} kommen im {g}. Spiel die Top {n} {w} weiter.', {d: days.join(' & '), g: game, n, w: teamWord});
+    }).join(' ');
+    const tiers = final ? Object.entries(final.breakdown || {}).map(([p, v]) => [parseInt(p, 10), v]).sort((a, b) => a[0] - b[0]) : [];
+    const medal = p => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏆';
+    const finalSpan = finalDays.length ? finalDays.join(' + ') : t('folgt');
+    return `<section class="tz-series">
+      <div class="tz-hero">
+        <div class="tz-hero-main">
+          <div class="tz-eyebrow">${t('TURNIERSERIE')} · ${escapeHtml((ref.region || 'EU'))} · ${escapeHtml(TEAM_SIZE_LABELS[ref.teamSize] || 'Solo')}</div>
+          <h2 class="tz-title">🏆 ${escapeHtml(g.series.title || t('Turnier'))}</h2>
+          <p class="tz-lead">${t('Spiel einen der Qualifier-Tage, hol dir mit deinem Team einen Finalplatz und kämpf im Finale um das Preisgeld.')}</p>
+          <div class="tz-chips">
+            ${free ? `<span class="tz-chip green">🎟️ ${t('Teilnahme gratis')}</span>` : ''}
+            <span class="tz-chip">📅 ${t('{n} Qualifier-Tage', {n: quals.length})}</span>
+            <span class="tz-chip">👑 ${t('Finale {d}', {d: finalSpan})}</span>
+          </div>
+        </div>
+        ${pool ? `<div class="tz-pool"><span class="lbl">${t('PREISGELD')}</span><b>${tzEuro(pool)}</b><small>${t('im Finale')}</small></div>` : ''}
+      </div>
+
+      <div class="tz-steps">
+        <div class="tz-step"><span class="n">1</span><div><b>${t('Quali-Tag wählen')}</b><small>${qualDates.length ? `${qualDates[0]} – ${qualDates[qualDates.length - 1]}` : ''} · ${t('je {n} Spiele', {n: (quals[0] && quals[0].tournament.games) || 4})}</small></div></div>
+        <div class="tz-step"><span class="n">2</span><div><b>${t('Finalplatz sichern')}</b><small>${t('Top {n} {w} jedes Spiels', {n: perGame, w: teamWord})}</small></div></div>
+        <div class="tz-step"><span class="n">3</span><div><b>${t('Finale spielen')}</b><small>${finalSpan}${final ? ' · ' + t('{n} Spiele', {n: final.tournament.games}) : ''}</small></div></div>
+      </div>
+
+      <div class="tz-rules">
+        <div class="tz-rule"><span>✅</span><p>${t('Jedes Spiel wird einzeln gewertet – die Top {n} {w} jedes Spiels sind direkt im Finale.', {n: perGame, w: teamWord})}${specialText ? ` <b class="tz-hl">${specialText}</b>` : ''}</p></div>
+        <div class="tz-rule"><span>🔁</span><p>${t('Schon qualifiziert? Dann musst du die restlichen Spiele nicht mehr spielen – nicht geschafft? Einfach am nächsten Quali-Tag wieder anmelden.')}</p></div>
+      </div>
+
+      ${tiers.length ? `<div class="tz-prizes">
+        ${tiers.map(([p, v]) => `<div class="tz-prize ${p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : ''}"><span class="m">${medal(p)}</span><span class="p">${t('{p}. Platz', {p})}</span><b>${tzEuro(v)}</b><small>${ref.teamSize > 1 ? t('pro Team') : ''}</small></div>`).join('')}
+        ${winPrize ? `<div class="tz-prize win"><span class="m">🏁</span><span class="p">${t('Jeder Spielsieg')}</span><b>+${tzEuro(winPrize)}</b><small>${t('in allen {n} Finalspielen', {n: final.tournament.games})}</small></div>` : ''}
+      </div>` : ''}
+
+      <div class="tz-sub"><h3>${t('Qualifier-Tage')}</h3><span class="tz-sub-count">${quals.length}</span></div>
+      <div class="tz-grid">${quals.map(m => matchCardHtml(m, {series: true, title: t('Quali-Tag {n}', {n: m.tournament.series.dayNo}), cta: t('Quali-Tag ansehen & anmelden →')})).join('')}</div>
+
+      ${final ? `<div class="tz-sub"><h3>${t('Finale')}</h3><span class="tz-sub-note">${t('Nur für Qualifizierte – du wirst automatisch angemeldet')}</span></div>
+      <div class="tz-grid tz-grid-final">${matchCardHtml(final, {series: true, title: `👑 ${t('Finale')}`, date: `${finalSpan} · ${t('ab {c}', {c: tzClock(final.startsAt) + UI_CLOCK_SUFFIX})}`, cta: t('Finale ansehen →')})}</div>` : ''}
+    </section>`;
+  }
+
+  function singleBlockHtml(g){
+    const m = g.items[0];
+    const tn = m.tournament || {};
+    const fmtText = tn.format === 'qualifier' ? t('Qualifier') : tn.format === 'final' ? t('Finale') : t('Gesamtwertung');
+    return `<section class="tz-series tz-single">
+      <div class="tz-hero sm">
+        <div class="tz-hero-main">
+          <div class="tz-eyebrow">${t('TURNIER')} · ${escapeHtml(m.region || 'EU')} · ${escapeHtml(TEAM_SIZE_LABELS[m.teamSize] || 'Solo')}</div>
+          <h2 class="tz-title">🏆 ${escapeHtml(m.title || t('Turnier'))}</h2>
+          <div class="tz-chips">
+            ${!m.entryFee ? `<span class="tz-chip green">🎟️ ${t('Teilnahme gratis')}</span>` : ''}
+            <span class="tz-chip">📅 ${formatCardDate(m.startsAt)}</span>
+            <span class="tz-chip">🎮 ${t('{n} Spiele', {n: tn.games || 1})} · ${fmtText}</span>
+          </div>
+        </div>
+        ${m.prizePool ? `<div class="tz-pool"><span class="lbl">${t('PREISGELD')}</span><b>${tzEuro(m.prizePool)}</b><small>${t('in Tokens (= €)')}</small></div>` : ''}
+      </div>
+      <div class="tz-grid tz-grid-single">${g.items.map(x => matchCardHtml(x, {cta: t('Turnier ansehen & anmelden →')})).join('')}</div>
+    </section>`;
+  }
+
+  function qualifierSpots(tn){
+    const ov = tn.qualifyOverrides || {};
+    let sum = 0;
+    for(let g = 1; g <= (tn.games || 0); g++) sum += ov[g] || tn.qualifyPerGame || 2;
+    return sum;
+  }
+
+  // Karte im Turnier-Reiter: statt der Preisverteilung der Spielplan.
+  function seriesCardDetails(m){
+    const tn = m.tournament;
+    const times = tn.gameTimes || [];
+    if(tn.format === 'final'){
+      const byDay = [];
+      times.forEach((s, i) => {
+        const d = tzDay(s, true);
+        let day = byDay.find(x => x.d === d);
+        if(!day) byDay.push(day = {d, games: []});
+        day.games.push({no: i + 1, at: s});
+      });
+      return `<div class="mc-breakdown tz-plan">
+        <div class="mc-breakdown-title">${t('Spielplan')} <span class="mc-breakdown-mode">${t('{n} Spiele · Gesamtwertung', {n: times.length})}</span></div>
+        ${byDay.map(day => `<div class="tz-day"><span class="tz-day-d">${day.d}</span><div class="tz-day-games">${day.games.map(g => `<span class="tz-g ${g.no <= (tn.gamesDone || 0) ? 'done' : ''}">${t('Spiel {n}', {n: g.no})} · ${tzClock(g.at)}</span>`).join('')}</div></div>`).join('')}
+        ${tn.gameWinPrize ? `<div class="mc-split-note">🏁 ${t('+{p} € für den Sieger jedes Spiels', {p: tn.gameWinPrize})}</div>` : ''}
+      </div>`;
+    }
+    const base = tn.qualifyPerGame || 2;
+    const ov = tn.qualifyOverrides || {};
+    const word = m.teamSize === 2 ? t('Duos') : m.teamSize === 3 ? t('Trios') : '';
+    return `<div class="mc-breakdown tz-plan">
+      <div class="mc-breakdown-title">${t('Spiele des Tages')} <span class="mc-breakdown-mode">${t('jedes einzeln gewertet')}</span></div>
+      <div class="tz-games">
+        ${times.map((s, i) => {
+          const n = ov[i + 1] || base;
+          const done = i + 1 <= (tn.gamesDone || 0);
+          return `<div class="tz-game ${n > base ? 'plus' : ''} ${done ? 'done' : ''}">
+            <span class="no">${t('Spiel {n}', {n: i + 1})}</span>
+            <span class="at">${done ? '✓' : tzClock(s)}</span>
+            <span class="q">${t('Top {n}', {n})}${word ? ' ' + word : ''}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="mc-split-note">🎟️ ${t('Die Besten jedes Spiels → direkt ins Finale')}</div>
+    </div>`;
   }
 
   // ---------- Turnier mit mehreren Spielen: Reiter mit Gesamtwertung ----------
@@ -5889,7 +6244,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
               <span class="tn-rank r${Math.min(x.place, 3)}">${x.place}</span>
               <span>${escapeHtml(x.name || '')}${isTeam ? `<small class="tn-members">${(x.members || []).map(mm => escapeHtml(mm.username || '')).join(' · ')}</small>` : ''}</span>
             </div>`).join('')
-          : `<div class="tn-sub">${g.status === 'completed' ? t('Niemand neu qualifiziert') : g.status === 'cancelled' ? '' : t('Top {n} qualifizieren sich', {n: tn.qualifyPerGame})}</div>`}
+          : `<div class="tn-sub">${g.status === 'completed' ? t('Niemand neu qualifiziert') : g.status === 'cancelled' ? '' : t('Top {n} qualifizieren sich', {n: (tn.qualifyOverrides || {})[g.gameNo] || tn.qualifyPerGame})}</div>`}
       </div>`;
     };
     document.getElementById('matchdetail-tournament').innerHTML = `
@@ -5897,7 +6252,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="tn-head">
           <div>
             <div class="tn-title">🎟️ ${escapeHtml(tn.title || 'Qualifier')}</div>
-            <div class="tn-sub">${t('Jedes Spiel zählt einzeln: Die besten {n} {who} jedes Spiels ziehen direkt ins Finale ein.', {n: tn.qualifyPerGame, who: isTeam ? 'Teams' : 'Spieler'})}
+            <div class="tn-sub">${t('Jedes Spiel zählt einzeln: Die besten {n} {who} jedes Spiels ziehen direkt ins Finale ein.', {n: tn.qualifyPerGame, who: isTeam ? 'Teams' : 'Spieler'})}${Object.keys(tn.qualifyOverrides || {}).length ? ' ' + Object.entries(tn.qualifyOverrides).map(([g, n]) => t('In Spiel {g} sogar die Top {n}.', {g, n})).join(' ') : ''}
               ${tn.finalId ? ` → <a href="#" data-tn-final style="color:var(--gold);">👑 ${escapeHtml(tn.finalTitle || t('Finale'))}</a>` : ''}</div>
           </div>
         </div>
@@ -6014,9 +6369,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('matchdetail-subtitle').textContent = '';
     document.getElementById('matchdetail-stats').innerHTML = '';
     const btn = document.getElementById('matchdetail-join-btn');
-    btn.textContent = 'Zurück zu Free Scrims';
+    btn.textContent = lastListView === 'tournaments' ? 'Zurück zu den Turnieren' : 'Zurück zu Free Scrims';
     btn.disabled = false;
-    btn.onclick = () => showView('matches');
+    btn.onclick = () => showView(lastListView || 'matches');
   }
 
   // Verdeckte Spielerliste (unter 30 Anmeldungen) -- mit 1 Snipe sichtbar machen.
@@ -6128,7 +6483,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
     document.getElementById('matchdetail-stats').innerHTML = `
       ${m.tournament && m.tournament.format === 'qualifier'
-        ? `<div class="md-stat-card"><div class="md-stat-icon">🎟️</div><div class="md-stat-value" style="font-size:16px;">${t('Top {n} je Spiel', {n: m.tournament.qualifyPerGame || 2})}</div><div class="md-stat-label">${t('→ FINALE')}</div></div>`
+        ? `<div class="md-stat-card"><div class="md-stat-icon">🎟️</div><div class="md-stat-value" style="font-size:16px;">${t('Top {n} je Spiel', {n: m.tournament.qualifyThisGame || m.tournament.qualifyPerGame || 2})}</div><div class="md-stat-label">${t('→ FINALE')}</div></div>`
         : `<div class="md-stat-card"><div class="md-stat-icon">🏆</div><div class="md-stat-value">${m.prizePool}</div><div class="md-stat-label">PREISPOOL</div></div>`}
       <div class="md-stat-card"><div class="md-stat-icon">👥</div><div class="md-stat-value">${playerCountLabel(m)}</div><div class="md-stat-label">SPIELER</div></div>
       <div class="md-stat-card"><div class="md-stat-icon">🎮</div><div class="md-stat-value" style="font-size:16px;">${escapeHtml(m.mode)}</div><div class="md-stat-label">MODUS</div></div>
@@ -6233,14 +6588,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       document.getElementById('matchdetail-split-note-2').textContent = '';
       document.getElementById('matchdetail-prize-tiers').innerHTML = `<div class="md-tier-row t1">
           <span class="icon">🎟️</span>
-          <span class="label">${t('Top {n} jedes Spiels', {n: tn.qualifyPerGame || 2})}</span>
+          <span class="label">${tn.qualifyThisGame && tn.qualifyThisGame !== tn.qualifyPerGame ? t('Top {n} in diesem Spiel', {n: tn.qualifyThisGame}) : t('Top {n} jedes Spiels', {n: tn.qualifyPerGame || 2})}</span>
           <span class="val">${t('→ Finale')}</span>
         </div>
         <p class="tn-sub" style="margin-top:10px;">${tn.finalId
           ? t('Im Qualifier gibt es kein Preisgeld. Die Qualifizierten spielen im Finale „{f}“ um {p} Tokens.', {f: escapeHtml(tn.finalTitle || t('Finale')), p: tn.finalPrizePool || 0})
           : t('Im Qualifier gibt es kein Preisgeld – die Qualifizierten spielen im Finale um das Preisgeld.')}</p>`;
       document.getElementById('matchdetail-top-pool').textContent = tn.finalPrizePool || 0;
-      document.getElementById('matchdetail-top-prizes').innerHTML = `<div class="md-prize-row"><span class="md-prize-tag gold">${t('Top {n} je Spiel', {n: tn.qualifyPerGame || 2})}</span><span class="v">${t('→ Finale')}</span></div>`;
+      document.getElementById('matchdetail-top-prizes').innerHTML = `<div class="md-prize-row"><span class="md-prize-tag gold">${t('Top {n} je Spiel', {n: tn.qualifyThisGame || tn.qualifyPerGame || 2})}</span><span class="v">${t('→ Finale')}</span></div>`;
     } else
     document.getElementById('matchdetail-prize-tiers').innerHTML = tiers.map((t,i) => `
       <div class="md-tier-row ${i===0?'t1':i===1?'t2':i===2?'t3':''}">
@@ -6249,6 +6604,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <span class="val"><span class="credit-icon"></span> ${t.credits}</span>
       </div>
     `).join('');
+    if(m.tournament && m.tournament.format !== 'qualifier' && m.tournament.gameWinPrize){
+      document.getElementById('matchdetail-prize-tiers').insertAdjacentHTML('beforeend', `
+      <div class="md-tier-row">
+        <span class="icon">🏁</span>
+        <span class="label">${t('Sieger jedes Spiels')}</span>
+        <span class="val">+ <span class="credit-icon"></span> ${m.tournament.gameWinPrize}</span>
+      </div>
+      <p class="tn-sub" style="margin-top:10px;">${t('Zusätzlich zur Gesamtwertung bekommt der Sieger jedes einzelnen Spiels {p} Tokens (= €) – jedes Spiel zählt bis zum Schluss.', {p: m.tournament.gameWinPrize})}</p>`);
+    }
 
     const myPlacementWrap = document.getElementById('matchdetail-my-placement-wrap');
     if(m.status === 'completed' && myLeaderboardEntry){
@@ -6435,7 +6799,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
   }
 
-  document.getElementById('matchdetail-back-btn').addEventListener('click', () => showView('matches'));
+  document.getElementById('matchdetail-back-btn').addEventListener('click', () => showView(lastListView || 'matches'));
   // Match-Schlüssel: auf der Seite nur verdeckt (•••), der Knopf kopiert den echten Code.
   let currentMatchCode = null;
   let matchCodeTimer = null;
@@ -6996,7 +7360,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     banner.hidden = false;
   }
   const homeTourneyBanner = document.getElementById('home-tourney-banner');
-  const openHomeTourney = () => { if(homeTourneyRoundId != null) openMatchDetail(homeTourneyRoundId); };
+  const openHomeTourney = () => showView('tournaments');
   homeTourneyBanner.addEventListener('click', openHomeTourney);
   homeTourneyBanner.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openHomeTourney(); } });
   loadHomeHighlights();
@@ -7253,6 +7617,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const res = await fetch('/api/dropmaps');
       if(!res.ok) return;
       dropmapState = await res.json();
+      // Neue Season: Dropmaps werden überarbeitet -> Hinweis statt Karten
+      document.getElementById('dm-paused').hidden = !dropmapState.paused;
+      document.getElementById('dmx-wrap').hidden = !!dropmapState.paused;
       renderDropmaps();
     } catch(e){}
   }
@@ -7436,7 +7803,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   loadDropmaps();
 
   // ---------- View switching ----------
-  const views = ['home','matches','matchdetail','history','profile','redeem','myplan','dropmaps','referrals','settings','spclient'];
+  const views = ['home','matches','tournaments','matchdetail','history','profile','redeem','myplan','dropmaps','referrals','settings','spclient'];
   // ---------- Menü (drei Balken) für schmale Fenster ----------
   function setMenu(open){
     document.getElementById('app-sidebar').classList.toggle('open', open);
@@ -7452,6 +7819,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === name));
     document.querySelector('.main').scrollTo({top:0, behavior:'instant'});
     window.scrollTo({top:0, behavior:'instant'});
+    if(name === 'matches' || name === 'tournaments') lastListView = name;
+    if(name === 'matchdetail') document.querySelectorAll(`.nav-item[data-view="${lastListView}"]`).forEach(el => el.classList.add('active'));
+    if(name === 'tournaments') loadTournaments();
     if(name === 'spclient'){ loadClientDevices(); loadClientAvailability(); }
     if(name === 'redeem') loadGuthabenPlans();
     if(name === 'history') loadMatchHistory();

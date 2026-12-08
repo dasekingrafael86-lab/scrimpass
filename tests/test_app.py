@@ -3829,6 +3829,29 @@ def test_tournament_points_kills_and_prizes(app_module, client):
     assert db_one(app_module, "SELECT credits FROM users WHERE id='p2'")["credits"] == 35
 
 
+def test_game_win_prize_on_top_of_overall_standings(app_module, client):
+    rid, t = _make_tournament(app_module, client)
+    ids = [r["id"] for r in t["rounds"]]
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/tournaments/{t['id']}", json={"gameWinPrize": 10})
+    assert res.status_code == 200, res.get_json()
+    out = res.get_json()["tournament"]
+    assert out["gameWinPrize"] == 10 and out["prizePool"] == 110 + 4 * 10
+    card = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert card["tournament"]["gameWinPrize"] == 10 and card["prizePool"] == 150
+    order = [("p1", "p2", "p3"), ("p2", "p1", "p3"), ("p2", "p3", "p1"), ("p2", "p1", "p3")]
+    for gid, places in zip(ids, order):
+        assert client.post(f"/api/admin/matches/{gid}/results",
+                           json={"placements": [{"userId": u, "placement": i + 1} for i, u in enumerate(places)]}).status_code == 200
+    # p2: Gesamtplatz 1 (50) + 3 Spielsiege (30); p1: Platz 2 (35) + 1 Spielsieg (10); p3: Platz 3 (25)
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p2'")["credits"] == 80
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p1'")["credits"] == 45
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p3'")["credits"] == 25
+    # Unsinnige Beträge werden abgelehnt
+    res = client.post(f"/api/admin/tournaments/{t['id']}", json={"gameWinPrize": 2000})
+    assert res.status_code == 400
+
+
 def test_cash_cup_points_table(app_module):
     pts = app_module.CASH_CUP_PLACEMENT_POINTS
     assert (pts[1], pts[2], pts[3], pts[4], pts[5], pts[10], pts[50]) == (60, 53, 49, 47, 46, 41, 1)
@@ -7402,3 +7425,69 @@ def test_bank_withdraw_converts_tokens_in_one_step(app_module, client):
     res = client.post("/api/payout/request", json={"amountCents": 1250, "method": "bank", "fromTokens": True})
     assert res.status_code == 200, res.get_json()
     assert res.get_json()["convertedTokens"] == 8 and res.get_json()["guthabenCents"] == 50
+
+
+# ---------------------------------------------------------------------------
+# Let's-Max-Format: Turnier-Übersicht, Sonderregel je Spiel, Dropmaps-Pause
+# ---------------------------------------------------------------------------
+def _series(app_module, client):
+    """Finale + 2 Qualifier-Tage (Duo); Tag 2 mit Top 3 in Spiel 1."""
+    login_as(client, "admin_test_user")
+    f = client.post("/api/admin/matches", json={"startsAt": iso(timedelta(days=9)), "teamSize": 2, "maxPlayers": 100,
+                                                "minPlayers": 1, "entryFee": 0, "title": "Serie · Finale",
+                                                "prizeBreakdown": "70, 50, 20"}).get_json()
+    ft = client.post(f"/api/admin/matches/{f['id']}/make-tournament",
+                     json={"format": "final", "games": 6, "intervalMinutes": 35}).get_json()["tournament"]
+    days = []
+    for n in (1, 2):
+        r = client.post("/api/admin/matches", json={"startsAt": iso(timedelta(days=n)), "teamSize": 2, "maxPlayers": 100,
+                                                    "minPlayers": 2, "entryFee": 0, "title": f"Serie · Quali Tag {n}"}).get_json()
+        qt = client.post(f"/api/admin/matches/{r['id']}/make-tournament",
+                         json={"format": "qualifier", "games": 4, "qualifyPerGame": 2, "finalId": ft["id"]}).get_json()["tournament"]
+        days.append((r["id"], qt))
+    res = client.post(f"/api/admin/tournaments/{days[1][1]['id']}", json={"qualifyOverrides": "1:3"})
+    assert res.status_code == 200, res.get_json()
+    return ft, days
+
+
+def test_tournament_list_groups_series(app_module, client):
+    ft, days = _series(app_module, client)
+    matches = client.get("/api/matches?status=tournaments").get_json()["matches"]
+    series = {m["id"]: m["tournament"]["series"] for m in matches}
+    assert series[days[0][0]] == {"id": f"s{ft['id']}", "title": "Serie", "role": "qualifier", "dayNo": 1, "days": 2,
+                                  "finalId": ft["id"]}
+    assert series[days[1][0]]["dayNo"] == 2
+    day2 = next(m for m in matches if m["id"] == days[1][0])
+    assert day2["tournament"]["qualifyOverrides"] == {"1": 3} and day2["tournament"]["qualifyThisGame"] == 3
+    final = next(m for m in matches if m["tournament"]["format"] == "final")
+    assert final["tournament"]["series"]["role"] == "final" and len(final["tournament"]["gameTimes"]) == 6
+
+
+def test_qualify_override_lets_top3_through_in_game_one(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 2)
+    q = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/tournaments/{q['id']}", json={"qualifyOverrides": "1:3"}).status_code == 200
+    teams = _duos(app_module, q, ["A", "B", "C", "D", "E"])
+    rounds = [r["id"] for r in q["rounds"]]
+    _finish_game(app_module, q["id"], rounds[0], {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}, teams)
+    assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["B"][1]) | set(teams["C"][1])
+    # Wer qualifiziert ist, kann sich nicht für einen weiteren Qualifier desselben Finales anmelden
+    q2 = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    owner = teams["A"][1][0]
+    link_epic(app_module, owner, _epic(owner))
+    login_as(client, owner)
+    res = client.post(f"/api/matches/{q2['rounds'][0]['id']}/join", json={"teamId": teams["A"][0]})
+    assert res.status_code == 400 and res.get_json()["code"] == "already_qualified"
+    # Unsinnige Sonderregel wird abgelehnt
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/tournaments/{q2['id']}", json={"qualifyOverrides": "1:x"}).status_code == 400
+
+
+def test_dropmaps_paused_blocks_unlocks(app_module, client):
+    app_module.DROPMAPS_PAUSED = True
+    make_user(app_module, "dm1", credits=50)
+    login_as(client, "dm1")
+    assert client.get("/api/dropmaps").get_json()["paused"] is True
+    res = client.post("/api/dropmaps/random")
+    assert res.status_code == 503 and res.get_json()["code"] == "dropmaps_paused"

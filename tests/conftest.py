@@ -30,6 +30,8 @@ def app_module(tmp_path, monkeypatch):
     # Die meisten Tests schicken keine Client-Version mit -- Versionssperre aus;
     # die Tests dafür schalten sie gezielt ein (MIN_CLIENT_VERSION).
     monkeypatch.setenv("MIN_CLIENT_VERSION", "")
+    # Dropmaps-Pause (neue Season) gilt in den Tests nicht -- ihr eigener Test schaltet sie ein.
+    monkeypatch.setenv("DROPMAPS_PAUSED", "0")
 
     sys.modules.pop("app", None)
     import app as appmod  # frisch importiert: BASE_DIR zeigt auf work_dir, init_db() läuft neu

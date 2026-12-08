@@ -639,12 +639,13 @@
             <div class="match-title">${FORMAT_ICON[t.format] || '🏆'} ${escapeHtml(t.title || 'Turnier')} ${formatPill(t.format)}<span class="team-size-pill">#${t.id} · ${t.games} Spiel${t.games === 1 ? '' : 'e'} · ${t.teamSize === 2 ? 'Duo' : t.teamSize === 3 ? 'Trio' : 'Solo'}</span>${t.reload ? '<span class="team-size-pill" style="background:rgba(70,224,138,0.15); color:#46e08a;">♻️ Reload</span>' : ''}</div>
             <div class="match-meta">${t.format === 'qualifier'
               ? `Top ${t.qualifyPerGame} je Spiel → ${t.finalTitle ? `Finale „${escapeHtml(t.finalTitle)}“ (#${t.finalId})` : '<b style="color:#f0b429;">noch kein Finale verknüpft</b>'} · ${(t.qualified || []).length} qualifiziert`
-              : `Preispool ${t.prizePool} Tokens (= €) · ${t.killPoints} Punkte pro Kill`} · ${g1 ? g1.playerCount : 0} ${t.format === 'final' ? 'qualifiziert/angemeldet' : 'angemeldet'}${t.settled ? ' · ✓ ausgewertet' : ''}</div>
+              : `Preispool ${t.prizePool} Tokens (= €)${t.gameWinPrize ? ` (inkl. ${t.gameWinPrize} € je Spielsieg)` : ''} · ${t.killPoints} Punkte pro Kill`} · ${g1 ? g1.playerCount : 0} ${t.format === 'final' ? 'qualifiziert/angemeldet' : 'angemeldet'}${t.settled ? ' · ✓ ausgewertet' : ''}</div>
           </div>
         </div>
         <div class="form-row" style="margin-top:12px;">
           <div class="field"><label>TURNIERNAME</label><input type="text" id="t-title-${t.id}" value="${escapeHtml(t.title || '')}" maxlength="80"></div>
           <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>PREISE PRO PLATZ (TOKENS = €)</label><input type="text" id="t-prizes-${t.id}" value="${Object.keys(t.prizes).sort((a, b) => a - b).map(k => t.prizes[k]).join(', ')}"></div>
+          <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>+ PREIS PRO SPIELSIEG (€)</label><input type="number" id="t-winprize-${t.id}" min="0" max="1000" value="${t.gameWinPrize || 0}" title="Zusätzlich zur Gesamtwertung: der Sieger jedes einzelnen Spiels bekommt diesen Betrag"></div>
           <div class="field" ${t.format === 'qualifier' ? 'hidden' : ''}><label>PUNKTE PRO KILL</label><input type="number" id="t-kill-${t.id}" min="0" max="50" value="${t.killPoints}"></div>
           <div class="field"><label>SPIELMODUS</label>
             <select id="t-mode-${t.id}" data-t-mode="${t.id}" data-orig="${t.reload ? 'reload' : 'br'}" ${t.games_detail.some(g => g.status !== 'open') ? 'disabled title="Nur änderbar, bevor das erste Spiel gespielt ist"' : ''}>
@@ -663,6 +664,7 @@
           </div>
           ${t.format === 'qualifier' ? `
           <div class="field"><label>QUALIFIZIERTE PRO SPIEL</label><input type="number" id="t-perGame-${t.id}" min="1" max="20" value="${t.qualifyPerGame}"></div>
+          <div class="field"><label>ABWEICHEND (SPIEL:ANZAHL)</label><input type="text" id="t-overrides-${t.id}" placeholder="z. B. 1:3" value="${Object.entries(t.qualifyOverrides || {}).map(([g, n]) => `${g}:${n}`).join(', ')}" title="Einzelne Spiele mit mehr/weniger Qualifizierten, z. B. 1:3 = in Spiel 1 die Top 3"></div>
           <div class="field"><label>FINALE</label><select id="t-final-${t.id}" data-final-select data-current="${t.finalId || ''}"></select></div>` : ''}
         </div>
         ${qualifiedBlock(t)}
@@ -760,10 +762,12 @@
       title: v('title').trim(), prizeBreakdown: v('prizes').trim(), killPoints: v('kill'),
       startsAt: localToUtc(v('start')), intervalMinutes: v('interval'), registrationClosesAt: localToUtc(v('closes')),
       minPlayers: v('min'), reservedSlots: v('reserved'), placementPoints: v('points').trim(), codes,
-      gameMode: v('mode'), format: v('format'),
+      gameMode: v('mode'), format: v('format'), gameWinPrize: v('winprize'),
     };
     const perGame = document.getElementById(`t-perGame-${id}`);
     if(perGame) payload.qualifyPerGame = perGame.value;
+    const overrides = document.getElementById(`t-overrides-${id}`);
+    if(overrides) payload.qualifyOverrides = overrides.value.trim();
     const finalSel = document.getElementById(`t-final-${id}`);
     if(finalSel) payload.finalId = finalSel.value || null;
     const fmtSel = document.getElementById(`t-format-${id}`);

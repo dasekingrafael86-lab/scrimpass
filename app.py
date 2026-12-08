@@ -596,6 +596,53 @@ def tournament_prizes(trow):
         return {}
 
 
+def qualify_overrides(trow):
+    """{spiel_nr: anzahl} -- Spiele eines Qualifiers mit abweichender Zahl Qualifizierter."""
+    raw = trow["qualify_overrides"] if trow is not None and "qualify_overrides" in trow.keys() else None
+    try:
+        return {int(k): int(v) for k, v in json.loads(raw or "{}").items() if 1 <= int(v) <= 20}
+    except (ValueError, TypeError):
+        return {}
+
+
+def qualify_count(trow, game_no):
+    """Wie viele Teams (Solo: Spieler) sich in diesem Spiel qualifizieren."""
+    return qualify_overrides(trow).get(game_no or 1, max(1, trow["qualify_per_game"] or 2))
+
+
+def parse_qualify_overrides(value):
+    """Admin-Eingabe "1:3, 4:1" oder {"1": 3} -> {1: 3, 4: 1}. ValueError bei Unsinn."""
+    if value in (None, "", {}):
+        return {}
+    if isinstance(value, dict):
+        items = value.items()
+    else:
+        items = [part.split(":") for part in str(value).replace(";", ",").split(",") if part.strip()]
+    out = {}
+    for item in items:
+        k, v = item if not isinstance(item, list) or len(item) == 2 else (None, None)
+        if k is None:
+            raise ValueError("overrides")
+        k, v = int(str(k).strip()), int(str(v).strip())
+        if not (1 <= k <= 10 and 1 <= v <= 20):
+            raise ValueError("overrides")
+        out[k] = v
+    return out
+
+
+def game_win_prize(trow):
+    """Preisgeld für den Sieger jedes einzelnen Spiels (0 = keins; nie im Qualifier)."""
+    if trow is None or "game_win_prize" not in trow.keys() or tournament_format(trow) == "qualifier":
+        return 0
+    return max(0, trow["game_win_prize"] or 0)
+
+
+def tournament_prize_pool(conn, trow):
+    """Gesamtpreisgeld: Gesamtwertung plus Spielsieg-Preise aller nicht abgesagten Spiele."""
+    played = sum(1 for g in tournament_games(conn, trow["id"]) if g["status"] != "cancelled")
+    return sum(tournament_prizes(trow).values()) + game_win_prize(trow) * played
+
+
 def tournament_games(conn, tid):
     return conn.execute(
         "SELECT * FROM scrim_rounds WHERE tournament_id = ? ORDER BY game_no ASC", (tid,)
@@ -669,9 +716,13 @@ def tournament_standings(conn, trow):
     rows = [r for r in entries.values() if not r["banned"]]
     rows.sort(key=lambda r: (-r["total"], -r["wins"], -r["kills"], r["best"] or 999, r["username"] or ""))
     prizes = tournament_prizes(trow)
+    win_prize = game_win_prize(trow)
     for i, r in enumerate(rows, start=1):
         r["rank"] = i
-        r["prize"] = prizes.get(i, 0)
+        # Gesamtwertung plus je gewonnenem Spiel der Spielsieg-Preis
+        r["placePrize"] = prizes.get(i, 0)
+        r["winPrize"] = win_prize * r["wins"]
+        r["prize"] = r["placePrize"] + r["winPrize"]
         owner_id = owners.get(r["teamId"])
         ids = sorted(r["members"], key=lambda uid: (uid != owner_id, uid))
         # Team-Preisgeld gleichmäßig auf die Mitglieder, ein Rest der Reihe nach ab dem Owner
@@ -743,12 +794,12 @@ def process_qualifier(conn, trow):
     Unterschiede ab (z. B. nach einer Admin-Korrektur), solange das Finale noch
     nicht begonnen hat. Committet nicht."""
     tid = trow["id"]
-    per_game = max(1, trow["qualify_per_game"] or 2)
     taken, taken_users = qualifier_entrants_elsewhere(conn, trow)
     target = {}
     for g in tournament_games(conn, tid):
         if g["status"] != "completed":
             continue
+        per_game = qualify_count(trow, g["game_no"])
         n = 0
         known_above = 0
         for place, entrant, team_id, users, name, banned in _game_entrants(conn, g):
@@ -828,6 +879,19 @@ def process_qualifier(conn, trow):
                                 f"Finale qualifiziert. Fragen? Melde dich über den Support.")
     # Qualifizierte spielen die übrigen, noch nicht begonnenen Qualifier-Spiele nicht mehr.
     drop_qualified_from_later_games(conn, tid)
+
+
+def already_qualified_for_final(conn, trow, user_ids):
+    """Ist einer dieser Spieler über einen Qualifier desselben Finales schon qualifiziert?"""
+    if tournament_format(trow) != "qualifier" or not trow["final_id"]:
+        return False
+    wanted = set(user_ids)
+    for q in conn.execute(
+            "SELECT q.user_ids FROM tournament_qualifications q JOIN tournaments t ON t.id = q.qualifier_id "
+            "WHERE t.final_id = ?", (trow["final_id"],)).fetchall():
+        if wanted & set(json.loads(q["user_ids"])):
+            return True
+    return False
 
 
 def drop_qualified_from_later_games(conn, tid):
@@ -983,6 +1047,7 @@ def tournament_format_fields(conn, trow):
         fg = tournament_games(conn, final["id"]) if final else []
         out.update({
             "qualifyPerGame": trow["qualify_per_game"] or 2,
+            "qualifyOverrides": qualify_overrides(trow),
             "finalId": final["id"] if final else None, "finalTitle": final["title"] if final else None,
             "finalRoundId": fg[0]["id"] if fg else None,
             "finalStartsAt": fg[0]["starts_at"] if fg else None,
@@ -1002,7 +1067,8 @@ def tournament_public(conn, trow, include_standings=False):
     out = {
         "id": trow["id"], "title": trow["title"], "games": trow["games"], "killPoints": trow["kill_points"],
         "placementPoints": {int(k): v for k, v in json.loads(trow["placement_json"]).items()},
-        "prizes": tournament_prizes(trow), "prizePool": sum(tournament_prizes(trow).values()),
+        "prizes": tournament_prizes(trow), "prizePool": tournament_prize_pool(conn, trow),
+        "gameWinPrize": game_win_prize(trow),
         "settled": bool(trow["settled_at"]),
         "rounds": [{"id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"]} for g in games],
         "teamSize": (games[0]["team_size"] or 1) if games else 1,
@@ -1032,6 +1098,8 @@ def round_slot_counts(conn, round_row):
     return counts.get(1, 0), counts.get(0, 0)
 
 
+# Beendete Turniere bleiben so lange in der Turnier-Übersicht stehen.
+TOURNAMENT_LIST_KEEP = timedelta(days=10)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
 OPEN_LIST_KEEP_FINISHED = timedelta(minutes=30)
 
@@ -1119,7 +1187,27 @@ def qualifier_final_card(conn, trow):
         return {}
     fg = tournament_games(conn, final["id"])
     return {"finalId": final["id"], "finalTitle": final["title"], "finalRoundId": fg[0]["id"] if fg else None,
-            "finalPrizePool": sum(tournament_prizes(final).values())}
+            "finalPrizePool": tournament_prize_pool(conn, final), "finalGameWinPrize": game_win_prize(final)}
+
+
+def tournament_series(conn, trow):
+    """Turnierserie (Qualifier-Tage + Finale) für die Turnier-Übersicht:
+    {id, title, role, dayNo, days, finalId}. Einzelturniere: role 'single'.
+    Der Serienname ist der Titel des Finales vor " · " (z. B. "Let's Max Turnier")."""
+    fmt = tournament_format(trow)
+    final_id = trow["id"] if fmt == "final" else (trow["final_id"] if fmt == "qualifier" else None)
+    final = conn.execute("SELECT * FROM tournaments WHERE id = ?", (final_id,)).fetchone() if final_id else None
+    if not final:
+        return {"id": f"t{trow['id']}", "title": trow["title"], "role": "single", "dayNo": None, "days": 0,
+                "finalId": None}
+    quals = conn.execute(
+        "SELECT t.id FROM tournaments t JOIN scrim_rounds r ON r.tournament_id = t.id AND COALESCE(r.game_no, 1) = 1 "
+        "WHERE t.final_id = ? ORDER BY r.starts_at, t.id", (final["id"],)).fetchall()
+    ids = [q["id"] for q in quals]
+    title = (final["title"] or "Turnier").split(" · ")[0].strip()
+    return {"id": f"s{final['id']}", "title": title, "role": fmt,
+            "dayNo": ids.index(trow["id"]) + 1 if trow["id"] in ids else None, "days": len(ids),
+            "finalId": final["id"]}
 
 
 def tournament_card_fields(conn, row):
@@ -1138,6 +1226,11 @@ def tournament_card_fields(conn, row):
         "tournament": {"id": trow["id"], "title": trow["title"], "games": trow["games"], "gameNo": row["game_no"],
                        "killPoints": trow["kill_points"], "format": tournament_format(trow),
                        "qualifyPerGame": trow["qualify_per_game"] or 2,
+                       "qualifyThisGame": qualify_count(trow, row["game_no"]),
+                       "qualifyOverrides": qualify_overrides(trow),
+                       "gameWinPrize": game_win_prize(trow),
+                       "series": tournament_series(conn, trow),
+                       "gameTimes": [g["starts_at"] for g in games if g["status"] != "cancelled"],
                        **qualifier_final_card(conn, trow),
                        "firstRoundId": games[0]["id"],
                        "currentRoundId": current["id"], "currentGameNo": current["game_no"],
@@ -1145,7 +1238,7 @@ def tournament_card_fields(conn, row):
                        "settled": bool(trow["settled_at"]),
                        # ab dem Start von Spiel 1 kann niemand mehr dazukommen
                        "started": parse_iso(games[0]["starts_at"]) <= datetime.now(timezone.utc)},
-        "prizePool": sum(prizes.values()), "breakdown": prizes,
+        "prizePool": tournament_prize_pool(conn, trow), "breakdown": prizes,
     }
 
 
@@ -1578,7 +1671,12 @@ def init_db():
     # 'final' (nur Qualifizierte, Gesamtwertung mit Preisgeld).
     for ddl in ("ALTER TABLE tournaments ADD COLUMN format TEXT NOT NULL DEFAULT 'points'",
                 "ALTER TABLE tournaments ADD COLUMN qualify_per_game INTEGER NOT NULL DEFAULT 2",
-                "ALTER TABLE tournaments ADD COLUMN final_id INTEGER"):
+                "ALTER TABLE tournaments ADD COLUMN final_id INTEGER",
+                # Zusätzliches Preisgeld für den Sieger jedes einzelnen Spiels (Tokens = €),
+                # damit im Finale auch ohne Chance auf die Top 3 jedes Spiel zählt.
+                "ALTER TABLE tournaments ADD COLUMN game_win_prize INTEGER NOT NULL DEFAULT 0",
+                # Qualifier: abweichende Zahl Qualifizierter für einzelne Spiele, JSON {"1": 3}
+                "ALTER TABLE tournaments ADD COLUMN qualify_overrides TEXT"):
         try:
             conn.execute(ddl)
         except sqlite3.OperationalError:
@@ -5566,7 +5664,7 @@ def stripe_webhook():
 def api_matches():
     user_id = session.get("user_id")
     status_filter = request.args.get("status", "open")
-    if status_filter not in ("open", "completed", "mine"):
+    if status_filter not in ("open", "completed", "mine", "tournaments"):
         status_filter = "open"
     if status_filter == "mine" and not user_id:
         return jsonify({"error": "Bitte melde dich an.", "matches": []}), 401
@@ -5597,6 +5695,19 @@ def api_matches():
                                  r["starts_at"] if phases[r["id"]] not in past else "",
                                  "" if phases[r["id"]] not in past else
                                  _neg_ts(r["completed_at"] or r["cancelled_at"] or r["starts_at"])))
+    elif status_filter == "tournaments":
+        # Turnier-Übersicht: alle Turniere (eine Karte je Turnier bzw. Qualifier-Tag),
+        # beendete noch TOURNAMENT_LIST_KEEP lang -- so sieht man in einer Serie auch
+        # die schon gespielten Qualifier-Tage.
+        rows = []
+        for row in conn.execute(
+                "SELECT * FROM scrim_rounds WHERE COALESCE(game_no, 1) = 1 AND tournament_id IS NOT NULL "
+                "ORDER BY starts_at ASC").fetchall():
+            phase, ended = round_phase(conn, row, now)
+            if phase == "cancelled" or (phase == "finished" and (not ended or now - ended > TOURNAMENT_LIST_KEEP)):
+                continue
+            phases[row["id"]], ended_at[row["id"]] = phase, ended
+            rows.append(row)
     else:
         # Offene Runden + laufende/eben beendete: eine Runde (bzw. ein Turnier)
         # bleibt sichtbar, bis OPEN_LIST_KEEP_FINISHED nach ihrem Ende vergangen ist.
@@ -5902,6 +6013,11 @@ def api_matches_join(round_id):
             "code": "epic_not_linked",
         }), 400
 
+    if team_size <= 1 and final_trow is not None and already_qualified_for_final(conn, final_trow, [user_id]):
+        conn.close()
+        return jsonify({"error": "Du bist schon fürs Finale qualifiziert – weitere Qualifier brauchst du nicht mehr.",
+                        "code": "already_qualified"}), 400
+
     if team_size <= 1:
         via_invite, slot_error = claim_round_slot(conn, round_row)
         if slot_error:
@@ -5952,6 +6068,10 @@ def api_matches_join(round_id):
     if len(member_ids) != team_size:
         conn.close()
         return jsonify({"error": "Dein Team ist nicht voll und einsatzbereit."}), 400
+    if final_trow is not None and already_qualified_for_final(conn, final_trow, member_ids):
+        conn.close()
+        return jsonify({"error": "Ihr seid schon fürs Finale qualifiziert – weitere Qualifier-Tage braucht ihr nicht mehr.",
+                        "code": "already_qualified"}), 400
 
     via_invite, slot_error = claim_round_slot(conn, round_row, team_size)
     if slot_error:
@@ -9384,6 +9504,19 @@ def dropmap_preview_image(filename):
     return send_from_directory(STATIC_DIR / "media" / "dropmaps", filename)
 
 
+# Neue Fortnite-Season: Dropmaps werden überarbeitet -- solange kann niemand
+# welche freischalten (die Seite zeigt einen Hinweis). Wieder freigeben: Standard
+# hier auf "0" setzen oder auf Render die Umgebungsvariable DROPMAPS_PAUSED=0.
+DROPMAPS_PAUSED = os.environ.get("DROPMAPS_PAUSED", "1") != "0"
+DROPMAPS_PAUSED_MSG = "Wegen der neuen Season werden gerade neue Dropmaps erstellt – sie sind bald wieder verfügbar."
+
+
+@app.before_request
+def _dropmaps_paused_guard():
+    if DROPMAPS_PAUSED and request.method == "POST" and request.path.startswith("/api/dropmaps/"):
+        return jsonify({"error": DROPMAPS_PAUSED_MSG, "code": "dropmaps_paused"}), 503
+
+
 @app.route("/api/dropmaps")
 @optional_login
 def api_dropmaps():
@@ -9398,7 +9531,7 @@ def api_dropmaps():
     rentals = {} if via_plan else active_dropmap_rentals(conn, user_id)
     conn.close()
     return jsonify({
-        "cost": DROPMAP_COST, "randomCost": RANDOM_DROPMAP_COST, "viaPlan": via_plan,
+        "cost": DROPMAP_COST, "randomCost": RANDOM_DROPMAP_COST, "viaPlan": via_plan, "paused": DROPMAPS_PAUSED,
         "snipeCost": DROPMAP_SNIPE_COST, "snipeHours": DROPMAP_SNIPE_HOURS,
         "dropmaps": [
             {
@@ -10406,7 +10539,8 @@ def archive_rounds(conn, rounds, key=None):
     data = {
         "rounds": [{k: g[k] for k in ARCHIVE_ROUND_FIELDS} for g in rounds],
         "tournament": {k: trow[k] for k in ("title", "games", "kill_points", "placement_json", "prize_json",
-                                            "interval_minutes", "format", "qualify_per_game", "final_id")} if trow else None,
+                                            "interval_minutes", "format", "qualify_per_game", "final_id",
+                                            "game_win_prize", "qualify_overrides")} if trow else None,
         "participants": participants,
     }
     title = (trow["title"] if trow else None) or first["title"] or first["mode"]
@@ -10433,9 +10567,10 @@ def restore_from_archive(conn, data, start):
     if t:
         tid = conn.execute(
             "INSERT INTO tournaments (title, games, kill_points, placement_json, prize_json, interval_minutes, format, "
-            "qualify_per_game, final_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "qualify_per_game, game_win_prize, qualify_overrides, final_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (t["title"], t["games"], t["kill_points"], t["placement_json"], t["prize_json"], t["interval_minutes"] or 35,
-             t.get("format") or "points", t.get("qualify_per_game") or 2,
+             t.get("format") or "points", t.get("qualify_per_game") or 2, t.get("game_win_prize") or 0,
+             t.get("qualify_overrides"),
              t.get("final_id") if t.get("final_id") and conn.execute(
                  "SELECT 1 FROM tournaments WHERE id = ? AND format = 'final'", (t.get("final_id"),)).fetchone() else None),
         ).lastrowid
@@ -10725,6 +10860,10 @@ def api_admin_tournament_update(tid):
         reload = parse_game_mode(data.get("gameMode"), is_reload(g1))
         fmt = data.get("format") or tournament_format(trow)
         per_game = int(data["qualifyPerGame"]) if data.get("qualifyPerGame") not in (None, "") else (trow["qualify_per_game"] or 2)
+        overrides = parse_qualify_overrides(data["qualifyOverrides"]) if "qualifyOverrides" in data \
+            else qualify_overrides(trow)
+        win_prize = int(data["gameWinPrize"]) if data.get("gameWinPrize") not in (None, "") \
+            else (trow["game_win_prize"] or 0)
         final_id = trow["final_id"]
         if "finalId" in data:
             final_id = int(data["finalId"]) if data["finalId"] not in (None, "", 0, "0") else None
@@ -10768,17 +10907,22 @@ def api_admin_tournament_update(tid):
         if fmt == "points" and len(games) < 2:
             conn.close()
             return jsonify({"error": "Eine Gesamtwertung braucht mindestens 2 Spiele."}), 400
-    if per_game != (trow["qualify_per_game"] or 2) and conn.execute(
+    if (per_game != (trow["qualify_per_game"] or 2) or overrides != qualify_overrides(trow)) and conn.execute(
             "SELECT 1 FROM tournament_qualifications WHERE qualifier_id = ?", (tid,)).fetchone():
         conn.close()
         return jsonify({"error": "Die Zahl der Qualifizierten pro Spiel lässt sich nicht mehr ändern – es sind schon Teams qualifiziert."}), 400
+    if not (0 <= win_prize <= 1000):
+        conn.close()
+        return jsonify({"error": "Preis pro Spielsieg: 0–1000 Tokens."}), 400
     if fmt == "qualifier":
         prizes = {}
+        win_prize = 0
     conn.execute(
         "UPDATE tournaments SET title = ?, prize_json = ?, kill_points = ?, placement_json = ?, interval_minutes = ?, "
-        "format = ?, qualify_per_game = ? WHERE id = ?",
+        "format = ?, qualify_per_game = ?, game_win_prize = ?, qualify_overrides = ? WHERE id = ?",
         (title or None, json.dumps({str(k): v for k, v in (prizes or {}).items()}), kill_points,
-         json.dumps({str(k): v for k, v in placement.items()}), interval, fmt, per_game, tid),
+         json.dumps({str(k): v for k, v in placement.items()}), interval, fmt, per_game, win_prize,
+         json.dumps({str(k): v for k, v in overrides.items()}) if overrides else None, tid),
     )
     if fmt == "qualifier":
         link_error = link_qualifier_final(conn, conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone(),
