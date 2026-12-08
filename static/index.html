@@ -832,7 +832,8 @@
   .md-stat-label{font-size:11px; letter-spacing:.6px; color:var(--text-faint); font-weight:700;}
 
   .md-tabs{
-    display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
+    /* so viele gleich breite Spalten wie sichtbare Reiter (ausgeblendete zählen nicht) */
+    display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:6px;
     background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px;
     padding:6px; margin-bottom:26px;
   }
@@ -841,7 +842,9 @@
     color:var(--text-dim); cursor:pointer;
   }
   .md-tab.active{background:var(--gold); color:#ffffff; box-shadow:0 0 20px rgba(124,92,255,0.3);}
-  .md-tabs.has-tournament{grid-template-columns:repeat(4,1fr);}
+  .md-tab{display:flex; align-items:center; justify-content:center; line-height:1.25;}
+  .md-tab[hidden]{display:none;}
+  @media (max-width: 520px){ .md-tab{font-size:13px; padding:11px 6px;} }
   .tn-head{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:16px;}
   .tn-title{font-weight:800; font-size:18px;}
   .tn-sub{color:var(--text-dim); font-size:13.5px; margin-top:4px;}
@@ -903,30 +906,41 @@
   .qx-empty span{font-size:26px;} .qx-empty b{font-size:15px;} .qx-empty small{font-size:12.5px; color:var(--text-dim); max-width:420px; line-height:1.5;}
   /* Qualifier: Preise-Reiter */
   .qp-card .md-prizepool-box, .qp-card #matchdetail-split-note-2{display:none;}
-  .qp{display:flex; flex-direction:column; gap:14px;}
-  .qp-hero{display:flex; align-items:center; gap:14px; padding:16px 18px; border-radius:14px; border:1px solid rgba(124,92,255,0.35); background:radial-gradient(100% 140% at 0% 0%, rgba(124,92,255,0.18), transparent 60%), rgba(255,255,255,0.02);}
-  .qp-ic{width:46px; height:46px; flex-shrink:0; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:22px; background:linear-gradient(135deg,#7c5cff,#4f8bff);}
-  .qp-hero b{display:block; font-family:'Space Grotesk'; font-size:21px;}
-  .qp-hero small{display:block; font-size:13px; color:var(--text-dim); margin-top:2px; line-height:1.45;}
-  .qp-spots{display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px;}
-  .qp-spot{display:flex; flex-direction:column; align-items:center; gap:1px; padding:12px 8px; border-radius:12px; background:rgba(255,255,255,0.03); border:1px solid var(--border);}
-  .qp-spot span{font-size:11.5px; font-weight:800; color:var(--text-faint); letter-spacing:.3px;}
-  .qp-spot b{font-family:'Space Grotesk'; font-size:18px; color:var(--gold);}
-  .qp-spot small{font-size:11.5px; color:var(--text-faint);}
+  .md-card.qp-card{max-width:980px !important; padding:28px 30px;}
+  .qp-card > .md-card-title{font-size:19px; margin-bottom:20px;}
+  .qp{display:flex; flex-direction:column; gap:22px;}
+  .qp-hero{display:flex; align-items:center; gap:18px; padding:22px 24px; border-radius:16px; border:1px solid rgba(124,92,255,0.35); background:radial-gradient(100% 140% at 0% 0%, rgba(124,92,255,0.18), transparent 60%), rgba(255,255,255,0.02);}
+  .qp-ic{width:56px; height:56px; flex-shrink:0; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:26px; background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 10px 26px rgba(124,92,255,0.30);}
+  .qp-hero b{display:block; font-family:'Space Grotesk'; font-size:26px; letter-spacing:-0.3px;}
+  .qp-hero small{display:block; font-size:14px; color:var(--text-dim); margin-top:4px; line-height:1.5;}
+  .qp-spots{display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px;}
+  .qp-spot{display:flex; flex-direction:column; align-items:center; gap:4px; padding:18px 10px; border-radius:14px; background:rgba(255,255,255,0.03); border:1px solid var(--border);}
+  .qp-spot span{font-size:12px; font-weight:800; color:var(--text-faint); letter-spacing:.4px; text-transform:uppercase;}
+  .qp-spot b{font-family:'Space Grotesk'; font-size:24px; color:var(--gold);}
+  .qp-spot small{font-size:12.5px; color:var(--text-faint);}
   .qp-spot.plus{border-color:rgba(240,180,41,0.45); background:rgba(240,180,41,0.07);} .qp-spot.plus b{color:#f0b429;}
-  .qp-final{padding:16px; border-radius:14px; border:1px solid rgba(240,180,41,0.35); background:linear-gradient(180deg, rgba(240,180,41,0.07), transparent 60%);}
-  .qp-final-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; font-weight:800; font-size:14.5px;}
-  .qp-final-head b{font-family:'Space Grotesk'; font-size:22px; color:#f6c445;}
-  .qp-prizes{display:grid; grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); gap:8px;}
-  .qp-prize{display:flex; flex-direction:column; align-items:center; padding:10px 6px; border-radius:11px; background:rgba(0,0,0,0.18); border:1px solid var(--border);}
-  .qp-prize span{font-size:18px;} .qp-prize b{font-family:'Space Grotesk'; font-size:18px;} .qp-prize small{font-size:11px; color:var(--text-faint);}
+  .qp-final{padding:24px; border-radius:16px; border:1px solid rgba(240,180,41,0.35); background:linear-gradient(180deg, rgba(240,180,41,0.08), transparent 60%);}
+  .qp-final-head{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; font-weight:800; font-size:16px;}
+  .qp-final-head b{font-family:'Space Grotesk'; font-size:28px; color:#f6c445; white-space:nowrap;}
+  .qp-final-head span{min-width:0;}
+  .qp-prizes{display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:12px;}
+  .qp-prize{display:flex; flex-direction:column; align-items:center; gap:3px; padding:18px 8px; border-radius:14px; background:rgba(0,0,0,0.18); border:1px solid var(--border);}
+  .qp-prize span{font-size:24px;} .qp-prize b{font-family:'Space Grotesk'; font-size:24px;} .qp-prize small{font-size:12px; color:var(--text-faint);}
   .qp-prize.win{border-color:rgba(70,224,138,0.40);} .qp-prize.win b{color:#46e08a;}
   .md-team-split-note:empty{display:none;}
   .qp-mini{display:flex; flex-direction:column; gap:6px;}
   .qp-mini-row{display:flex; justify-content:space-between; gap:10px; padding:9px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border); font-size:13px;}
   .qp-mini-row span{color:var(--text-dim); font-weight:600;} .qp-mini-row b{color:var(--gold); font-size:12.5px;}
   .qp-mini-row.plus{border-color:rgba(240,180,41,0.40);} .qp-mini-row.plus b{color:#f0b429;}
-  .qp-note{display:block; margin-top:8px; font-size:11.5px; color:var(--text-faint);}
+  .qp-note{display:block; margin-top:12px; font-size:12px; color:var(--text-faint);}
+  @media (max-width: 640px){
+    .md-card.qp-card{padding:20px 16px;}
+    .qp{gap:16px;}
+    .qp-hero{padding:16px; gap:14px;} .qp-hero b{font-size:21px;} .qp-ic{width:46px; height:46px; font-size:22px;}
+    .qp-spots{grid-template-columns:repeat(2, 1fr); gap:8px;} .qp-spot{padding:14px 8px;} .qp-spot b{font-size:20px;}
+    .qp-final{padding:16px;} .qp-final-head b{font-size:22px;}
+    .qp-prizes{grid-template-columns:repeat(2, 1fr); gap:8px;} .qp-prize{padding:14px 6px;} .qp-prize b{font-size:20px;}
+  }
   @media (max-width: 520px){
     .qx-head{padding:16px;} .qx-title{font-size:21px;}
     .qx-tabs{grid-template-columns:repeat(2, 1fr);}
@@ -1396,6 +1410,11 @@
   .md-my-placement .md-lb-place{width:38px; height:38px; font-size:14.5px;}
   .md-my-placement.top1 .md-lb-place{background:var(--gold); color:#ffffff;}
   .md-my-placement-name{font-weight:700; font-size:15.5px;}
+  .qx-mine{padding:6px 6px 2px;}
+  .qx-mine .md-my-placement{margin-bottom:16px; cursor:default;}
+  .qx-mine-sub{font-size:12.5px; color:var(--text-dim); margin-top:2px;}
+  .qx-mine-q{border-color:rgba(240,180,41,0.45); background:linear-gradient(90deg, rgba(240,180,41,0.10), transparent 70%), var(--bg-elev);}
+  .tn-mine{cursor:default; margin-bottom:18px;}
 
   /* ---------- Leaderboard-Layout: Liste + Detail-Karte, beide fest in der Seite ---------- */
   .md-lb-layout{display:flex; align-items:flex-start; gap:20px;}
@@ -6290,7 +6309,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     tab.hidden = !m.tournament;
     tabs.classList.toggle('has-tournament', !!m.tournament);
     if(!m.tournament){
-      document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]').hidden = false;
+      const lbTab0 = document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]');
+      lbTab0.hidden = false;
+      lbTab0.textContent = t('Leaderboard');
       if(tab.classList.contains('active')) document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').click();
       return;
     }
@@ -6298,7 +6319,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     // der Spiel-Reiter zeigt nur das Ergebnis des einzelnen Spiels.
     const isFinal = m.tournament.format === 'final';
     const isQual = m.tournament.format === 'qualifier';
-    tab.textContent = isFinal ? t('🏆 Leaderboard') : isQual ? t('🎮 Spiele & Leaderboard') : t('🏆 Turnier');
+    tab.textContent = isFinal ? t('🏆 Leaderboard') : isQual ? t('Spiele & Leaderboard') : t('🏆 Turnier');
     const lbTab = document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]');
     lbTab.textContent = isFinal ? t('Ergebnis') : t('Leaderboard');
     // Qualifier: die Leaderboards aller Spiele stehen im Spiele-Reiter -- kein zweiter Reiter
@@ -6477,7 +6498,22 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         if(qualUsers.has(e.userId)) r.qualified = true;
       });
       rows.sort((a, b) => (a.place == null) - (b.place == null) || (a.place || 0) - (b.place || 0));
-      box.innerHTML = rows.map(r => `
+      const myRow = rows.find(r => r.me);
+      const myE = data && data.myLeaderboardEntry;
+      const mine = myRow ? `<div class="qx-mine">
+          <div class="md-lb-subhead">${t('Deine Platzierung')}</div>
+          <div class="md-my-placement ${myRow.place === 1 ? 'top1' : ''} ${myRow.qualified ? 'qx-mine-q' : ''}">
+            <div class="md-lb-place">${placeBadgeContent(myRow.place)}</div>
+            <div style="flex:1; min-width:0;">
+              <div class="md-my-placement-name">${escapeHtml(myRow.name || '')}</div>
+              ${myRow.place == null && myE ? ownIssueHint(myE, data.match, true)
+                : `<div class="qx-mine-sub">${myRow.qualified ? t('Damit bist du fürs Finale qualifiziert!') : t('Platz {p} in Spiel {g}', {p: myRow.place, g: g.gameNo})}</div>`}
+            </div>
+            ${myRow.qualified ? `<span class="qx-badge">🎟️ ${t('Finale')}</span>` : ''}
+          </div>
+          <div class="md-lb-subhead">${t('Leaderboard')}</div>
+        </div>` : '';
+      box.innerHTML = mine + rows.map(r => `
         <div class="qx-row ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
           <span class="qx-name"><b>${escapeHtml(r.name || '')}</b>${isTeam ? `<small>${r.members.map(escapeHtml).join(' · ')}</small>` : ''}</span>
@@ -6550,6 +6586,17 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <td class="num">${r.kills}</td>
         ${dayIdx === 'all' ? `<td class="num">${r.prize ? `<span class="tn-prize${t.settled ? '' : ' pending'}">${r.prize} €</span>` : ''}</td>` : ''}
       </tr>`).join('');
+    const myRow = rows.find(r => r.userId ? r.userId === me : (r.members || []).some(x => x.userId === me));
+    const myStand = myRow && anyResult ? `
+      <div class="md-lb-subhead" style="margin-top:4px;">${window.t('Dein Stand')}${dayIdx === 'all' ? '' : ' · ' + window.t('Tag {n}', {n: dayIdx + 1})}</div>
+      <div class="md-my-placement tn-mine ${myRow.rank === 1 ? 'top1' : ''}">
+        <div class="md-lb-place">${placeBadgeContent(myRow.rank)}</div>
+        <div style="flex:1; min-width:0;">
+          <div class="md-my-placement-name">${escapeHtml(myRow.username || '')}</div>
+          <div class="qx-mine-sub">${((myRow.wins || 0) === 1 ? window.t('{p} Punkte · 1 Sieg · {k} Kills', {p: myRow.total, k: myRow.kills || 0}) : window.t('{p} Punkte · {w} Siege · {k} Kills', {p: myRow.total, w: myRow.wins || 0, k: myRow.kills || 0}))}</div>
+        </div>
+        ${dayIdx === 'all' && myRow.prize ? `<span class="tn-prize${t.settled ? '' : ' pending'}">${myRow.prize} €</span>` : ''}
+      </div>` : '';
     const dayTabs = multiDay ? `<div class="tn-daytabs" role="tablist">
         ${days.map((day, i) => `<button type="button" class="tn-daytab ${dayIdx === i ? 'active' : ''}" data-tn-day="${i}">${window.t('Tag {n}', {n: i + 1})}<small>${day.d}</small></button>`).join('')}
         <button type="button" class="tn-daytab combined ${dayIdx === 'all' ? 'active' : ''}" data-tn-day="all">${window.t('Combined')}<small>${window.t('alle {n} Spiele', {n: allGames.length})}</small></button>
@@ -6566,6 +6613,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="tn-games">${games.map(gameBtn).join('')}</div>
         </div>
         ${dayTabs}
+        ${myStand}
         ${anyResult || rows.length ? `
         <div class="tn-table-wrap"><table class="tn-table">
           <thead><tr><th>PLATZ</th><th>${isTeam ? 'TEAM' : 'SPIELER'}</th><th class="num">${dayIdx === 'all' ? 'GESAMT' : window.t('TAG')}</th>${head}<th class="num">KILLS</th>${dayIdx === 'all' ? '<th class="num">PREIS</th>' : ''}</tr></thead>

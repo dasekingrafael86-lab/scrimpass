@@ -1570,7 +1570,7 @@ window.SP_I18N_EN = {
 "Platzierung braucht eine Bestätigung": "Placement needs confirmation",
 "Zu diesem Namen passen mehrere Spieler – bitte melde dich beim Support, damit wir bestätigen, dass das Konto deins ist.": "Several players match this name – please contact support so we can confirm the account is yours.",
 "🎟️ Finalplätze & Preise": "🎟️ Final spots & prizes",
-"🎮 Spiele & Leaderboard": "🎮 Games & leaderboard",
+"Spiele & Leaderboard": "Games & leaderboard",
 "Fürs Finale qualifiziert!": "Qualified for the final!",
 "Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.": "Game {g} · place {p} – you're automatically registered for the final.",
 "Du bist angemeldet": "You're registered",
@@ -1593,7 +1593,12 @@ window.SP_I18N_EN = {
 "Beträge pro {w}, im Team geteilt.": "Amounts per {w}, split within the team.",
 "Eine Anmeldung gilt für alle {n} Spiele dieses Quali-Tags.": "One registration covers all {n} games of this qualifier day.",
 "{w} für den Quali-Tag anmelden": "Register your {w} for the qualifier day",
-"Finalplätze": "Final spots"
+"Finalplätze": "Final spots",
+"Damit bist du fürs Finale qualifiziert!": "That qualifies you for the final!",
+"Platz {p} in Spiel {g}": "Place {p} in game {g}",
+"Dein Stand": "Your standing",
+"{p} Punkte · {w} Siege · {k} Kills": "{p} points · {w} wins · {k} kills",
+"{p} Punkte · 1 Sieg · {k} Kills": "{p} points · 1 win · {k} kills"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
