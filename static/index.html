@@ -6034,17 +6034,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         ${pool ? `<div class="tz-pool"><span class="lbl">${t('PREISGELD')}</span><b>${tzEuro(pool)}</b><small>${t('im Finale')}</small></div>` : ''}
       </div>
 
-      <div class="tz-steps">
-        <div class="tz-step"><span class="n">1</span><div><b>${t('Quali-Tag wählen')}</b><small>${qualDates.length ? `${qualDates[0]} – ${qualDates[qualDates.length - 1]}` : ''} · ${t('je {n} Spiele', {n: (quals[0] && quals[0].tournament.games) || 4})}</small></div></div>
-        <div class="tz-step"><span class="n">2</span><div><b>${t('Finalplatz sichern')}</b><small>${t('Top {n} {w} jedes Spiels', {n: perGame, w: teamWord})}</small></div></div>
-        <div class="tz-step"><span class="n">3</span><div><b>${t('Finale spielen')}</b><small>${finalSpan}${final ? ' · ' + t('{n} Spiele', {n: final.tournament.games}) : ''}</small></div></div>
-      </div>
-
-      <div class="tz-rules">
-        <div class="tz-rule"><span>✅</span><p>${t('Jedes Spiel wird einzeln gewertet – die Top {n} {w} jedes Spiels sind direkt im Finale.', {n: perGame, w: teamWord})}${specialText ? ` <b class="tz-hl">${specialText}</b>` : ''}</p></div>
-        <div class="tz-rule"><span>🔁</span><p>${t('Schon qualifiziert? Dann musst du die restlichen Spiele nicht mehr spielen – nicht geschafft? Einfach am nächsten Quali-Tag wieder anmelden.')}</p></div>
-      </div>
-
       ${tiers.length ? `<div class="tz-prizes">
         ${tiers.map(([p, v]) => `<div class="tz-prize ${p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : ''}"><span class="m">${medal(p)}</span><span class="p">${t('{p}. Platz', {p})}</span><b>${tzEuro(v)}</b><small>${ref.teamSize > 1 ? t('pro Team') : ''}</small></div>`).join('')}
         ${winPrize ? `<div class="tz-prize win"><span class="m">🏁</span><span class="p">${t('Jeder Spielsieg')}</span><b>+${tzEuro(winPrize)}</b><small>${t('in allen {n} Finalspielen', {n: final.tournament.games})}</small></div>` : ''}

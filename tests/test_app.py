@@ -7491,3 +7491,25 @@ def test_dropmaps_paused_blocks_unlocks(app_module, client):
     assert client.get("/api/dropmaps").get_json()["paused"] is True
     res = client.post("/api/dropmaps/random")
     assert res.status_code == 503 and res.get_json()["code"] == "dropmaps_paused"
+
+
+def test_qualified_team_is_removed_from_other_qualifier_days(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 2)
+    q1 = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    q2 = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    teams = _duos(app_module, q1, ["A", "B", "C"])
+    # Team A ist auch für Quali-Tag 2 angemeldet (alle Spiele)
+    tid_a, users_a = teams["A"]
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for u in users_a:
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status) VALUES (?, ?, 1, ?, 'accepted')",
+                     (q2["rounds"][0]["id"], u, tid_a))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    app_module.sync_tournament_entries(conn, q2["id"])
+    conn.commit(); conn.close()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", q2["rounds"][3]["id"])["c"] == 2
+    _finish_game(app_module, q1["id"], q1["rounds"][0]["id"], {"A": 1, "B": 2, "C": 3}, teams)
+    assert set(users_a) <= _final_entrants(app_module, final)
+    for r in q2["rounds"]:
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", r["id"])["c"] == 0

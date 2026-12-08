@@ -863,6 +863,8 @@ def process_qualifier(conn, trow):
         if final:
             register_qualification(conn, conn.execute(
                 "SELECT * FROM tournament_qualifications WHERE id = ?", (qid,)).fetchone())
+        # Platz in den übrigen Quali-Tagen desselben Finales wieder freigeben
+        drop_from_other_qualifiers(conn, trow, t["users"])
     for entrant, q in current.items():
         if entrant in target:
             continue
@@ -879,6 +881,47 @@ def process_qualifier(conn, trow):
                                 f"Finale qualifiziert. Fragen? Melde dich über den Support.")
     # Qualifizierte spielen die übrigen, noch nicht begonnenen Qualifier-Spiele nicht mehr.
     drop_qualified_from_later_games(conn, tid)
+
+
+def drop_from_other_qualifiers(conn, trow, user_ids):
+    """Wer sich qualifiziert hat, braucht die übrigen Quali-Tage desselben Finales
+    nicht mehr: seine Anmeldungen dort (bei Teams das ganze Team) werden entfernt,
+    Gebühren erstattet, der Platz wird frei. Nur Qualifier, die noch nicht begonnen
+    haben. Committet nicht."""
+    if not trow["final_id"] or not user_ids:
+        return
+    now = datetime.now(timezone.utc)
+    for q in conn.execute("SELECT * FROM tournaments WHERE final_id = ? AND id != ?",
+                          (trow["final_id"], trow["id"])).fetchall():
+        games = tournament_games(conn, q["id"])
+        if not games:
+            continue
+        first = games[0]
+        if first["status"] != "open" or parse_iso(first["starts_at"]) <= now:
+            continue
+        marks = ",".join("?" * len(user_ids))
+        rows = conn.execute(f"SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND user_id IN ({marks})",
+                            (first["id"], *user_ids)).fetchall()
+        if not rows:
+            continue
+        users = {r["user_id"] for r in rows}
+        # ganzes Team austragen (auch ein Mitglied, das nicht im qualifizierten Team stand)
+        for team_id in {r["team_id"] for r in rows if r["team_id"]}:
+            users.update(r["user_id"] for r in conn.execute(
+                "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?", (first["id"], team_id)).fetchall())
+        users = sorted(users)
+        refunded = refund_round_entries(conn, first["id"], users)
+        for uid in users:
+            refund_welcome_entry(conn, first["id"], uid)
+        conn.execute(f"DELETE FROM scrim_participants WHERE round_id = ? AND user_id IN ({','.join('?' * len(users))})",
+                     (first["id"], *users))
+        mirror_tournament_entry(conn, first)
+        for uid in users:
+            create_notification(
+                conn, uid, "qualified", f"{q['title'] or 'Qualifier'}: Anmeldung entfernt",
+                "Du bist schon fürs Finale qualifiziert – deshalb haben wir dich von diesem Quali-Tag abgemeldet "
+                "und deinen Platz freigegeben." + (" Deine Teilnahmegebühr wurde erstattet." if uid in refunded else ""),
+                link=f"round:{first['id']}")
 
 
 def already_qualified_for_final(conn, trow, user_ids):
