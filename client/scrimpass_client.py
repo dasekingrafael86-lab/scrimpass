@@ -80,7 +80,7 @@ FORTNITE_REPLAYS_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / 
 
 # Muss von Hand zu CLIENT_LATEST_VERSION in app.py passen und bei jedem neuen
 # Build hochgezählt werden -- siehe Service._check_version.
-CLIENT_VERSION = "1.0.7"
+CLIENT_VERSION = "1.0.8"
 # Mit jeder Anfrage mitgeschickt: der Server wertet Meldungen und Replays nur von
 # Clients ab seiner Mindestversion (MIN_CLIENT_VERSION in app.py).
 CLIENT_VERSION_HEADER = "X-ScrimPass-Client-Version"
@@ -124,6 +124,13 @@ REPLAY_WATCH_INTERVAL_SECONDS = 20
 REPLAY_NAME_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2})")
 # So weit dürfen die Uhrzeit im Dateinamen und die Anlegezeit der Datei auseinanderliegen.
 REPLAY_START_TOLERANCE = timedelta(minutes=3)
+# Fortnite legt die .replay-Datei schon beim Matchstart an. Läuft ein Match (auch
+# ein Pub-Match zum Aufwärmen) so lange, ohne dass eine Datei entstanden ist, ist
+# "Wiederholungen aufzeichnen" sehr wahrscheinlich aus -- dann sofort warnen, nicht
+# erst, wenn im Turnier ein Spiel ohne Wertung geblieben ist.
+REPLAY_RECORDING_CHECK_AFTER = timedelta(minutes=3)
+REPLAY_RECORDING_CHECK_MAX_AGE = timedelta(hours=2)
+REPLAY_OFF_RENOTIFY = timedelta(hours=6)
 
 # Ein Fortnite-Match zählt nur dann als Scrim-Runde, wenn es im Zeitfenster um
 # deren offizielle Startzeit beginnt — sonst würde jedes beliebige Match
@@ -640,6 +647,11 @@ class ApiClient:
         return self._request("POST", f"/api/client/matches/{round_id}/session",
                              json=self._match_fields(info, identity))
 
+    def replay_recording(self, recording):
+        """Meldet dem Server, ob Fortnite Wiederholungen aufzeichnet (Hinweis in der
+        Glocke auf scrimpass.com, falls nicht)."""
+        return self._request("POST", "/api/client/replay-recording", json={"recording": bool(recording)})
+
     def replay_needed(self, round_id, length_ms=None):
         """Vorab-Frage vor einem Upload: Braucht der Server dieses Replay noch?
         Ist das Match längst vollständig ausgewertet, spart das den Upload."""
@@ -820,6 +832,8 @@ class Service:
         self._uploaded = load_uploaded_names()   # Dateinamen, in Reihenfolge
         self._uploading = set()
         self._no_replay_notified = False
+        self._recording_checked = set()      # Matchbeginne, die schon geprüft sind
+        self._replay_off_notified_at = None
         # Erster Versions-Check nicht sofort beim Start (da ist das Tray-Icon im
         # Hauptthread evtl. noch nicht bereit), sondern nach ~2 Minuten.
         self._next_version_check = time.monotonic() + FIRST_VERSION_CHECK_AFTER_SECONDS
@@ -1107,8 +1121,57 @@ class Service:
                 uploaded += 1
         return uploaded
 
+    def check_replay_recording(self, now=None):
+        """Prüft für jedes kürzlich begonnene Match (auch außerhalb von Runden), ob
+        Fortnite dazu eine Replay-Datei angelegt hat. Gibt False zurück, wenn ein
+        Match ohne Aufnahme gefunden wurde, True bei Aufnahme, None ohne Befund."""
+        now = now or datetime.now(timezone.utc)
+        with self.tracker._lock:
+            matches = [begun for begun, _info in self.tracker.recent_matches]
+        verdict = None
+        for begun in matches:
+            if begun in self._recording_checked:
+                continue
+            age = now - begun
+            if age < REPLAY_RECORDING_CHECK_AFTER:
+                continue
+            self._recording_checked.add(begun)
+            if age > REPLAY_RECORDING_CHECK_MAX_AGE:
+                continue
+            since = begun.timestamp() - REPLAY_START_TOLERANCE.total_seconds()
+            try:
+                found = any(f.exists() and f.stat().st_mtime >= since for f in FORTNITE_REPLAYS_DIR.glob("*.replay"))
+            except OSError:
+                found = False
+            verdict = found if verdict is None else (verdict and found)
+        if verdict is False:
+            last = self._replay_off_notified_at
+            if last is None or now - last >= REPLAY_OFF_RENOTIFY:
+                self._replay_off_notified_at = now
+                log.warning("Match ohne Replay-Aufnahme erkannt -- 'Wiederholungen aufzeichnen' ist vermutlich aus.")
+                if self.on_notify:
+                    self.on_notify(
+                        "Wiederholungen sind aus!",
+                        "Fortnite zeichnet keine Wiederholungen auf. Ohne Aufnahme kann ScrimPass deine "
+                        "Platzierung (bei Duos gar nicht) werten. Einstellungen > Spiel > Wiederholungen > "
+                        "\"Wiederholungen aufzeichnen\" einschalten.")
+                try:
+                    self.api.replay_recording(False)
+                except AuthRevoked:
+                    raise
+                except Exception:
+                    log.debug("Replay-Status nicht gemeldet", exc_info=True)
+        return verdict
+
     def watch_replays(self):
         while True:
+            try:
+                self.check_replay_recording()
+            except AuthRevoked:
+                self.stop_callback()
+                return
+            except Exception:
+                log.exception("Unerwarteter Fehler bei der Replay-Prüfung")
             try:
                 self.scan_replays()
             except AuthRevoked:

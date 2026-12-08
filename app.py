@@ -823,7 +823,9 @@ def process_qualifier(conn, trow):
                     notify_admins(conn, "qualifier_gap", title_gap,
                                   f"In Spiel {g['game_no']} fehlen Platzierungen vor Platz {place} – solange vergibt "
                                   f"ScrimPass dort keine weiteren Finalplätze. Trag die fehlenden Platzierungen im "
-                                  f"Admin-Bereich nach (Ergebnisse des Spiels).", link=f"round:{g['id']}")
+                                  f"Admin-Bereich nach (Ergebnisse des Spiels). Waren die Plätze davor nicht angemeldete "
+                                  f"Spieler (z. B. Code weitergegeben)? Dann im Admin-Bereich beim Spiel auf "
+                                  f"„Lücken = Fremde“ klicken – die Angemeldeten rücken auf.", link=f"round:{g['id']}")
                 break
             target[entrant] = {"round_id": g["id"], "game_no": g["game_no"], "team_id": team_id,
                                "users": users, "name": name, "place": place}
@@ -920,12 +922,20 @@ def drop_from_other_qualifiers(conn, trow, user_ids):
         conn.execute(f"DELETE FROM scrim_participants WHERE round_id = ? AND user_id IN ({','.join('?' * len(users))})",
                      (first["id"], *users))
         mirror_tournament_entry(conn, first)
+        qualified = set(user_ids)
+        mate = conn.execute(f"SELECT username FROM users WHERE id IN ({','.join('?' * len(qualified))}) LIMIT 1",
+                            tuple(qualified)).fetchone()
         for uid in users:
+            if uid in qualified:
+                text = ("Du bist schon fürs Finale qualifiziert – deshalb haben wir dich von diesem Quali-Tag "
+                        "abgemeldet und den Platz freigegeben.")
+            else:
+                text = (f"Dein Teammate {(mate['username'] if mate else None) or ''} ist schon fürs Finale qualifiziert "
+                        f"– eure Team-Anmeldung für diesen Quali-Tag wurde deshalb zurückgezogen. Du kannst dich mit "
+                        f"einem anderen Team neu anmelden.")
             create_notification(
                 conn, uid, "qualified", f"{q['title'] or 'Qualifier'}: Anmeldung entfernt",
-                "Du bist schon fürs Finale qualifiziert – deshalb haben wir dich von diesem Quali-Tag abgemeldet "
-                "und deinen Platz freigegeben." + (" Deine Teilnahmegebühr wurde erstattet." if uid in refunded else ""),
-                link=f"round:{first['id']}")
+                text + (" Deine Teilnahmegebühr wurde erstattet." if uid in refunded else ""), link=f"round:{first['id']}")
 
 
 def already_qualified_for_final(conn, trow, user_ids):
@@ -2928,14 +2938,57 @@ def reset_after_reschedule(conn, round_id):
     conn.execute("DELETE FROM round_reminders_sent WHERE round_id = ?", (round_id,))
 
 
+# Liegen zwischen zwei aufeinanderfolgenden Spielen mehr als so viele Stunden, beginnt
+# ein neuer Spieltag (z. B. Finale 19.12. Spiel 1-3, 20.12. Spiel 4-6).
+PLAY_DAY_GAP = timedelta(hours=6)
+
+
+def play_day_blocks(games):
+    """{spiel_id: Blocknummer} -- Spiele eines Turniers, gruppiert nach Spieltag."""
+    out, block, prev = {}, 0, None
+    for g in sorted(games, key=lambda g: g["game_no"] or 1):
+        start = parse_iso(g["starts_at"])
+        if prev is not None and start - prev > PLAY_DAY_GAP:
+            block += 1
+        out[g["id"]] = block
+        prev = start
+    return out
+
+
+def tournament_schedule(games, new_start, interval):
+    """{spiel_id: neue Startzeit}: Spiel 1 beginnt bei new_start, die übrigen im Abstand
+    `interval` -- je Spieltag als eigener Block. Ein Finale über zwei Tage (19.12.
+    Spiel 1-3, 20.12. Spiel 4-6) bleibt so auf zwei Tage verteilt; der zweite Tag
+    behält seinen Abstand zu Spiel 1."""
+    games = sorted(games, key=lambda g: g["game_no"] or 1)
+    if not games:
+        return {}
+    g1_old = parse_iso(games[0]["starts_at"])
+    blocks = play_day_blocks(games)
+    out, day_first, pos = {}, {}, {}
+    for g in games:
+        d = blocks[g["id"]]
+        if d not in day_first:
+            day_first[d] = parse_iso(g["starts_at"])
+            pos[d] = 0
+        else:
+            pos[d] += 1
+        out[g["id"]] = new_start + (day_first[d] - g1_old) + timedelta(minutes=interval * pos[d])
+    return out
+
+
 def postpone_round_for_missing_code(conn, round_row):
     """Verschiebt eine Runde ohne Schlüssel um AUTO_POSTPONE; bei einem Turnier
     rücken alle späteren offenen Spiele mit. Angemeldete bekommen Bescheid."""
     shift = AUTO_POSTPONE
     affected = [round_row]
     if round_row["tournament_id"]:
-        affected = [g for g in tournament_games(conn, round_row["tournament_id"])
-                    if g["status"] == "open" and (g["game_no"] or 1) >= (round_row["game_no"] or 1)]
+        # nur die Spiele desselben Spieltags rücken mit (ein Finale-Tag 2 bleibt, wo er ist)
+        all_games = tournament_games(conn, round_row["tournament_id"])
+        blocks = play_day_blocks(all_games)
+        affected = [g for g in all_games
+                    if g["status"] == "open" and (g["game_no"] or 1) >= (round_row["game_no"] or 1)
+                    and blocks[g["id"]] == blocks[round_row["id"]]]
     for g in affected:
         conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?",
                      ((parse_iso(g["starts_at"]) + shift).strftime("%Y-%m-%d %H:%M:%S"), g["id"]))
@@ -7934,6 +7987,32 @@ def api_client_upload_replay(round_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/client/replay-recording", methods=["POST"])
+@client_required
+def api_client_replay_recording():
+    """Der SP-Client hat ein Match ohne Replay-Aufnahme bemerkt ("Wiederholungen
+    aufzeichnen" aus): Hinweis in der Glocke, höchstens alle 12 Stunden."""
+    data = request.get_json(silent=True) or {}
+    if data.get("recording") is not False:
+        return jsonify({"ok": True})
+    user_id = request.client_user_id
+    conn = get_db()
+    try:
+        recent = conn.execute(
+            "SELECT 1 FROM notifications WHERE user_id = ? AND type = 'replays_off' AND created_at >= ?",
+            (user_id, (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%d %H:%M:%S"))).fetchone()
+        if not recent:
+            create_notification(
+                conn, user_id, "replays_off", "Wiederholungen sind aus!",
+                "Dein SP-Client hat ein Match ohne Aufnahme bemerkt: In Fortnite ist „Wiederholungen aufzeichnen“ "
+                "vermutlich ausgeschaltet. Ohne Aufnahme können wir deine Platzierung nicht werten (bei Duos gar "
+                "nicht). Einstellungen → Spiel → Wiederholungen → „Wiederholungen aufzeichnen“ einschalten.")
+            conn.commit()
+        return jsonify({"ok": True})
+    finally:
+        conn.close()
+
+
 @app.route("/api/client/matches/<int:round_id>/replay-needed", methods=["POST"])
 @client_required
 def api_client_replay_needed(round_id):
@@ -10423,6 +10502,43 @@ def reschedule_from(conn, round_row, new_start, notify=True):
     return [g["id"] for g in games]
 
 
+@app.route("/api/admin/matches/<int:round_id>/close-gaps", methods=["POST"])
+@admin_required
+def api_admin_close_gaps(round_id):
+    """Abgeschlossenes Turnierspiel: Plätze, die keinem Angemeldeten gehören, waren
+    Nicht-Angemeldete (z. B. Code weitergegeben) -- die Angemeldeten rücken lückenlos
+    auf (Team-Spiele: je Team). Danach werden Gesamtwertung bzw. Finalplätze neu
+    berechnet. Bewusst nur auf Admin-Klick: ob eine Lücke ein Fremder oder ein
+    Angemeldeter ohne Client/Replay war, weiß nur, wer nachgesehen hat."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r or r["status"] != "completed" or not r["tournament_id"]:
+                return jsonify({"error": "Geht nur bei einem abgeschlossenen Turnierspiel."}), 400
+            team = (r["team_size"] or 1) > 1
+            rows = conn.execute("SELECT user_id, team_id, placement FROM scrim_participants "
+                                "WHERE round_id = ? AND status = 'accepted' AND placement IS NOT NULL", (round_id,)).fetchall()
+            groups = {}
+            for row in rows:
+                key = row["team_id"] if team and row["team_id"] is not None else row["user_id"]
+                g = groups.setdefault(key, {"place": row["placement"], "users": []})
+                g["place"] = min(g["place"], row["placement"])
+                g["users"].append(row["user_id"])
+            changed = 0
+            for rank, g in enumerate(sorted(groups.values(), key=lambda g: g["place"]), start=1):
+                if g["place"] != rank:
+                    changed += 1
+                for uid in g["users"]:
+                    conn.execute("UPDATE scrim_participants SET placement = ? WHERE round_id = ? AND user_id = ?",
+                                 (rank, round_id, uid))
+            settle_tournament_if_done(conn, r["tournament_id"])
+            conn.commit()
+            return jsonify({"ok": True, "changed": changed})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/restart-game", methods=["POST"])
 @admin_required
 def api_admin_match_restart_game(round_id):
@@ -10579,11 +10695,14 @@ def api_admin_matches_edit(round_id):
         if (r["game_no"] or 1) == 1 and parse_iso(starts_at) != parse_iso(r["starts_at"]):
             start = parse_iso(starts_at)
             interval = trow["interval_minutes"] or 35
-            for g in tournament_games(conn, r["tournament_id"]):
+            all_games = tournament_games(conn, r["tournament_id"])
+            # Plan aus den Zeiten VOR der Änderung (Spiel 1 ist schon neu gespeichert)
+            plan = tournament_schedule([dict(g, starts_at=r["starts_at"]) if g["id"] == round_id else g
+                                        for g in all_games], start, interval)
+            for g in all_games:
                 if g["id"] != round_id and g["status"] == "open":
-                    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (
-                        (start + timedelta(minutes=interval * ((g["game_no"] or 1) - 1))).strftime("%Y-%m-%d %H:%M:%S"),
-                        g["id"]))
+                    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?",
+                                 (plan[g["id"]].strftime("%Y-%m-%d %H:%M:%S"), g["id"]))
                     reset_after_reschedule(conn, g["id"])
     conn.commit()
     conn.close()
@@ -10894,13 +11013,13 @@ def api_admin_tournament_restore(tid):
         if not timedelta(0) <= lead <= timedelta(days=14):
             lead = timedelta(hours=1)
     closes = (start - lead).strftime("%Y-%m-%d %H:%M:%S") if lead is not None else None
+    plan = tournament_schedule(games, start, interval)
     for g in games:
         conn.execute(
             "UPDATE scrim_rounds SET status = 'open', cancelled_at = NULL, finished_at = NULL, completed_at = NULL, "
             "starts_at = ?, registration_closes_at = ?, match_code = NULL, match_code_set_at = NULL, "
             "replay_complete = 0, replay_total_players = NULL, replay_length_ms = NULL WHERE id = ?",
-            ((start + timedelta(minutes=interval * ((g["game_no"] or 1) - 1))).strftime("%Y-%m-%d %H:%M:%S"),
-             closes, g["id"]))
+            (plan[g["id"]].strftime("%Y-%m-%d %H:%M:%S"), closes, g["id"]))
         reset_after_reschedule(conn, g["id"])
     conn.execute("UPDATE tournaments SET settled_at = NULL WHERE id = ?", (tid,))
     g1 = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (g1["id"],)).fetchone()
@@ -11100,7 +11219,7 @@ def api_admin_tournament_update(tid):
     reschedule = start != parse_iso(g1["starts_at"]) or interval != (trow["interval_minutes"] or 35)
     if reschedule and any(g["status"] == "open" for g in games):
         first_open = min((g for g in games if g["status"] == "open"), key=lambda g: g["game_no"] or 1)
-        error = past_start_error(start + timedelta(minutes=interval * ((first_open["game_no"] or 1) - 1)))
+        error = past_start_error(tournament_schedule(games, start, interval)[first_open["id"]])
         if error:
             conn.rollback()
             conn.close()
@@ -11118,7 +11237,7 @@ def api_admin_tournament_update(tid):
                 # Alle Spiele stehen danach wieder im festen Abstand zu Spiel 1 --
                 # frühere automatische Verschiebungen sind damit aufgehoben.
                 sets.append("starts_at = ?")
-                args.append((start + timedelta(minutes=interval * ((g["game_no"] or 1) - 1))).strftime("%Y-%m-%d %H:%M:%S"))
+                args.append(tournament_schedule(games, start, interval)[g["id"]].strftime("%Y-%m-%d %H:%M:%S"))
                 reset_after_reschedule(conn, g["id"])
         if g["id"] == g1["id"]:
             sets.append("reserved_slots = ?")

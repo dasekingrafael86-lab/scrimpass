@@ -4152,9 +4152,11 @@ def test_postponing_a_tournament_game_moves_the_later_games(app_module, client):
     ids = [r["id"] for r in t["rounds"]]
     starts = [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", i)["starts_at"] for i in ids]
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-11)), ids[0]))
+    for n, i in enumerate(ids):        # das Turnier läuft gerade: Spiel 1 vor 11 Minuten, die übrigen im 35-Minuten-Takt
+        conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-11 + 35 * n)), i))
     conn.commit()
     conn.close()
+    starts = [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", i)["starts_at"] for i in ids]
     client.get("/api/matches")
     from datetime import datetime as _dt
     after = [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", i)["starts_at"] for i in ids]
@@ -7586,3 +7588,64 @@ def test_replay_from_overflow_lobby_is_replaced_by_the_main_lobby(app_module, cl
     assert db_one(app_module, "SELECT replay_session_id FROM scrim_rounds WHERE id=?", ids[0])["replay_session_id"] == _sid(5)
     parsed = {"ownPlacement": 1, "totalPlayers": 3, "eliminations": _elims([(81, 4), (5, 4)]), "sessionId": _sid(8)}
     assert _apply(app_module, ids[0], "p4", parsed)[0] == "no_match_found"
+
+
+def test_outsiders_on_top_block_the_qualifier_until_admin_closes_the_gaps(app_module, client):
+    # Code weitergegeben: fremde Duos auf Platz 1, 2 und 4 -> erst nichts vergeben, Admin bestätigt "Lücken = Fremde".
+    final = _make_format_tournament(app_module, client, "final", 2)
+    q = _make_format_tournament(app_module, client, "qualifier", 4, finalId=final["id"], qualifyPerGame=2)
+    teams = _duos(app_module, q, ["A", "B"])
+    g1 = q["rounds"][0]["id"]
+    _finish_game(app_module, q["id"], g1, {"A": 3, "B": 5}, teams)
+    assert _final_entrants(app_module, final) == set()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='qualifier_gap'")["c"] == 1
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{g1}/close-gaps")
+    assert res.status_code == 200 and res.get_json()["changed"] == 2
+    assert _final_entrants(app_module, final) == set(teams["A"][1]) | set(teams["B"][1])
+    # nur für abgeschlossene Turnierspiele
+    assert client.post(f"/api/admin/matches/{q['rounds'][1]['id']}/close-gaps").status_code == 400
+
+
+def test_two_day_final_keeps_its_days_when_rescheduled_or_postponed(app_module, client):
+    login_as(client, "admin_test_user")
+    day1 = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=18, minute=0, second=0, microsecond=0)
+    fmt = lambda d: d.strftime("%Y-%m-%d %H:%M:%S")
+    r = client.post("/api/admin/matches", json={"startsAt": fmt(day1), "teamSize": 2, "maxPlayers": 100, "minPlayers": 1,
+                                                "entryFee": 0, "title": "Serie · Finale"}).get_json()
+    t = client.post(f"/api/admin/matches/{r['id']}/make-tournament",
+                    json={"format": "final", "games": 6, "intervalMinutes": 35}).get_json()["tournament"]
+    ids = [g["id"] for g in sorted(t["rounds"], key=lambda g: g["gameNo"])]
+    for i, mins in ((3, 0), (4, 35), (5, 70)):
+        assert client.post(f"/api/admin/matches/{ids[i]}/edit",
+                           json={"startsAt": fmt(day1 + timedelta(days=1, minutes=mins))}).status_code == 200
+    starts = lambda: [parse_iso_t(db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", i)["starts_at"]) for i in ids]
+    # Start eine Stunde später + Abstand 40: beide Tage bleiben getrennt
+    res = client.post(f"/api/admin/tournaments/{t['id']}", json={"startsAt": fmt(day1 + timedelta(hours=1)), "intervalMinutes": 40})
+    assert res.status_code == 200, res.get_json()
+    s = starts()
+    assert [x - s[0] for x in s] == [timedelta(minutes=m) for m in (0, 40, 80)] + \
+        [timedelta(days=1, minutes=m) for m in (0, 40, 80)]
+    # Spiel 1 einzeln verschieben: Tag 2 zieht im gleichen Abstand mit, bleibt aber am nächsten Tag
+    assert client.post(f"/api/admin/matches/{ids[0]}/edit", json={"startsAt": fmt(day1)}).status_code == 200
+    s = starts()
+    assert s[0] == day1 and s[3] == day1 + timedelta(days=1)
+    # Automatische Verschiebung von Spiel 3 (kein Schlüssel) lässt Tag 2 in Ruhe
+    conn = app_module.get_db()
+    app_module.postpone_round_for_missing_code(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id=?", (ids[2],)).fetchone())
+    conn.commit(); conn.close()
+    s2 = starts()
+    assert s2[2] == s[2] + app_module.AUTO_POSTPONE and s2[3:] == s[3:]
+
+
+def parse_iso_t(v):
+    return datetime.strptime(v, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+def test_client_reports_replays_off_once_per_12_hours(app_module, client):
+    make_user(app_module, "ro1")
+    h = _client_headers(app_module, client, "ro1")
+    assert client.post("/api/client/replay-recording", headers=h, json={"recording": False}).status_code == 200
+    assert client.post("/api/client/replay-recording", headers=h, json={"recording": False}).status_code == 200
+    assert client.post("/api/client/replay-recording", headers=h, json={"recording": True}).status_code == 200
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ro1' AND type='replays_off'")["c"] == 1

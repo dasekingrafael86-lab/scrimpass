@@ -1,5 +1,6 @@
 """Tests für die Log-Auswertung des SP-Clients (MatchTracker) -- mit Zeilen im
 Format eines echten FortniteGame.log (Oktober 2026, deutsch)."""
+import os
 import sys
 import types
 from datetime import datetime, timedelta, timezone
@@ -636,3 +637,27 @@ def test_api_client_sends_the_fortnite_account_as_headers():
     api._request("GET", "/api/client/matches")
     assert sent["X-SP-Epic-Id"] == "a" * 32
     assert sent["X-SP-Epic-Name"] == "Kungfu%20R%C3%A4fi"
+
+
+def test_match_without_replay_file_warns_that_recording_is_off(watcher):
+    svc, api, demos = watcher
+    reported, notes = [], []
+    api.replay_recording = lambda recording: reported.append(recording)
+    svc.on_notify = lambda title, text: notes.append(title)
+    now = datetime.now(timezone.utc)
+    # Pub-Match vor 5 Minuten, keine Replay-Datei -> Warnung (Tray + Server)
+    svc.tracker.recent_matches = [(now - timedelta(minutes=5), {"sessionId": None})]
+    assert svc.check_replay_recording(now) is False
+    assert reported == [False] and notes == ["Wiederholungen sind aus!"]
+    # gleiches Match nicht noch einmal prüfen, keine zweite Warnung
+    assert svc.check_replay_recording(now) is None and len(notes) == 1
+    # nächstes Match mit Aufnahme -> alles gut
+    begun = now - timedelta(minutes=4)
+    f = demos / _local_name(begun)
+    f.write_bytes(b"x")
+    os.utime(f, (begun.timestamp() + 10, begun.timestamp() + 10))
+    svc.tracker.recent_matches.append((begun, {"sessionId": None}))
+    assert svc.check_replay_recording(now) is True
+    # gerade erst begonnenes Match wird noch nicht bewertet
+    svc.tracker.recent_matches.append((now - timedelta(minutes=1), {"sessionId": None}))
+    assert svc.check_replay_recording(now) is None

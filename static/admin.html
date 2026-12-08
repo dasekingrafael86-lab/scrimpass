@@ -813,6 +813,7 @@
             ${m.status === 'open' && !m.tournamentId ? `<button class="btn ghost small" data-tour-toggle="${m.id}">🏆 Zum Turnier machen</button>` : ''}
             ${m.status !== 'cancelled' ? `<button class="btn ghost small" data-toggle="${m.id}">${m.status === 'completed' ? 'Ergebnisse bearbeiten' : 'Ergebnisse eintragen'}</button>` : ''}
             ${m.status === 'open' && new Date(m.startsAt.replace(' ', 'T') + 'Z') <= new Date() ? `<button class="btn ghost small" data-restart="${m.id}" title="Lobby abgestürzt oder falsch besetzt: Ergebnisse dieses Spiels verwerfen, nur das neue Match zählt">🔄 Spiel neu starten</button>` : ''}
+            ${m.status === 'completed' && m.tournamentId ? `<button class="btn ghost small" data-close-gaps="${m.id}" title="Plätze ohne Angemeldete waren Fremde (Code weitergegeben): Angemeldete rücken lückenlos auf, Wertung/Finalplätze werden neu berechnet">↥ Lücken = Fremde</button>` : ''}
             ${m.status === 'open' ? `<button class="btn ghost small danger" data-cancel="${m.id}">${m.tournamentId ? 'Turnier absagen' : 'Absagen'}</button>` : ''}
             <button class="btn ghost small danger" data-delete="${m.id}">Löschen</button>
           </div>
@@ -922,6 +923,16 @@
         });
         if(!res.ok){ alert(data.error || 'Fehler.'); return; }
         alert('Spiel zurückgesetzt. Die Spieler wurden benachrichtigt' + (code.trim() ? ' – der neue Schlüssel ist sichtbar.' : '.'));
+        loadMatches();
+        loadTournaments();
+      });
+    });
+    el.querySelectorAll('[data-close-gaps]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if(!confirm('Alle Plätze in diesem Spiel, die keinem angemeldeten Spieler/Team gehören, waren Nicht-Angemeldete?\n\nDie Angemeldeten rücken dann lückenlos auf (z. B. 3 → 1), Gesamtwertung bzw. Finalplätze werden neu berechnet. Nur bestätigen, wenn du das geprüft hast.')) return;
+        const {res, data} = await call(`/api/admin/matches/${btn.dataset.closeGaps}/close-gaps`, {method: 'POST'});
+        if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+        alert(data.changed ? `Erledigt – ${data.changed} Platzierung(en) aufgerückt.` : 'Keine Lücken gefunden.');
         loadMatches();
         loadTournaments();
       });
