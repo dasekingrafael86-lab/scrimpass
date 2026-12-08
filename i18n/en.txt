@@ -1667,3 +1667,16 @@ Bis dahin: Ab in die Free Scrims oder die Turniere! ||| Until then: jump into th
 Wegen der neuen Season werden gerade neue Dropmaps erstellt – sie sind bald wieder verfügbar. ||| New dropmaps are being made for the new season – they'll be available again soon.
 Neue Dropmaps kommen bald ||| New dropmaps coming soon
 Wegen der neuen Season erstellen wir die Dropmaps gerade neu. ||| We're rebuilding the dropmaps for the new season.
+🏆 Leaderboard ||| 🏆 Leaderboard
+🏆 Turnier ||| 🏆 Tournament
+Spiel-Ergebnis ||| Game result
+Leaderboard ||| Leaderboard
+Tag {n} ||| Day {n}
+Combined ||| Combined
+alle {n} Spiele ||| all {n} games
+TAG ||| DAY
+Tageswertung {d} · {n} Spiele – Preisgeld gibt es auf die kombinierte Wertung ||| Day standings {d} · {n} games – prize money is paid on the combined standings
+Finale · Tag {n} ||| Final · Day {n}
+Finale Tag {n} ansehen → ||| View final day {n} →
+Tageswertung + Combined über alle {n} Spiele ||| Day standings + combined over all {n} games
+Ergebnis ||| Result

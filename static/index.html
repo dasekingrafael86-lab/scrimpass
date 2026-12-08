@@ -846,6 +846,12 @@
   .tn-title{font-weight:800; font-size:18px;}
   .tn-sub{color:var(--text-dim); font-size:13.5px; margin-top:4px;}
   .tn-games{display:flex; gap:8px; flex-wrap:wrap;}
+  .tn-daytabs{display:flex; gap:6px; padding:5px; margin:4px 0 16px; border-radius:13px; background:rgba(255,255,255,0.03); border:1px solid var(--border); width:fit-content; max-width:100%; overflow-x:auto;}
+  .tn-daytab{display:flex; flex-direction:column; align-items:center; gap:1px; padding:8px 18px; border-radius:9px; border:0; background:none; color:var(--text-dim); font:inherit; font-size:13.5px; font-weight:800; cursor:pointer; white-space:nowrap;}
+  .tn-daytab small{font-size:11px; font-weight:600; color:var(--text-faint);}
+  .tn-daytab.active{background:linear-gradient(135deg,#7c5cff,#4f8bff); color:#fff;}
+  .tn-daytab.active small{color:rgba(255,255,255,0.8);}
+  .tn-daytab.combined:not(.active){color:var(--gold);}
   .tn-game{padding:8px 12px; border-radius:10px; border:1px solid var(--border-strong); background:var(--bg); font-size:13px; font-weight:700; cursor:pointer; color:var(--text-dim);}
   .tn-game.current{border-color:var(--gold); color:var(--text);}
   .tn-game.done{color:#46e08a;}
@@ -859,7 +865,14 @@
   .tn-more-btn{display:block; margin:0 auto 22px; padding:9px 18px; border-radius:10px; border:1px solid var(--border-strong);
     background:var(--bg); color:var(--text-dim); font-weight:700; font-size:13.5px; cursor:pointer;}
   @media (max-width: 760px){ .tn-points{grid-template-columns:repeat(2, 1fr);} }
-  @media (max-width: 460px){ .tn-points{grid-template-columns:1fr;} }
+  @media (max-width: 460px){
+    .tn-points{grid-template-columns:repeat(2, 1fr); gap:8px;}
+    .tn-pt{padding:11px 12px; font-size:13px; gap:6px;}
+    .tn-pt span{white-space:nowrap;}
+    .tn-pt.wide{font-size:12.5px;}
+    .tn-table td, .tn-table th{padding:9px 8px;}
+    .tn-daytab{padding:8px 12px;}
+  }
   .tn-chip{padding:7px 12px; border-radius:999px; background:var(--bg); border:1px solid var(--border-strong); font-size:13px; font-weight:700;}
   .tn-chip b{color:var(--gold);}
   .tn-table-wrap{overflow-x:auto; max-height:560px; overflow-y:auto; border:1px solid var(--border-strong); border-radius:12px;}
@@ -870,7 +883,7 @@
   .tn-table tr.me td{background:rgba(124,92,255,0.12);}
   .tn-rank{display:inline-grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--bg); font-weight:800;}
   .tn-rank.r1{background:#f0b429; color:#1a1200;} .tn-rank.r2{background:#c9d1dc; color:#101418;} .tn-rank.r3{background:#cd8a52; color:#1a0d00;}
-  .tn-gp{font-weight:700;} .tn-gp small{display:block; color:var(--text-dim); font-weight:600; font-size:11px;}
+  .tn-gp{font-weight:700; white-space:nowrap;} .tn-gp small{display:block; color:var(--text-dim); font-weight:600; font-size:11px; white-space:nowrap;}
   .tn-members{display:block; color:var(--text-dim); font-weight:600; font-size:11.5px; margin-top:2px;}
   .tn-total{font-weight:800; font-size:15px;}
   .tn-prize{color:#46e08a; font-weight:800;}
@@ -2243,16 +2256,23 @@
   .wl-terms{font-size:11.5px; color:var(--text-faint); line-height:1.5; margin-bottom:10px;}
   .wl-later{font:inherit; font-size:13px; font-weight:600; color:var(--text-faint); background:none; border:0; cursor:pointer; padding:6px 10px;}
   .wl-later:hover{color:var(--text);}
-  /* Dropmaps pausiert (neue Season) -- kleiner Hinweis */
-  .dm-paused{display:flex; justify-content:center; padding:60px 20px;}
+  /* Dropmaps pausiert (neue Season) -- Hinweis, füllt den Inhaltsbereich angenehm */
+  .dm-paused{display:flex; align-items:center; justify-content:center; min-height:calc(100vh - 260px); padding:40px 34px;}
   .dm-paused[hidden]{display:none;}
-  .dm-paused-card{display:flex; align-items:center; gap:14px; max-width:420px; padding:16px 20px; border-radius:16px;
-    background:radial-gradient(ellipse 90% 80% at 0% 0%, rgba(124,92,255,0.16), transparent 70%), var(--bg-elev);
-    border:1px solid rgba(124,92,255,0.3);}
-  .dm-paused-ic{width:44px; height:44px; flex-shrink:0; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:22px;
-    background:linear-gradient(135deg,#7c5cff,#4f8bff);}
-  .dm-paused-card b{display:block; font-size:15px; margin-bottom:2px;}
-  .dm-paused-card span{font-size:13px; color:var(--text-dim); line-height:1.45;}
+  .dm-paused-card{display:flex; align-items:center; gap:24px; width:100%; max-width:760px; padding:32px 36px; border-radius:22px;
+    background:radial-gradient(ellipse 80% 90% at 0% 0%, rgba(124,92,255,0.20), transparent 70%), var(--bg-elev);
+    border:1px solid rgba(124,92,255,0.35); box-shadow:0 20px 50px rgba(0,0,0,0.30);}
+  .dm-paused-ic{width:76px; height:76px; flex-shrink:0; border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:38px;
+    background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 12px 30px rgba(124,92,255,0.30);}
+  .dm-paused-card b{display:block; font-family:'Space Grotesk'; font-size:26px; letter-spacing:-0.4px; margin-bottom:6px;}
+  .dm-paused-card span{font-size:15.5px; color:var(--text-dim); line-height:1.55;}
+  @media (max-width: 640px){
+    .dm-paused{min-height:calc(100vh - 220px); padding:24px 18px;}
+    .dm-paused-card{flex-direction:column; text-align:center; gap:16px; padding:28px 22px;}
+    .dm-paused-ic{width:64px; height:64px; font-size:32px;}
+    .dm-paused-card b{font-size:22px;}
+    .dm-paused-card span{font-size:14.5px;}
+  }
   .wl-card{
     margin:22px 34px 16px; padding:18px 20px; border-radius:18px; display:flex; align-items:center; gap:16px; flex-wrap:wrap;
     background:linear-gradient(100deg, rgba(124,92,255,0.13), rgba(124,92,255,0.02) 65%), var(--bg-elev);
@@ -2559,7 +2579,9 @@
     .shop-head{padding:28px 20px 0;}
     .profile-tabs{margin:22px 20px 0; gap:18px; overflow-x:auto;}
     .profile-content{padding:22px 20px 50px;}
-    .shop-tabs{margin:20px 20px 0;}
+    .shop-tabs{margin:20px 20px 0; width:auto; max-width:calc(100% - 40px); overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch;}
+    .shop-tabs::-webkit-scrollbar{display:none;}
+    .shop-tab{flex-shrink:0; white-space:nowrap; padding:9px 14px;}
     .banner-row{margin:20px 20px 0;}
     .shop-section-title{padding:24px 20px 14px;}
     .redeem-grid{padding:0 20px 50px; grid-template-columns:repeat(2, minmax(0, 1fr));}
@@ -5900,7 +5922,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
 
 `}
-        <button class="mc-join" data-view-round="${m.tournament ? m.tournament.currentRoundId : m.id}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (opts.cta || 'Scrim-Runde anschauen →'))}</button>
+        <button class="mc-join" data-view-round="${opts.roundId || (m.tournament ? m.tournament.currentRoundId : m.id)}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (opts.cta || 'Scrim-Runde anschauen →'))}</button>
       </div>
     `;
   }
@@ -6043,8 +6065,37 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="tz-grid">${quals.map(m => matchCardHtml(m, {series: true, title: t('Quali-Tag {n}', {n: m.tournament.series.dayNo}), cta: t('Quali-Tag ansehen & anmelden →')})).join('')}</div>
 
       ${final ? `<div class="tz-sub"><h3>${t('Finale')}</h3><span class="tz-sub-note">${t('Nur für Qualifizierte – du wirst automatisch angemeldet')}</span></div>
-      <div class="tz-grid tz-grid-final">${matchCardHtml(final, {series: true, title: `👑 ${t('Finale')}`, date: `${finalSpan} · ${t('ab {c}', {c: tzClock(final.startsAt) + UI_CLOCK_SUFFIX})}`, cta: t('Finale ansehen →')})}</div>` : ''}
+      <div class="tz-grid ${finalDayCards(final).length > 1 ? '' : 'tz-grid-final'}">${finalDayCards(final).join('')}</div>` : ''}
     </section>`;
+  }
+
+  // Finale über mehrere Tage: eine Karte pro Tag (Wertung trotzdem gemeinsam)
+  function finalDayCards(final){
+    const tn = final.tournament;
+    const times = tn.gameTimes || [], ids = tn.gameIds || [];
+    const days = [];
+    times.forEach((s, i) => {
+      const d = tzDay(s, true);
+      let day = days.find(x => x.d === d);
+      if(!day) days.push(day = {d, games: []});
+      day.games.push({no: i + 1, at: s, id: ids[i]});
+    });
+    if(days.length < 2){
+      return [matchCardHtml(final, {series: true, title: `👑 ${t('Finale')}`, date: `${days[0] ? days[0].d : ''} · ${t('ab {c}', {c: tzClock(final.startsAt) + UI_CLOCK_SUFFIX})}`, cta: t('Finale ansehen →')})];
+    }
+    const done = tn.gamesDone || 0, now = Date.now();
+    return days.map((day, i) => {
+      const allDone = day.games.every(g => g.no <= done);
+      const started = tzTime(day.games[0].at).getTime() <= now;
+      const phase = final.phase === 'cancelled' ? 'cancelled' : allDone ? 'finished' : started ? 'live' : 'upcoming';
+      const next = day.games.find(g => g.no > done) || day.games[0];
+      const m = {...final, startsAt: day.games[0].at, phase,
+        endedAt: allDone ? final.endedAt : null,
+        tournament: {...tn, gameTimes: day.games.map(g => g.at), dayGameNos: day.games.map(g => g.no), currentGameNo: next.no}};
+      return matchCardHtml(m, {series: true, roundId: allDone ? day.games[0].id : next.id,
+        title: `👑 ${t('Finale · Tag {n}', {n: i + 1})}`, date: `${day.d} · ${t('ab {c}', {c: tzClock(day.games[0].at) + UI_CLOCK_SUFFIX})}`,
+        cta: t('Finale Tag {n} ansehen →', {n: i + 1})});
+    });
   }
 
   function singleBlockHtml(g){
@@ -6085,10 +6136,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         const d = tzDay(s, true);
         let day = byDay.find(x => x.d === d);
         if(!day) byDay.push(day = {d, games: []});
-        day.games.push({no: i + 1, at: s});
+        day.games.push({no: tn.dayGameNos ? tn.dayGameNos[i] : i + 1, at: s});
       });
       return `<div class="mc-breakdown tz-plan">
-        <div class="mc-breakdown-title">${t('Spielplan')} <span class="mc-breakdown-mode">${t('{n} Spiele · Gesamtwertung', {n: times.length})}</span></div>
+        <div class="mc-breakdown-title">${t('Spielplan')} <span class="mc-breakdown-mode">${tn.dayGameNos ? t('Tageswertung + Combined über alle {n} Spiele', {n: tn.games}) : t('{n} Spiele · Gesamtwertung', {n: times.length})}</span></div>
         ${byDay.map(day => `<div class="tz-day"><span class="tz-day-d">${day.d}</span><div class="tz-day-games">${day.games.map(g => `<span class="tz-g ${g.no <= (tn.gamesDone || 0) ? 'done' : ''}">${t('Spiel {n}', {n: g.no})} · ${tzClock(g.at)}</span>`).join('')}</div></div>`).join('')}
         ${tn.gameWinPrize ? `<div class="mc-split-note">🏁 ${t('+{p} € für den Sieger jedes Spiels', {p: tn.gameWinPrize})}</div>` : ''}
       </div>`;
@@ -6116,6 +6167,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // ---------- Turnier mit mehreren Spielen: Reiter mit Gesamtwertung ----------
   let tournamentCache = {id: null, at: 0, data: null};
   let tnShowAllPoints = false;
+  let tnDayView = null;
   function renderTournamentTab(m){
     const tab = document.getElementById('matchdetail-tournament-tab');
     const tabs = document.getElementById('matchdetail-tabs');
@@ -6125,6 +6177,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(tab.classList.contains('active')) document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').click();
       return;
     }
+    // Finale: der Turnier-Reiter ist das Leaderboard (Tag 1 / Tag 2 / Combined),
+    // der Spiel-Reiter zeigt nur das Ergebnis des einzelnen Spiels.
+    const isFinal = m.tournament.format === 'final';
+    tab.textContent = isFinal ? t('🏆 Leaderboard') : t('🏆 Turnier');
+    document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]').textContent = isFinal ? t('Ergebnis') : t('Leaderboard');
     const tid = m.tournament.id;
     const fresh = tournamentCache.id === tid && Date.now() - tournamentCache.at < 15000 && tournamentCache.data;
     if(fresh){ drawTournament(tournamentCache.data, m); return; }
@@ -6249,13 +6306,39 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const t = data.tournament;
     const me = data.me;
     const pp = t.placementPoints || {};
-    const games = t.rounds || [];
+    const allGames = t.rounds || [];
+    // Mehrtägiges Turnier (z. B. Finale 19. + 20.12.): Leaderboard je Tag oder kombiniert
+    const days = [];
+    allGames.forEach(g => {
+      const d = tzDay(g.startsAt, true);
+      let day = days.find(x => x.d === d);
+      if(!day) days.push(day = {d, games: []});
+      day.games.push(g);
+    });
+    const multiDay = days.length > 1;
+    if(!multiDay || tnDayView == null || tnDayView.tid !== t.id || tnDayView.round !== m.id){
+      const own = days.findIndex(day => day.games.some(g => g.id === m.id));
+      tnDayView = {tid: t.id, round: m.id, day: multiDay ? Math.max(0, own) : 'all'};
+    }
+    const dayIdx = multiDay ? tnDayView.day : 'all';
+    const games = dayIdx === 'all' ? allGames : days[dayIdx].games;
     const gameBtn = g => {
       const cls = g.id === m.id ? 'current' : (g.status === 'completed' ? 'done' : g.status === 'cancelled' ? 'off' : '');
       const time = new Date(g.startsAt.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'});
       return `<div class="tn-game ${cls}" data-tn-round="${g.id}">Spiel ${g.gameNo} · ${g.status === 'cancelled' ? 'entfällt' : time + (g.status === 'completed' ? ' ✓' : '')}</div>`;
     };
-    const rows = t.standings || [];
+    let rows = t.standings || [];
+    if(dayIdx !== 'all'){
+      // Tageswertung: nur die Spiele dieses Tages zählen (Preisgeld gibt es nur kombiniert)
+      const nos = new Set(games.map(g => g.gameNo));
+      rows = rows.map(r => {
+        const gs = Object.entries(r.games || {}).filter(([no]) => nos.has(Number(no))).map(([, x]) => x);
+        const places = gs.filter(x => x.placement).map(x => x.placement);
+        return {...r, total: gs.reduce((a, x) => a + (x.points || 0), 0), kills: gs.reduce((a, x) => a + (x.kills || 0), 0),
+                wins: gs.filter(x => x.placement === 1).length, avg: places.length ? places.reduce((a, b) => a + b, 0) / places.length : 999, prize: 0};
+      }).sort((a, b) => b.total - a.total || b.wins - a.wins || b.kills - a.kills || a.avg - b.avg || String(a.username).localeCompare(String(b.username)))
+        .map((r, i) => ({...r, rank: i + 1}));
+    }
     const isTeam = (t.teamSize || 1) > 1;
     const anyResult = rows.some(r => Object.values(r.games || {}).some(g => g.placement || g.kills));
     // Spiele, die schon Ergebnisse zeigen, aber noch nicht ausgewertet sind: Stand dort vorläufig
@@ -6272,39 +6355,50 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           return `<td class="num tn-gp">${x && (x.placement || x.kills) ? `${x.points}<small>${x.placement ? '#' + x.placement : '–'} · ${x.kills} K</small>` : '–'}</td>`;
         }).join('')}
         <td class="num">${r.kills}</td>
-        <td class="num">${r.prize ? `<span class="tn-prize${t.settled ? '' : ' pending'}">${r.prize} €</span>` : ''}</td>
+        ${dayIdx === 'all' ? `<td class="num">${r.prize ? `<span class="tn-prize${t.settled ? '' : ' pending'}">${r.prize} €</span>` : ''}</td>` : ''}
       </tr>`).join('');
+    const dayTabs = multiDay ? `<div class="tn-daytabs" role="tablist">
+        ${days.map((day, i) => `<button type="button" class="tn-daytab ${dayIdx === i ? 'active' : ''}" data-tn-day="${i}">${window.t('Tag {n}', {n: i + 1})}<small>${day.d}</small></button>`).join('')}
+        <button type="button" class="tn-daytab combined ${dayIdx === 'all' ? 'active' : ''}" data-tn-day="all">${window.t('Combined')}<small>${window.t('alle {n} Spiele', {n: allGames.length})}</small></button>
+      </div>` : '';
     document.getElementById('matchdetail-tournament').innerHTML = `
       <div class="md-card" style="margin-bottom:18px;">
         <div class="tn-head">
           <div>
             <div class="tn-title">${t.format === 'final' ? '👑' : '🏆'} ${escapeHtml(t.title || 'Turnier')} · ${t.format === 'final' ? 'Finale' : 'Gesamtwertung'}</div>
-            <div class="tn-sub">${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}${t.format === 'final' ? ` · ${(t.qualified || []).length} qualifiziert` : ''}</div>
+            <div class="tn-sub">${dayIdx === 'all'
+              ? `${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}`
+              : window.t('Tageswertung {d} · {n} Spiele – Preisgeld gibt es auf die kombinierte Wertung', {d: days[dayIdx].d, n: games.length})}${t.format === 'final' ? ` · ${(t.qualified || []).length} qualifiziert` : ''}</div>
           </div>
           <div class="tn-games">${games.map(gameBtn).join('')}</div>
         </div>
-        <div class="tn-sub" style="margin-bottom:10px;"><b style="color:var(--text);">Punktesystem:</b> pro Spiel, alle ${t.games} Spiele zählen</div>
-        <div class="tn-points">
-          <div class="tn-pt wide"><span>Eliminierungen${isTeam ? ' (alle Kills des Teams zählen)' : ''}</span><b>+ ${t.killPoints} Punkte</b></div>
-          ${Object.keys(pp).map(Number).sort((a, b) => a - b).map(p => `
-            <div class="tn-pt${p > 21 && !tnShowAllPoints ? ' more' : ''}"><span>Platz ${p}</span><b>${pp[p]} Punkte</b></div>`).join('')}
-        </div>
-        ${Object.keys(pp).length > 21 ? `<button class="tn-more-btn" data-tn-more>${tnShowAllPoints ? 'Weniger anzeigen' : 'Alle Plätze anzeigen'}</button>` : ''}
+        ${dayTabs}
         ${anyResult || rows.length ? `
         <div class="tn-table-wrap"><table class="tn-table">
-          <thead><tr><th>PLATZ</th><th>${isTeam ? 'TEAM' : 'SPIELER'}</th><th class="num">GESAMT</th>${head}<th class="num">KILLS</th><th class="num">PREIS</th></tr></thead>
+          <thead><tr><th>PLATZ</th><th>${isTeam ? 'TEAM' : 'SPIELER'}</th><th class="num">${dayIdx === 'all' ? 'GESAMT' : window.t('TAG')}</th>${head}<th class="num">KILLS</th>${dayIdx === 'all' ? '<th class="num">PREIS</th>' : ''}</tr></thead>
           <tbody>${body}</tbody>
         </table></div>
         ${anyResult ? '' : '<p class="tn-sub" style="margin-top:12px;">Noch keine Ergebnisse – die Wertung füllt sich nach Spiel 1.</p>'}
         ${pending.length ? `<p class="tn-sub" style="margin-top:12px;">⏳ Spiel ${pending.map(g => g.gameNo).join(', ')} wird noch ausgewertet – die Punkte dort sind vorläufig.</p>` : ''}
         ${anyResult && !t.settled ? '<p class="tn-sub" style="margin-top:6px;">Das Preisgeld wird nach dem letzten Spiel ausgezahlt – die Beträge zeigen den aktuellen Stand.</p>' : ''}` :
         (t.format === 'final' ? '<p class="tn-sub">Noch niemand qualifiziert – die Plätze werden in den Qualifiern vergeben.</p>' : '<p class="tn-sub">Noch keine Anmeldungen.</p>')}
+        <div class="tn-sub" style="margin:22px 0 10px;"><b style="color:var(--text);">Punktesystem:</b> pro Spiel, alle ${t.games} Spiele zählen</div>
+        <div class="tn-points">
+          <div class="tn-pt wide"><span>Eliminierungen${isTeam ? ' (alle Kills des Teams zählen)' : ''}</span><b>+ ${t.killPoints} Punkte</b></div>
+          ${Object.keys(pp).map(Number).sort((a, b) => a - b).map(p => `
+            <div class="tn-pt${p > 21 && !tnShowAllPoints ? ' more' : ''}"><span>Platz ${p}</span><b>${pp[p]} Punkte</b></div>`).join('')}
+        </div>
+        ${Object.keys(pp).length > 21 ? `<button class="tn-more-btn" data-tn-more>${tnShowAllPoints ? 'Weniger anzeigen' : 'Alle Plätze anzeigen'}</button>` : ''}
         ${t.format === 'final' && (t.qualified || []).length ? `
         <div class="tn-sub" style="margin:16px 0 6px;"><b style="color:var(--text);">Qualifiziert über</b></div>
         <div class="tn-qlist">${t.qualified.map(x => `<div class="tn-qrow"><span>${escapeHtml(x.name || '')}</span><small class="tn-members">${escapeHtml(x.qualifierTitle || 'Qualifier')} · Spiel ${x.gameNo} · Platz ${x.place}</small></div>`).join('')}</div>` : ''}
       </div>`;
     const moreBtn = document.querySelector('[data-tn-more]');
     if(moreBtn) moreBtn.addEventListener('click', () => { tnShowAllPoints = !tnShowAllPoints; drawTournament(data, m); });
+    document.querySelectorAll('[data-tn-day]').forEach(el => el.addEventListener('click', () => {
+      tnDayView.day = el.dataset.tnDay === 'all' ? 'all' : parseInt(el.dataset.tnDay, 10);
+      drawTournament(data, m);
+    }));
     document.querySelectorAll('[data-tn-round]').forEach(el => el.addEventListener('click', () => {
       const id = parseInt(el.dataset.tnRound, 10);
       if(id !== currentMatchDetailId) openMatchDetail(id).then(() => document.getElementById('matchdetail-tournament-tab').click());

@@ -714,7 +714,11 @@ def tournament_standings(conn, trow):
             owners[key[1]] = row["owner_id"] if row else None
     # Gesperrte Spieler (bzw. Teams mit einem gesperrten Mitglied) fallen aus der Wertung
     rows = [r for r in entries.values() if not r["banned"]]
-    rows.sort(key=lambda r: (-r["total"], -r["wins"], -r["kills"], r["best"] or 999, r["username"] or ""))
+    # Gleichstand wie bei Epic: mehr Siege, mehr Eliminierungen, bessere Durchschnittsplatzierung
+    def avg_place(r):
+        places = [g["placement"] for g in r["games"].values() if g["placement"]]
+        return sum(places) / len(places) if places else 999
+    rows.sort(key=lambda r: (-r["total"], -r["wins"], -r["kills"], avg_place(r), r["best"] or 999, r["username"] or ""))
     prizes = tournament_prizes(trow)
     win_prize = game_win_prize(trow)
     for i, r in enumerate(rows, start=1):
@@ -1274,6 +1278,7 @@ def tournament_card_fields(conn, row):
                        "gameWinPrize": game_win_prize(trow),
                        "series": tournament_series(conn, trow),
                        "gameTimes": [g["starts_at"] for g in games if g["status"] != "cancelled"],
+                       "gameIds": [g["id"] for g in games if g["status"] != "cancelled"],
                        **qualifier_final_card(conn, trow),
                        "firstRoundId": games[0]["id"],
                        "currentRoundId": current["id"], "currentGameNo": current["game_no"],
