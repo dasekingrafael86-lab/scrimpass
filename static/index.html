@@ -3585,13 +3585,13 @@
             <div class="tourney-card back-2">
               <div class="tc-bottom">
                 <span class="free-entry-pill">🎟 Gratis</span>
-                <span class="tc-credits">🏆 150 Tokens</span>
+                <span class="tc-credits">🏆 50 Tokens</span>
               </div>
             </div>
             <div class="tourney-card back-1">
               <div class="tc-bottom">
                 <span class="free-entry-pill">🎟 Gratis</span>
-                <span class="tc-credits">🏆 150 Tokens</span>
+                <span class="tc-credits">🏆 50 Tokens</span>
               </div>
             </div>
             <div class="tourney-card front">
@@ -3609,7 +3609,7 @@
               <div class="tc-bar"><span></span></div>
               <div class="tc-bottom">
                 <span class="free-entry-pill">🎟 Gratis</span>
-                <span class="tc-credits">🏆 150 Tokens</span>
+                <span class="tc-credits">🏆 50 Tokens</span>
               </div>
             </div>
           </div>
@@ -6033,7 +6033,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
 
 `}
-        <button class="mc-join" data-view-round="${opts.roundId || (m.tournament ? m.tournament.currentRoundId : m.id)}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (opts.cta || 'Scrim-Runde anschauen →'))}</button>
+        <button class="mc-join" data-view-round="${opts.roundId || (m.tournament ? m.tournament.currentRoundId : m.id)}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (m.registrationNotOpen && !opts.cta ? `🔒 ${t('Anmeldung ab {d}', {d: formatCardDate(m.registrationOpensAt)})}` : (opts.cta || 'Scrim-Runde anschauen →')))}</button>
       </div>
     `;
   }
@@ -6772,6 +6772,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     else if(isLive){ statusPill.classList.add('live'); statusText = 'Live'; }
     else if(m.tournament && m.tournament.started){ statusPill.classList.add('live'); statusText = 'Turnier läuft'; }
     else if(m.registrationClosed){ statusPill.classList.add('full'); statusText = 'Anmeldung geschlossen'; }
+    else if(m.registrationNotOpen){ statusText = t('Anmeldung ab {d}', {d: formatCardDate(m.registrationOpensAt)}); }
     else if(isFull){ statusPill.classList.add('full'); statusText = 'Voll'; }
     else { statusText = 'Anmeldung offen'; }
     document.getElementById('matchdetail-status-text').textContent = statusText;
@@ -6829,6 +6830,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       : isLive ? (m.tournament ? 'Dieses Spiel läuft gerade.' : 'Die Runde läuft gerade.')
       : (m.tournament && m.tournament.started) ? `Spiel ${m.tournament.gameNo} startet um ${startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'})}${UI_CLOCK_SUFFIX}.`
       : m.registrationClosed ? 'Die Anmeldung ist geschlossen.'
+      : m.registrationNotOpen ? t('Die Anmeldung öffnet {d} – 48 Stunden vor dem Start, damit jeder eine faire Chance auf einen Platz hat.', {d: formatCardDate(m.registrationOpensAt)})
       : isQualifier ? t('Eine Anmeldung gilt für alle {n} Spiele dieses Quali-Tags.', {n: m.tournament.games})
           + (isOpenLobby(m) ? ' ' + t('Unbegrenzte Plätze – gewertet werden pro Spiel die ersten {n} Spieler in der Lobby.', {n: m.maxPlayers}) : '')
       : (countShown ? `Noch ${spotsLeft} Plätze frei` : `Anmeldung offen · bis zu ${m.maxPlayers} Spieler`);
@@ -6842,6 +6844,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="md-row"><span class="k">Region</span><span class="v">${escapeHtml(m.region)}</span></div>
       <div class="md-row"><span class="k">Teilnahmegebühr</span><span class="v">${m.entryFee} Tokens</span></div>
       <div class="md-row"><span class="k">Mindestteilnehmer</span><span class="v">${m.minPlayers}${!countShown ? '' : (stillNeeded > 0 ? ` (noch ${stillNeeded})` : ' ✓')}</span></div>
+      ${m.registrationOpensAt ? `<div class="md-row"><span class="k">${t('Anmeldung ab')}</span><span class="v">${formatExactDate(m.registrationOpensAt)}</span></div>` : ''}
       ${m.registrationClosesAt ? `<div class="md-row"><span class="k">Anmeldeschluss</span><span class="v">${formatExactDate(m.registrationClosesAt)}${m.registrationClosed ? ' (geschlossen)' : ''}</span></div>` : ''}
       ${m.reservedSlots ? `<div class="md-row"><span class="k">Einladungsplätze</span><span class="v">${m.reservedSlots}${m.hasInvite ? ' · ✓ du bist eingeladen' : ' · nur mit Einladungslink'}</span></div>` : ''}
     `;
@@ -7111,6 +7114,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       btn.disabled = true;
     } else if(m.registrationClosed){
       btn.textContent = 'Anmeldung geschlossen';
+      btn.disabled = true;
+    } else if(m.registrationNotOpen){
+      btn.textContent = `🔒 ${t('Anmeldung ab {d}', {d: formatCardDate(m.registrationOpensAt)})}`;
       btn.disabled = true;
     } else if(isFull){
       btn.textContent = 'Runde ist bereits voll';

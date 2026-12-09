@@ -1616,7 +1616,10 @@ window.SP_I18N_EN = {
 "Ja, das war ich – Support kontaktieren": "Yes, that was me – contact support",
 "Nein, war ich nicht": "No, that wasn't me",
 "Sicher? Dann wird dir dieser Platz nicht zugeordnet.": "Sure? Then this placement won't be assigned to you.",
-"Epic-Konto – Zuordnung ausstehend": "Epic account – assignment pending"
+"Epic-Konto – Zuordnung ausstehend": "Epic account – assignment pending",
+"Anmeldung ab {d}": "Registration from {d}",
+"Anmeldung ab": "Registration opens",
+"Die Anmeldung öffnet {d} – 48 Stunden vor dem Start, damit jeder eine faire Chance auf einen Platz hat.": "Registration opens {d} – 48 hours before the start, so everyone gets a fair chance at a spot."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

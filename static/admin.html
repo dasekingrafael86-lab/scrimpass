@@ -321,7 +321,11 @@
         </div>
         <div class="field">
           <label>TEILNAHME (TOKENS, PRO SPIELER)</label>
-          <input type="number" id="new-entry-fee" value="2" min="0">
+          <input type="number" id="new-entry-fee" value="0" min="0">
+        </div>
+        <div class="field">
+          <label>ANMELDUNG AB (STD. VOR START)</label>
+          <input type="number" id="new-opens-hours" value="48" min="0" title="So viele Stunden vor dem Start kann man beitreten (0 = sofort). Verhindert, dass sich jemand gleich für alle Runden der Woche einträgt.">
         </div>
       </div>
       <details style="margin-bottom:12px;">
@@ -581,6 +585,11 @@
       reservedSlots: num('new-reserved') || 0,
       registrationClosesAt: localToUtc(document.getElementById('new-closes-at').value),
     };
+    const opensH = num('new-opens-hours');
+    if(opensH > 0){
+      const opens = new Date(new Date(startsAt.replace(' ', 'T') + 'Z').getTime() - opensH * 3600e3);
+      if(opens > new Date()) payload.registrationOpensAt = opens.toISOString().slice(0, 19).replace('T', ' ');
+    }
     for(const [label, v] of [['Max. Spieler', payload.maxPlayers], ['Mindestteilnehmer', payload.minPlayers], ['Teilnahme', payload.entryFee]]){
       if(v === null || Number.isNaN(v)){ alert(`Bitte ${label} ausfüllen.`); return; }
     }
@@ -912,10 +921,11 @@
         </div>
         ${m.status === 'cancelled' ? `<p class="empty" style="margin-top:6px;">Storniert am ${utcToShow(m.cancelledAt)} — Teilnahmegebühren wurden erstattet.</p>` : ''}
         ${m.heldReason ? `<div style="margin-top:8px; padding:10px 12px; border-radius:10px; font-size:13px; color:#f0b429; background:rgba(240,180,41,0.10); border:1px solid rgba(240,180,41,0.35);">⏸ <b>Beginn aufgeschoben:</b> ${escapeHtml(m.heldReason)} Die Spieler sind informiert und bleiben angemeldet. Bitte <b>verschieben</b> (Bearbeiten → neue Startzeit) oder <b>absagen</b> – automatisch passiert nichts.</div>` : ''}
-        ${m.title || m.inviteLink || m.registrationClosesAt || m.prizeBreakdown ? `<div style="margin-top:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:12.5px; color:var(--text-dim); line-height:1.7;">
+        ${m.title || m.inviteLink || m.registrationClosesAt || m.registrationOpensAt || m.prizeBreakdown ? `<div style="margin-top:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:12.5px; color:var(--text-dim); line-height:1.7;">
           ${m.title ? `🏆 <b style="color:var(--text);">${escapeHtml(m.title)}</b><br>` : ''}
           ${m.prizeBreakdown ? `Preise: ${Object.entries(m.prizeBreakdown).map(([p, v]) => `${p}. ${v}`).join(' · ')} (Summe ${Object.values(m.prizeBreakdown).reduce((a, b) => a + b, 0)})<br>` : ''}
           ${m.registrationClosesAt ? `Anmeldeschluss: <b style="color:var(--text);">${utcToShow(m.registrationClosesAt)}</b><br>` : ''}
+          ${m.registrationOpensAt ? `Anmeldung ab: <b style="color:var(--text);">${utcToShow(m.registrationOpensAt)}</b><br>` : ''}
           ${m.inviteLink ? `Einladungslink (${m.reservedSlots} Plätze): <input readonly value="${escapeHtml(m.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"><br>` : ''}
           Öffentlicher Link: <input readonly value="${escapeHtml(m.publicLink)}" style="width:100%; font-family:monospace;" onclick="this.select()">
         </div>` : ''}
@@ -951,6 +961,7 @@
               <div class="field"><label>PREISE PRO PLATZ</label><input type="text" id="edit-prizes-${m.id}" value="${m.prizeBreakdown ? Object.values(m.prizeBreakdown).join(', ') : ''}" placeholder="leer = Standard"></div>
               <div class="field"><label>RESERVIERTE PLÄTZE</label><input type="number" id="edit-reserved-${m.id}" min="0" value="${m.reservedSlots || 0}"></div>
               <div class="field"><label>ANMELDESCHLUSS (DEUTSCHE ZEIT)</label><input type="datetime-local" id="edit-closes-${m.id}" value="${utcToLocalInput(m.registrationClosesAt)}"></div>
+              <div class="field"><label>ANMELDUNG AB (DEUTSCHE ZEIT)</label><input type="datetime-local" id="edit-opens-${m.id}" value="${utcToLocalInput(m.registrationOpensAt)}" title="leer = sofort"></div>
             </div>
             ${m.playerCount ? `<p class="empty" style="margin:0 0 10px;">🔒 ${m.playerCount} Spieler angemeldet — Team-Größe und Teilnahmegebühr sind gesperrt, max. Spieler mindestens ${m.playerCount}.</p>` : ''}
             <div style="display:flex; gap:10px;">
@@ -1185,6 +1196,7 @@
       prizeBreakdown: v('prizes').trim(),
       reservedSlots: parseInt(v('reserved'), 10) || 0,
       registrationClosesAt: localToUtc(v('closes')),
+      registrationOpensAt: localToUtc(v('opens')),
     };
     const {res, data} = await call(`/api/admin/matches/${id}/edit`, {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),

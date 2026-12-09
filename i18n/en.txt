@@ -1737,3 +1737,6 @@ Sicher? Dann wird dir dieser Platz nicht zugeordnet. ||| Sure? Then this placeme
 Das hat nicht geklappt. ||| That didn't work.
 Epic-Konto – Zuordnung ausstehend ||| Epic account – assignment pending
 Ausstehend ||| Pending
+Anmeldung ab {d} ||| Registration from {d}
+Anmeldung ab ||| Registration opens
+Die Anmeldung öffnet {d} – 48 Stunden vor dem Start, damit jeder eine faire Chance auf einen Platz hat. ||| Registration opens {d} – 48 hours before the start, so everyone gets a fair chance at a spot.

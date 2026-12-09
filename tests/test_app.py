@@ -2370,7 +2370,7 @@ def test_round_result_creates_notification_once(app_module, client):
     conn = sqlite3.connect(app_module.DB_PATH)
     got = conn.execute("SELECT body FROM notifications WHERE user_id='rn1' AND type='match_result'").fetchall()
     conn.close()
-    assert len(got) == 1 and "Platz 2" in got[0][0] and "25 Tokens" in got[0][0]
+    assert len(got) == 1 and "Platz 2" in got[0][0] and "7 Tokens" in got[0][0]
 
 
 def test_security_headers_and_seo_routes(app_module, client):
@@ -3205,17 +3205,17 @@ def test_team_prize_is_split_even_when_owner_paid_for_mate(app_module, client):
         db_one(app_module, "SELECT user_id, credits_won FROM scrim_participants WHERE round_id=? AND user_id=?", round_id, u)
         for u in ("sp_owner", "sp_mate")
     ]}
-    assert won == {"sp_owner": 23, "sp_mate": 23}           # Duo-Tabelle: 46 für Platz 1, geteilt
+    assert won == {"sp_owner": 8, "sp_mate": 8}             # Duo-Tabelle: 16 für Platz 1, geteilt
     # Mitspieler bekommt seinen Anteil, obwohl der Owner bezahlt hat (auszahlungsfähig).
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='sp_mate'")["credits"] == 23
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='sp_owner'")["credits"] == 10 - 4 + 23
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='sp_mate'")["credits"] == 8
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='sp_owner'")["credits"] == 10 - 4 + 8
 
-    # Platz 10 im Duo = 4 Tokens -> je 2; Platz 11 gibt es im Duo nicht mehr.
+    # Platz 10 im Duo = 2 Tokens -> je 1; Platz 11 gibt es im Duo nicht mehr.
     client.post(f"/api/admin/matches/{round_id}/results", json={"placements": [
         {"userId": "sp_owner", "placement": 10}, {"userId": "sp_mate", "placement": 10},
     ]})
-    assert db_one(app_module, "SELECT credits_won FROM scrim_participants WHERE round_id=? AND user_id='sp_owner'", round_id)["credits_won"] == 2
-    assert db_one(app_module, "SELECT credits_won FROM scrim_participants WHERE round_id=? AND user_id='sp_mate'", round_id)["credits_won"] == 2
+    assert db_one(app_module, "SELECT credits_won FROM scrim_participants WHERE round_id=? AND user_id='sp_owner'", round_id)["credits_won"] == 1
+    assert db_one(app_module, "SELECT credits_won FROM scrim_participants WHERE round_id=? AND user_id='sp_mate'", round_id)["credits_won"] == 1
     client.post(f"/api/admin/matches/{round_id}/results", json={"placements": [
         {"userId": "sp_owner", "placement": 11}, {"userId": "sp_mate", "placement": 11},
     ]})
@@ -3229,11 +3229,11 @@ def test_solo_prize_unchanged(app_module):
     conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, status) VALUES (?, 'solo_p', 1, 'accepted')", (round_id,))
     conn.commit(); conn.close()
     conn = app_module.get_db()
-    assert app_module.prize_share(conn, round_id, "solo_p", 1) == 40
-    assert app_module.prize_share(conn, round_id, "solo_p", 15) == 2
+    assert app_module.prize_share(conn, round_id, "solo_p", 1) == 11
+    assert app_module.prize_share(conn, round_id, "solo_p", 15) == 1
     assert app_module.prize_share(conn, round_id, "solo_p", 21) == 0
-    assert sum(app_module.PRIZE_BREAKDOWN.values()) == 150
-    assert app_module.prize_share(conn, round_id, "solo_p", 6) == 4
+    assert sum(app_module.PRIZE_BREAKDOWN.values()) == 50
+    assert app_module.prize_share(conn, round_id, "solo_p", 6) == 2
     conn.close()
 
 
@@ -3309,7 +3309,7 @@ def test_welcome_tokens_pay_entry_and_winnings_freeze_until_three_plan_rounds(ap
     login_as(client, "admin_test_user")
     client.post(f"/api/admin/matches/{r1}/results", json={"placements": [{"userId": "wl_b", "placement": 1}]})
     row = _users_row(app_module, "wl_b")
-    assert row["welcome_frozen"] == 40 and row["credits"] == 0                        # eingefroren
+    assert row["welcome_frozen"] == 11 and row["credits"] == 0                        # eingefroren
 
     # Plan kaufen (6 Tokens Bonus) -> 3 Runden mit Plan-Tokens (je 2).
     conn = app_module.get_db()
@@ -3324,9 +3324,9 @@ def test_welcome_tokens_pay_entry_and_winnings_freeze_until_three_plan_rounds(ap
         client.post(f"/api/admin/matches/{rid}/results", json={"placements": [{"userId": "wl_b", "placement": 30}]})
         row = _users_row(app_module, "wl_b")
         if i < 2:
-            assert row["welcome_unlocked_at"] is None and row["welcome_frozen"] == 40
+            assert row["welcome_unlocked_at"] is None and row["welcome_frozen"] == 11
     row = _users_row(app_module, "wl_b")
-    assert row["welcome_unlocked_at"] and row["welcome_frozen"] == 0 and row["credits"] == 40
+    assert row["welcome_unlocked_at"] and row["welcome_frozen"] == 0 and row["credits"] == 11
 
 
 def test_rounds_paid_with_non_plan_tokens_do_not_count(app_module, client):
@@ -3476,11 +3476,15 @@ def test_switch_welcome_entry_needs_own_tokens(app_module, client):
 
 
 
-def test_team_prize_tables_sum_150_divisible_and_min_two_per_player(app_module):
+def test_prize_tables_are_50_tokens_in_whole_tokens_per_player(app_module):
+    assert sum(app_module.PRIZE_BREAKDOWN.values()) == 50
+    assert all(isinstance(v, int) and v >= 1 for v in app_module.PRIZE_BREAKDOWN.values())
+    assert sum(app_module.PRIZE_BREAKDOWN_DUO.values()) == 50
+    assert sum(app_module.PRIZE_BREAKDOWN_TRIO.values()) == 48          # 50 ist nicht durch 3 teilbar
     for size, table in ((2, app_module.PRIZE_BREAKDOWN_DUO), (3, app_module.PRIZE_BREAKDOWN_TRIO)):
-        assert sum(table.values()) == 150
-        assert all(v % size == 0 and v // size >= 2 for v in table.values())
-    assert len(app_module.PRIZE_BREAKDOWN_DUO) == 10 and len(app_module.PRIZE_BREAKDOWN_TRIO) == 7
+        assert all(v % size == 0 and v // size >= 1 for v in table.values())
+        assert list(table.values()) == sorted(table.values(), reverse=True)
+    assert len(app_module.PRIZE_BREAKDOWN_DUO) == 10 and len(app_module.PRIZE_BREAKDOWN_TRIO) == 6
     assert app_module.prize_table(1) is app_module.PRIZE_BREAKDOWN
 
 
@@ -7940,3 +7944,30 @@ def test_open_qualifier_claim_falls_away_when_the_client_sees_another_account(ap
     assert db_one(app_module, "SELECT status FROM epic_claims WHERE user_id='p2'")["status"] == "rejected"
     assert _placements(app_module, ids[0])["p3"] == 2
     assert _qualified(app_module, t["id"]) == {"u:p1", "u:p3"}
+
+
+def test_registration_opens_only_at_the_set_time(app_module, client):
+    make_user(app_module, "admin_test_user")
+    make_user(app_module, "ro_p")
+    link_epic(app_module, "ro_p", "ab" * 16)
+    login_as(client, "admin_test_user")
+    start = datetime.now(timezone.utc) + timedelta(days=4)
+    opens = start - timedelta(hours=48)
+    fmt = lambda d: d.strftime("%Y-%m-%d %H:%M:%S")
+    r = client.post("/api/admin/matches", json={"startsAt": fmt(start), "teamSize": 1, "maxPlayers": 100, "minPlayers": 1,
+                                                "entryFee": 0, "registrationOpensAt": fmt(opens)}).get_json()
+    login_as(client, "ro_p")
+    m = client.get(f"/api/matches/{r['id']}").get_json()["match"]
+    assert m["registrationNotOpen"] is True and m["registrationOpensAt"] == fmt(opens)
+    res = client.post(f"/api/matches/{r['id']}/join")
+    assert res.status_code == 400 and res.get_json()["code"] == "registration_not_open"
+    # Start verschieben: das Anmeldefenster wandert mit (bleibt 48 Std. vorher)
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{r['id']}/edit", json={"startsAt": fmt(start + timedelta(hours=2))}).status_code == 200
+    assert db_one(app_module, "SELECT registration_opens_at FROM scrim_rounds WHERE id=?", r["id"])["registration_opens_at"] == fmt(opens + timedelta(hours=2))
+    # Fenster offen -> Beitritt klappt
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET registration_opens_at = ? WHERE id = ?", (fmt(datetime.now(timezone.utc) - timedelta(minutes=1)), r["id"]))
+    conn.commit(); conn.close()
+    login_as(client, "ro_p")
+    assert client.post(f"/api/matches/{r['id']}/join").status_code == 200

@@ -498,15 +498,16 @@ PLAN_NAMES_EN = {
 GUTHABEN_DISCOUNT_CENTS = 50
 
 PRIZE_BREAKDOWN = {
-    1: 40, 2: 25, 3: 20, 4: 15, 5: 10,
-    **{p: 4 for p in range(6, 11)},   # 6.-10. je 4
-    **{p: 2 for p in range(11, 21)},  # 11.-20. je 2
-}  # Summe 150
+    1: 11, 2: 7, 3: 5, 4: 4, 5: 3,
+    **{p: 2 for p in range(6, 11)},   # 6.-10. je 2
+    **{p: 1 for p in range(11, 21)},  # 11.-20. je 1
+}  # Summe 50 (Gratis-Runden)
 PRIZE_POOL = sum(PRIZE_BREAKDOWN.values())
 # Team-Runden: Beträge gelten pro TEAM (werden auf die Mitglieder aufgeteilt)
-# und sind durch die Teamgröße teilbar; nie unter 2 Tokens pro Spieler.
-PRIZE_BREAKDOWN_DUO = {1: 46, 2: 30, 3: 22, 4: 14, 5: 10, 6: 8, 7: 6, 8: 6, 9: 4, 10: 4}   # Summe 150
-PRIZE_BREAKDOWN_TRIO = {1: 48, 2: 33, 3: 27, 4: 15, 5: 12, 6: 9, 7: 6}                     # Summe 150
+# und sind durch die Teamgröße teilbar -- jeder bekommt ganze Tokens, mind. 1.
+PRIZE_BREAKDOWN_DUO = {1: 16, 2: 10, 3: 8, 4: 4, **{p: 2 for p in range(5, 11)}}   # Summe 50 (je Spieler 8/5/4/2/1)
+# Trio: 50 ist nicht durch 3 teilbar -> 48, damit jeder ganze Tokens bekommt.
+PRIZE_BREAKDOWN_TRIO = {1: 18, 2: 12, 3: 9, 4: 3, 5: 3, 6: 3}                       # Summe 48 (je Spieler 6/4/3/1)
 PRIZE_TABLES = {1: PRIZE_BREAKDOWN, 2: PRIZE_BREAKDOWN_DUO, 3: PRIZE_BREAKDOWN_TRIO}
 
 
@@ -1163,6 +1164,24 @@ def tournament_public(conn, trow, include_standings=False):
         _g, rows = tournament_standings(conn, trow)
         out["standings"] = [{k: v for k, v in r.items() if k not in ("banned", "shares")} for r in rows]
     return out
+
+
+def berlin_time(dt_utc):
+    """UTC -> deutsche Zeit (für Texte an Spieler)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return dt_utc.astimezone(ZoneInfo("Europe/Berlin"))
+    except Exception:
+        return dt_utc + timedelta(hours=1)
+
+
+def registration_opens_at(row):
+    return row["registration_opens_at"] if "registration_opens_at" in row.keys() else None
+
+
+def registration_not_open_yet(row, now=None):
+    opens = registration_opens_at(row)
+    return bool(opens) and parse_iso(opens) > (now or datetime.now(timezone.utc))
 
 
 def registration_closed(row, now=None):
@@ -2349,6 +2368,12 @@ def init_db():
         pass
     try:
         conn.execute("ALTER TABLE scrim_rounds ADD COLUMN lobby_session_id TEXT")
+    except sqlite3.OperationalError:
+        pass
+    # Ab wann man beitreten kann (NULL = sofort) -- z. B. Gratis-Runden erst 48 Std. vorher,
+    # damit sich niemand gleich für alle Runden der Woche einträgt.
+    try:
+        conn.execute("ALTER TABLE scrim_rounds ADD COLUMN registration_opens_at TEXT")
     except sqlite3.OperationalError:
         pass
     # Ausgewertete Replays mit bekannter Session werden (klein, als JSON) aufgehoben:
@@ -6078,6 +6103,8 @@ def api_matches():
             "reservedSlots": row["reserved_slots"],
             "registrationClosesAt": row["registration_closes_at"],
             "registrationClosed": registration_closed(row),
+            "registrationOpensAt": registration_opens_at(row),
+            "registrationNotOpen": registration_not_open_yet(row),
             "hasInvite": has_round_invite(row),
             **tournament_card_fields(conn, row),
             "phase": phases.get(row["id"]) or round_phase(conn, row, now)[0],
@@ -6127,6 +6154,7 @@ def api_match_detail_player(round_id):
         "prizePool": sum(round_prize_table(row).values()), "breakdown": round_prize_table(row),
         "title": row["title"], "reservedSlots": row["reserved_slots"],
         "registrationClosesAt": row["registration_closes_at"], "registrationClosed": registration_closed(row),
+        "registrationOpensAt": registration_opens_at(row), "registrationNotOpen": registration_not_open_yet(row),
         "hasInvite": has_round_invite(row),
         **tournament_card_fields(conn, row),
         "joined": bool(participant), "myStatus": participant["status"] if participant else None,
@@ -6340,6 +6368,11 @@ def api_matches_join(round_id):
     if registration_closed(round_row):
         conn.close()
         return jsonify({"error": "Die Anmeldung für diese Runde ist geschlossen."}), 400
+    if registration_not_open_yet(round_row):
+        conn.close()
+        opens = berlin_time(parse_iso(registration_opens_at(round_row)))
+        return jsonify({"error": f"Die Anmeldung öffnet am {opens.strftime('%d.%m. um %H:%M')} Uhr.",
+                        "code": "registration_not_open"}), 400
     if parse_iso(round_row["starts_at"]) <= datetime.now(timezone.utc):
         conn.close()
         return jsonify({"error": "Diese Runde hat bereits begonnen – ein Beitritt ist nicht mehr möglich."}), 400
@@ -10901,7 +10934,15 @@ def tournament_fields(data, current=None):
         closes = (data.get("registrationClosesAt") or "").strip() or None
         if closes:
             parse_iso(closes)
-    return {"title": title, "prize_json": prize_json, "reserved_slots": reserved, "registration_closes_at": closes}
+    unchanged, old = keep("registrationOpensAt", "registration_opens_at")
+    if unchanged:
+        opens = old
+    else:
+        opens = (data.get("registrationOpensAt") or "").strip() or None
+        if opens:
+            parse_iso(opens)
+    return {"title": title, "prize_json": prize_json, "reserved_slots": reserved, "registration_closes_at": closes,
+            "registration_opens_at": opens}
 
 
 def admin_tournament_info(row):
@@ -10912,6 +10953,7 @@ def admin_tournament_info(row):
         "prizeBreakdown": round_prize_table(row) if row["prize_json"] else None,
         "reservedSlots": row["reserved_slots"],
         "registrationClosesAt": row["registration_closes_at"],
+        "registrationOpensAt": registration_opens_at(row),
         "inviteLink": f"{base}/einladung/{token}" if token and row["reserved_slots"] else None,
         "publicLink": f"{base}/?round={row['id']}",
         "tournamentId": row["tournament_id"], "gameNo": row["game_no"],
@@ -10957,12 +10999,12 @@ def api_admin_matches_create():
     conn = get_db()
     cur = conn.execute(
         "INSERT INTO scrim_rounds (mode, region, starts_at, max_players, min_players, entry_fee, team_size, "
-        "title, prize_json, reserved_slots, invite_token, registration_closes_at, reload) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "title, prize_json, reserved_slots, invite_token, registration_closes_at, reload, registration_opens_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (mode, region, starts_at, max_players, min_players, entry_fee, team_size,
          tour["title"], tour["prize_json"], tour["reserved_slots"],
          secrets.token_urlsafe(9) if tour["reserved_slots"] else None, tour["registration_closes_at"],
-         1 if reload else 0),
+         1 if reload else 0, tour["registration_opens_at"]),
     )
     conn.commit()
     round_id = cur.lastrowid
@@ -11373,14 +11415,17 @@ def api_admin_matches_edit(round_id):
         tour["registration_closes_at"] = shifted_closes(
             r["registration_closes_at"], parse_iso(r["starts_at"]), parse_iso(starts_at),
             tour["registration_closes_at"], "registrationClosesAt" in data)
+        tour["registration_opens_at"] = shifted_closes(
+            registration_opens_at(r), parse_iso(r["starts_at"]), parse_iso(starts_at),
+            tour["registration_opens_at"], "registrationOpensAt" in data)
     invite_token = r["invite_token"] or (secrets.token_urlsafe(9) if tour["reserved_slots"] else None)
     conn.execute(
         "UPDATE scrim_rounds SET starts_at = ?, mode = ?, region = ?, team_size = ?, max_players = ?, "
         "min_players = ?, entry_fee = ?, title = ?, prize_json = ?, reserved_slots = ?, invite_token = ?, "
-        "registration_closes_at = ?, reload = ? WHERE id = ?",
+        "registration_closes_at = ?, reload = ?, registration_opens_at = ? WHERE id = ?",
         (starts_at, mode, region, team_size, max_players, min_players, entry_fee, tour["title"],
          tour["prize_json"], tour["reserved_slots"], invite_token, tour["registration_closes_at"],
-         1 if reload else 0, round_id),
+         1 if reload else 0, tour["registration_opens_at"], round_id),
     )
     if start_moved:
         reset_after_reschedule(conn, round_id)
