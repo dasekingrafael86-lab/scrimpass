@@ -7809,6 +7809,134 @@ def test_open_qualifier_never_matches_similar_epic_names(app_module, client):
     assert _epic_of(app_module, "p2") == "pending-p2"
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='p2'")["c"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='p2' AND type IN ('epic_name_suggestion', 'epic_unmatched')")["c"] == 0
+    # stattdessen: offene Zuordnung (Platz reserviert, Support klärt)
+    assert db_one(app_module, "SELECT epic_id, status FROM epic_claims WHERE user_id='p2'")["status"] == "open"
     # genau derselbe Name (Epic-Namen sind eindeutig) wird weiterhin zugeordnet
     _roster(app_module, ids[0], [(_ep(1), "P1"), (_ep(21), "KungFuRaffi"), (_ep(22), "KungFuRafi")])
     assert _epic_of(app_module, "p2") == _ep(22)
+
+
+def _claim_game(app_module, client):
+    """Offener Solo-Qualifier, Spiel 1 vorbei: p1 gewinnt, das Epic-Konto "KungFuRaffi" (21)
+    wird Zweiter, p3 Dritter, p4 Vierter. p2 hat nur "KungFuRafi" eingetragen (kein Client)."""
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    t, ids = _live_tournament(app_module, client, ["p1", "p2", "p3", "p4"])
+    _open_lobby(app_module, t["id"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-p2', display_name = 'KungFuRafi', verified_at = NULL "
+                 "WHERE user_id = 'p2'")
+    conn.commit(); conn.close()
+    h = {u: _client_headers(app_module, client, u) for u in ("p1", "p3", "p4")}
+    for u in h:
+        _report(client, h[u], ids[0], None, session=5, started_min=-39)
+    parsed = {"ownPlacement": 1, "totalPlayers": 4, "eliminations": _elims([(4, 1), (3, 1), (21, 1)]), "sessionId": _sid(5)}
+    assert _apply(app_module, ids[0], "p1", parsed)[0] == "applied"
+    _roster(app_module, ids[0], [(_ep(1), "P1"), (_ep(3), "P3"), (_ep(4), "P4"), (_ep(21), "KungFuRaffi")])
+    return t, ids
+
+
+def _complete(app_module, rid):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), rid))
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    app_module.settle_finished_rounds_if_needed(c)
+    c.close()
+
+
+def _qualified(app_module, tid):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    rows = {r[0] for r in conn.execute("SELECT entrant FROM tournament_qualifications WHERE qualifier_id = ?", (tid,))}
+    conn.close()
+    return rows
+
+
+def test_open_qualifier_reserves_the_place_of_a_similar_epic_name_until_it_is_cleared(app_module, client):
+    t, ids = _claim_game(app_module, client)
+    claim = db_one(app_module, "SELECT * FROM epic_claims WHERE user_id='p2'")
+    assert claim["epic_id"] == _ep(21) and claim["status"] == "open"
+    # Platz 2 ist reserviert: p3 rückt NICHT auf
+    assert _ranks(app_module, ids[0]) == {"p1": 1, "p2": 2, "p3": 3, "p4": 4}
+    _complete(app_module, ids[0])
+    # Finalplatz 1 vergeben, der reservierte (Platz 2) wartet -- und wird nicht an p3 weitergereicht
+    assert _qualified(app_module, t["id"]) == {"u:p1"}
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='admin_test_user' AND type='epic_claim_wait'")["c"] == 1
+    # Andere sehen p2 ganz normal auf Platz 2, p2 selbst sieht "ausstehend"
+    login_as(client, "p3")
+    lb = {e["userId"]: e for e in client.get(f"/api/matches/{ids[0]}").get_json()["leaderboard"]}
+    assert lb["p2"]["placement"] == 2 and "claimId" not in lb["p2"]
+    login_as(client, "p2")
+    me = client.get(f"/api/matches/{ids[0]}").get_json()["myLeaderboardEntry"]
+    assert me["placement"] == 2 and me["claimName"] == "KungFuRaffi" and me["claimId"] == claim["id"]
+    # Admin-Übersicht listet die offene Zuordnung
+    login_as(client, "admin_test_user")
+    tours = {x["id"]: x for x in client.get("/api/admin/tournaments").get_json()["tournaments"]}
+    assert tours[t["id"]]["epicClaims"][0]["epicName"] == "KungFuRaffi"
+    # Support bestätigt: Konto gehört p2 -> Platz 2 bleibt, Finalplatz wird vergeben
+    assert client.post(f"/api/admin/epic-claims/{claim['id']}", json={"decision": "confirm"}).status_code == 200
+    assert _epic_of(app_module, "p2") == _ep(21)
+    assert _placements(app_module, ids[0])["p2"] == 2
+    assert _qualified(app_module, t["id"]) == {"u:p1", "u:p2"}
+
+
+def test_open_qualifier_declined_claim_lets_the_others_move_up(app_module, client):
+    t, ids = _claim_game(app_module, client)
+    claim = db_one(app_module, "SELECT * FROM epic_claims WHERE user_id='p2'")
+    _complete(app_module, ids[0])
+    login_as(client, "p3")
+    assert client.post(f"/api/epic/claims/{claim['id']}/decline").status_code == 404      # nur der Kandidat selbst
+    login_as(client, "p2")
+    assert client.post(f"/api/epic/claims/{claim['id']}/decline").status_code == 200
+    # "KungFuRaffi" war ein Fremder: die Angemeldeten rücken auf, p3 bekommt den Finalplatz
+    p = _placements(app_module, ids[0])
+    assert p["p2"] is None and p["p3"] == 2 and p["p4"] == 3
+    assert _qualified(app_module, t["id"]) == {"u:p1", "u:p3"}
+
+
+def test_open_qualifier_claim_with_two_candidates_keeps_a_placeholder(app_module, client):
+    t, ids = _claim_game(app_module, client)
+    # p4 hat ebenfalls nur einen ähnlichen Namen eingetragen und war nicht nachweislich woanders
+    make_user(app_module, "p5")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO epic_connections (user_id, epic_account_id, display_name, source) VALUES ('p5', 'pending-p5', 'KungFuRaff', 'manual')")
+    for g in ids:
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'p5', 'accepted', 1)", (g,))
+    conn.commit(); conn.close()
+    _roster(app_module, ids[0], [(_ep(1), "P1"), (_ep(3), "P3"), (_ep(4), "P4"), (_ep(21), "KungFuRaffi")])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_claims WHERE epic_id=? AND status='open'", _ep(21))["c"] == 2
+    r = _ranks(app_module, ids[0])
+    assert r["p1"] == 1 and r["p3"] == 3 and r["p4"] == 4 and r["p2"] is None and r["p5"] is None
+    _complete(app_module, ids[0])
+    login_as(client, "p3")
+    lb = client.get(f"/api/matches/{ids[0]}").get_json()["leaderboard"]
+    ph = next(e for e in lb if e.get("pendingClaim"))
+    assert ph["placement"] == 2 and ph["username"] == "KungFuRaffi"
+    assert _qualified(app_module, t["id"]) == {"u:p1"}
+    # Support ordnet p5 zu -> p5 bekommt Platz 2, p2s Anspruch fällt weg
+    c5 = db_one(app_module, "SELECT id FROM epic_claims WHERE user_id='p5'")["id"]
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/epic-claims/{c5}", json={"decision": "confirm"}).status_code == 200
+    assert _placements(app_module, ids[0])["p5"] == 2
+    assert db_one(app_module, "SELECT status FROM epic_claims WHERE user_id='p2'")["status"] == "rejected"
+    assert _qualified(app_module, t["id"]) == {"u:p1", "u:p5"}
+
+
+def test_open_qualifier_claim_is_settled_by_the_sp_client(app_module, client):
+    t, ids = _claim_game(app_module, client)
+    _complete(app_module, ids[0])
+    # Im nächsten Spiel läuft bei p2 der SP-Client: Fortnite ist mit "KungFuRaffi" angemeldet -> bestätigt
+    h2 = _client_headers(app_module, client, "p2")
+    assert _report(client, h2, ids[1], None, session=6, account=_ep(21), name="KungFuRaffi").status_code == 200
+    assert db_one(app_module, "SELECT status FROM epic_claims WHERE user_id='p2'")["status"] == "confirmed"
+    assert _epic_of(app_module, "p2") == _ep(21)
+    assert _qualified(app_module, t["id"]) == {"u:p1", "u:p2"}
+
+
+def test_open_qualifier_claim_falls_away_when_the_client_sees_another_account(app_module, client):
+    t, ids = _claim_game(app_module, client)
+    _complete(app_module, ids[0])
+    h2 = _client_headers(app_module, client, "p2")
+    _report(client, h2, ids[1], None, session=6, account=_ep(77), name="GanzAnders")
+    assert db_one(app_module, "SELECT status FROM epic_claims WHERE user_id='p2'")["status"] == "rejected"
+    assert _placements(app_module, ids[0])["p3"] == 2
+    assert _qualified(app_module, t["id"]) == {"u:p1", "u:p3"}

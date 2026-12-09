@@ -1611,7 +1611,12 @@ window.SP_I18N_EN = {
 "Unbegrenzte Plätze: Pro Spiel zählt nur die Hauptlobby – die ersten {n} Spieler, die den Code eingeben. Wer in einer Überlauf-Lobby landet, wird in diesem Spiel nicht gewertet und ist im nächsten Spiel wieder dabei.": "Unlimited spots: each game only counts the main lobby – the first {n} players to enter the code. If you end up in an overflow lobby, that game doesn't count for you and you're back in for the next one.",
 "Du warst in einer Überlauf-Lobby – der Code war schon voll. Gewertet wird nur die Hauptlobby (die ersten 100 Spieler im Code). Tipp fürs nächste Spiel: Code direkt beim Freischalten eingeben.": "You were in an overflow lobby – the code was already full. Only the main lobby counts (the first 100 players in the code). Tip for the next game: enter the code right when it unlocks.",
 "In der Hauptlobby wurdest du nicht gefunden – vermutlich warst du in einer Überlauf-Lobby (gewertet werden nur die ersten 100 Spieler im Code). Warst du sicher in der Hauptlobby, prüf die Epic-Konto-ID in deinem Profil.": "You weren't found in the main lobby – you were probably in an overflow lobby (only the first 100 players in the code count). If you're sure you were in the main lobby, check the Epic account ID in your profile.",
-"Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.": "You don't play the remaining games – you won't get a code, so your lobby spot stays free."
+"Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.": "You don't play the remaining games – you won't get a code, so your lobby spot stays free.",
+"Epic-Konto bestätigen – {n}": "Confirm Epic account – {n}",
+"Ja, das war ich – Support kontaktieren": "Yes, that was me – contact support",
+"Nein, war ich nicht": "No, that wasn't me",
+"Sicher? Dann wird dir dieser Platz nicht zugeordnet.": "Sure? Then this placement won't be assigned to you.",
+"Epic-Konto – Zuordnung ausstehend": "Epic account – assignment pending"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

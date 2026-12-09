@@ -1982,6 +1982,8 @@
       if(g.status === 'open' && !g.matchCode && at <= soon) out.push(`${name(t)}, Spiel ${g.gameNo} (${utcToShow(g.startsAt)}): noch kein Schlüssel eingetragen`);
     }));
     if(grp.quals.length && !grp.final) out.push('Qualifier ohne verknüpftes Finale');
+    const claims = grp.items.reduce((a, t) => a + (t.epicClaims || []).length, 0);
+    if(claims) out.push(`${claims} offene Epic-Zuordnung${claims === 1 ? '' : 'en'} (unten) – Plätze sind reserviert`);
     return out;
   }
 
@@ -1993,6 +1995,35 @@
     if(started) return {cls: 'live', label: '● läuft', done, total: gs.length};
     return {cls: '', label: 'bevorstehend', done, total: gs.length};
   }
+
+  // Offene Epic-Zuordnungen (offener Qualifier): ein Epic-Konto aus der Hauptlobby,
+  // dessen Name einem angemeldeten Spieler ähnelt. Support prüft, dann hier entscheiden.
+  function tovClaims(grp){
+    const rows = grp.items.flatMap(t => (t.epicClaims || []).map(c => ({...c, day: t.format === 'qualifier' ? `Quali-Tag ${(t.series && t.series.dayNo) || ''}` : (t.title || 'Turnier')})));
+    if(!rows.length) return '';
+    return `<div class="tov-title" style="margin-top:18px;">Offene Epic-Zuordnungen · Platz reserviert</div>
+      <div class="tov-scroll"><table class="tov-table"><thead><tr><th>Spiel</th><th>Epic-Konto im Spiel</th><th>Platz</th><th>Kandidat (eingetragener Name)</th><th></th></tr></thead><tbody>
+      ${rows.map(c => c.candidates.map((k, i) => `<tr>
+        ${i === 0 ? `<td rowspan="${c.candidates.length}"><b>${escapeHtml(c.day)}</b> · Spiel ${c.gameNo}</td>
+        <td rowspan="${c.candidates.length}"><b>${escapeHtml(c.epicName || '?')}</b></td>
+        <td rowspan="${c.candidates.length}">${c.placement ? '#' + c.placement : (c.gameDone ? '–' : 'läuft')}</td>` : ''}
+        <td>${escapeHtml(k.username || k.userId)} <span style="color:var(--text-faint);">(${escapeHtml(k.enteredName || '–')})</span></td>
+        <td style="text-align:right;"><button class="btn small" data-claim="${k.claimId}" data-decision="confirm" data-label="${escapeHtml((c.epicName || '') + ' gehört ' + (k.username || ''))}">✓ Gehört ihm</button>
+          <button class="btn ghost small" data-claim="${k.claimId}" data-decision="reject" data-label="${escapeHtml((c.epicName || '') + ' gehört NICHT ' + (k.username || ''))}">✗ Nicht seins</button></td>
+      </tr>`).join('')).join('')}
+      </tbody></table></div>
+      <div style="font-size:12px; color:var(--text-faint); margin-top:6px;">Erst bestätigen, wenn der Spieler im Support nachgewiesen hat, dass ihm das Epic-Konto gehört (z. B. Screenshot/Video vom Epic-Konto). „Nicht seins“ bei allen Kandidaten = Fremder: die Angemeldeten dahinter rücken auf. Läuft beim Spieler der SP-Client, klärt sich die Zuordnung automatisch.</div>`;
+  }
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-claim]');
+    if(!b) return;
+    if(!confirm(`${b.dataset.label}?`)) return;
+    const {res, data} = await call(`/api/admin/epic-claims/${b.dataset.claim}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({decision: b.dataset.decision}),
+    });
+    if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+    loadStats();
+  });
 
   function tovPanel(grp){
     const tile = (label, value, sub, pct) => `<div class="stat-tile"><div class="l">${label}</div><div class="v">${value}</div>${sub ? `<div class="s">${sub}</div>` : ''}${pct != null ? `<div class="tov-bar"><span style="width:${Math.min(100, pct)}%"></span></div>` : ''}</div>`;
@@ -2025,6 +2056,7 @@
             <td>${g.matchCode ? '<span class="ok">✓ eingetragen</span>' : '<span class="wn">–</span>'}</td>
             <td>${g.replayState === 'complete' ? '<span class="ok">vollständig</span>' : g.replayState === 'partial' ? '<span class="wn">unvollständig</span>' : '–'}</td></tr>`).join('')}
         </tbody></table></div>
+        ${tovClaims(grp)}
         ${links(t)}`;
     }
 
@@ -2076,6 +2108,7 @@
         <tbody>${rows}</tbody></table></div>
       ${quals.some(t => t.reservedSlots) ? `<div class="tov-kpis" style="margin-top:14px;">${quals.filter(t => t.reservedSlots).map(t =>
         tile(`🔗 Einladungen · Tag ${(t.series && t.series.dayNo) || ''}`, `${t.inviteJoined} / ${t.reservedSlots}`, 'über den Einladungslink', pct(t.inviteJoined, t.reservedSlots))).join('')}</div>` : ''}
+      ${tovClaims(grp)}
       ${f ? links(f) : ''}`;
   }
 

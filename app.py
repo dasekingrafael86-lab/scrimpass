@@ -817,9 +817,24 @@ def process_qualifier(conn, trow):
         per_game = qualify_count(trow, g["game_no"])
         n = 0
         known_above = 0
+        pending = {r["user_id"] for r in conn.execute(
+            "SELECT user_id FROM epic_claims WHERE round_id = ? AND status = 'open'", (g["id"],)).fetchall()}
         for place, entrant, team_id, users, name, banned in _game_entrants(conn, g):
             if n >= per_game:
                 break
+            if pending & set(users):
+                # Epic-Zuordnung noch offen: der Platz ist reserviert -- weder vergeben
+                # noch an den Nächsten weitergereicht (zählt wie eine Lücke davor).
+                title_wait = f"Epic-Zuordnung offen: {trow['title'] or 'Qualifier'} · Spiel {g['game_no']}"
+                if place - known_above <= per_game and not conn.execute(
+                        "SELECT 1 FROM notifications WHERE title = ? AND link = ?", (title_wait, f"round:{g['id']}")).fetchone():
+                    notify_admins(conn, "epic_claim_wait", title_wait,
+                                  f"Platz {place} in Spiel {g['game_no']} gehört einem Epic-Konto, dessen Zuordnung noch "
+                                  f"offen ist („{name}“). Der Finalplatz wird erst vergeben, wenn du sie im Admin-Bereich "
+                                  f"(Übersicht → Turnier → Offene Epic-Zuordnungen) bestätigst oder ablehnst.",
+                                  link=f"round:{g['id']}")
+                continue
+
             # Plätze davor, die keinem Team zugeordnet sind (z. B. fehlt das Replay des
             # Siegers), könnten noch nicht qualifizierte Teams sein -- sie zählen als
             # belegt. Rein kommt nur, wer auch dann sicher unter den Besten ist.
@@ -2356,6 +2371,26 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_parked_replays_session ON parked_replays(event_key, session_id)")
+    # Offene Qualifier: Epic-Konto aus der Hauptlobby, dessen Name einem angemeldeten
+    # (nur mit Namen eingetragenen) Spieler ähnelt. Der Platz wird für das Konto
+    # reserviert, bis der Support bestätigt, wem es gehört (oder dass es ein Fremder war).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS epic_claims (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            round_id INTEGER NOT NULL,
+            epic_id TEXT NOT NULL,
+            epic_name TEXT,
+            user_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            placement INTEGER,
+            created_at TEXT NOT NULL,
+            decided_at TEXT,
+            UNIQUE(round_id, epic_id, user_id)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_epic_claims_round ON epic_claims(round_id, status)")
     conn.commit()
     conn.close()
 
@@ -3279,6 +3314,7 @@ def replay_ranking(conn, round_row, participants):
         (round_row["id"],),
     ).fetchall()}
     accepted = [p for p in participants if p["status"] == "accepted" and not p["epic_mismatch"]]
+    claim_entities(conn, round_row, accepted, epic)
     if team_size > 1:
         if not complete:
             return None
@@ -3617,7 +3653,8 @@ def _finalize_round_automatically(conn, round_row):
         if delta != 0:
             add_round_winnings(conn, p["user_id"], delta, p["entry_paid"], "match_reward", str(round_id),
                                entry_source=p["entry_source"])
-        if p["placement"] != placement:
+        if p["placement"] != placement and not open_claim_of(conn, round_id, p["user_id"]):
+            # (offene Epic-Zuordnung: der Spieler hat schon die Nachfrage bekommen)
             notify_round_result(conn, p["user_id"], round_id, placement, credits_won)
     notify_missing_placements(conn, round_row, participants, resolve)
     # Nur ein Zwischenstand bekannt (Aufnahme endete, bevor das Team ausschied):
@@ -3632,6 +3669,7 @@ def _finalize_round_automatically(conn, round_row):
                       + " gab es nur eine Aufnahme, die vor dem Ausscheiden des Teams endete (Verbindung weg, "
                         "vorzeitig in die Lobby oder Absturz). Die echte Platzierung kann besser sein.",
                       link=f"round:{round_id}")
+    store_claim_placements(conn, round_row)
     conn.execute(
         "UPDATE scrim_rounds SET status = 'completed', completed_at = ? WHERE id = ?",
         (now_iso(), round_id),
@@ -3639,6 +3677,106 @@ def _finalize_round_automatically(conn, round_row):
     unlock_welcome_for_round(conn, round_id)
     if round_row["tournament_id"]:
         settle_tournament_if_done(conn, round_row["tournament_id"])
+
+
+def store_claim_placements(conn, game):
+    """Hält den reservierten Platz jeder offenen Epic-Zuordnung fest (für Leaderboard,
+    Admin und die spätere Zuordnung). Committet nicht."""
+    if not game["tournament_id"] or not conn.execute(
+            "SELECT 1 FROM epic_claims WHERE round_id = ? AND status = 'open' LIMIT 1", (game["id"],)).fetchone():
+        return
+    parts = conn.execute("SELECT * FROM scrim_participants WHERE round_id = ?", (game["id"],)).fetchall()
+    ranks = replay_ranking(conn, game, parts) or {}
+    for x, c in open_claims_by_epic(conn, game["id"]).items():
+        place = ranks.get(f"claim:{x}")
+        if place is None and len(c["users"]) == 1:
+            place = ranks.get(c["users"][0])
+        conn.execute("UPDATE epic_claims SET placement = ? WHERE round_id = ? AND epic_id = ? AND status = 'open'",
+                     (place, game["id"], x))
+
+
+def rerank_completed_game(conn, game):
+    """Offener Qualifier, abgeschlossenes Spiel: Rangfolge nach einer geklärten
+    Epic-Zuordnung neu aus dem Replay berechnen (bestätigt -> Platz bleibt und gehört
+    dem Spieler; Fremder -> die Angemeldeten dahinter rücken auf). Committet nicht."""
+    parts = conn.execute("SELECT * FROM scrim_participants WHERE round_id = ?", (game["id"],)).fetchall()
+    ranks = replay_ranking(conn, game, parts)
+    if ranks is None:
+        return
+    dropped = {r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM epic_claims WHERE round_id = ? AND status IN ('rejected', 'declined')", (game["id"],))}
+    confirmed = {r["user_id"]: r["placement"] for r in conn.execute(
+        "SELECT user_id, placement FROM epic_claims WHERE round_id = ? AND status = 'confirmed'", (game["id"],))}
+    for p in parts:
+        if p["status"] != "accepted":
+            continue
+        new = ranks.get(p["user_id"])
+        if new is None and p["user_id"] in confirmed:
+            new = confirmed[p["user_id"]]
+        if new is None and p["user_id"] not in dropped:
+            continue
+        if new != p["placement"]:
+            conn.execute("UPDATE scrim_participants SET placement = ? WHERE round_id = ? AND user_id = ?",
+                         (new, game["id"], p["user_id"]))
+    store_claim_placements(conn, game)
+
+
+def drop_claims_on_epic(conn, epic_id, owner_id):
+    """Ein Epic-Konto gehört jetzt nachweislich owner_id: offene Zuordnungen anderer
+    Spieler für dieses Konto fallen weg (gehört ihnen nicht). Committet nicht."""
+    for c in conn.execute("SELECT id FROM epic_claims WHERE epic_id = ? AND user_id != ? AND status = 'open'",
+                          (str(epic_id).lower(), owner_id)).fetchall():
+        decide_epic_claim(conn, c["id"], "reject")
+
+
+def decide_epic_claim(conn, claim_id, decision):
+    """decision: 'confirm' (Support hat geprüft: das Konto gehört dem Spieler),
+    'reject' (gehört ihm nicht) oder 'decline' (Spieler sagt selbst: war ich nicht).
+    Gibt (ok, fehlertext) zurück. Committet nicht."""
+    c = conn.execute("SELECT * FROM epic_claims WHERE id = ?", (claim_id,)).fetchone()
+    if not c or c["status"] != "open":
+        return False, "Diese Zuordnung ist schon erledigt."
+    now = now_iso()
+    rounds = {c["round_id"]}
+    if decision == "confirm":
+        other = conn.execute("SELECT user_id FROM epic_connections WHERE lower(epic_account_id) = ? AND user_id != ?",
+                             (c["epic_id"], c["user_id"])).fetchone()
+        if other:
+            return False, "Dieses Epic-Konto ist schon mit einem anderen ScrimPass-Konto verknüpft."
+        link = conn.execute("SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (c["user_id"],)).fetchone()
+        if not link:
+            return False, "Der Spieler hat kein Epic-Konto eingetragen."
+        if not fill_epic_account_id(conn, c["user_id"], c["epic_id"], c["epic_name"], "support"):
+            conn.execute("UPDATE epic_connections SET epic_account_id = ?, display_name = COALESCE(?, display_name) "
+                         "WHERE user_id = ?", (c["epic_id"], c["epic_name"], c["user_id"]))
+        conn.execute("UPDATE epic_connections SET verified_at = COALESCE(verified_at, ?) WHERE user_id = ?",
+                     (now, c["user_id"]))
+        # Dasselbe Konto in anderen Spielen: gehört ebenfalls ihm; andere Kandidaten fallen weg.
+        for r in conn.execute("SELECT round_id FROM epic_claims WHERE status = 'open' AND (epic_id = ? OR user_id = ?)",
+                              (c["epic_id"], c["user_id"])).fetchall():
+            rounds.add(r["round_id"])
+        conn.execute("UPDATE epic_claims SET status = 'confirmed', decided_at = ? WHERE status = 'open' "
+                     "AND epic_id = ? AND user_id = ?", (now, c["epic_id"], c["user_id"]))
+        conn.execute("UPDATE epic_claims SET status = 'rejected', decided_at = ? WHERE status = 'open' "
+                     "AND (epic_id = ? OR user_id = ?)", (now, c["epic_id"], c["user_id"]))
+        create_notification(conn, c["user_id"], "epic_claim_done", "Epic-Konto bestätigt",
+                            f"Das Epic-Konto „{c['epic_name']}“ ist jetzt mit deinem ScrimPass-Konto verknüpft – "
+                            f"deine Platzierung wurde zugeordnet.", link=f"round:{c['round_id']}")
+    else:
+        conn.execute("UPDATE epic_claims SET status = ?, decided_at = ? WHERE id = ?",
+                     ("declined" if decision == "decline" else "rejected", now, claim_id))
+    tids = set()
+    for rid in rounds:
+        g = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+        if not g:
+            continue
+        if g["status"] == "completed":
+            rerank_completed_game(conn, g)
+        if g["tournament_id"]:
+            tids.add(g["tournament_id"])
+    for tid in tids:
+        settle_tournament_if_done(conn, tid)
+    return True, None
 
 
 def notify_missing_placements(conn, round_row, participants, resolve):
@@ -6047,13 +6185,16 @@ def api_match_detail_player(round_id):
         mine = next((p for p in parts if p["user_id"] == user_id), None)
         placement = resolve(mine)[0] if mine else None
         if placement:
-            my_result = {"placement": placement, "issue": None}
+            my_result = {"placement": placement, "issue": None, **claim_issue_fields(conn, row["id"], user_id)}
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
             if issue_visible(conn, row, issue) and (row["finished_at"] or row["replay_complete"]
                     or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
+                if issue == "epic_claim":
+                    my_result.update(claim_issue_fields(conn, row["id"], user_id))
+                    my_result["issueText"] = my_result.get("claimText")
                 if issue == "name_suggestion":
                     my_result["suggestions"] = [{"id": s["id"], "name": s["name"]}
                                                 for s in open_name_suggestions(conn, user_id, row["id"])]
@@ -6112,6 +6253,10 @@ def api_match_detail_player(round_id):
             lobby_names = {r["epic_id"]: r["name"] for r in conn.execute(
                 "SELECT epic_id, name FROM round_lobby_players WHERE round_id = ?", (round_id,))}
             epic_by_participant = {r["user_id"]: r["epic_account_id"].lower() for r in epic_link_rows}
+            # Offene Epic-Zuordnung mit genau einem Kandidaten: Kills vorläufig mit diesem Konto zeigen.
+            for x, c in open_claims_by_epic(conn, round_id).items():
+                if len(c["users"]) == 1 and not epic_id_known(epic_by_participant.get(c["users"][0])):
+                    epic_by_participant[c["users"][0]] = x
             for e in elimination_rows:
                 eliminated_by_epic[e["eliminated_epic_id"]] = e["eliminator_epic_id"]
                 if e["eliminator_epic_id"]:
@@ -6140,6 +6285,32 @@ def api_match_detail_player(round_id):
                 "kills": [epic_display_name(k) for k in kill_epics],
             })
 
+        if row["tournament_id"] and round_open_lobby(conn, row):
+            # Offene Epic-Zuordnungen: der eigene Eintrag zeigt "ausstehend"; Konten mit
+            # mehreren möglichen Besitzern stehen mit ihrem Epic-Namen auf ihrem Platz.
+            for e in leaderboard:
+                if e["userId"] == user_id:
+                    claim = claim_issue_fields(conn, row["id"], user_id)
+                    if claim:
+                        e.update(claim)
+                        if not e["placement"]:
+                            e["issueText"] = claim["claimText"]
+            owners = {e["userId"] for e in leaderboard if e["placement"]}
+            for x, c in open_claims_by_epic(conn, row["id"]).items():
+                if any(u in owners for u in c["users"]):
+                    continue
+                place = conn.execute("SELECT placement FROM epic_claims WHERE round_id = ? AND epic_id = ? "
+                                     "AND placement IS NOT NULL LIMIT 1", (row["id"], x)).fetchone()
+                if not place:
+                    continue
+                leaderboard.append({
+                    "placement": place["placement"], "userId": f"claim:{x}", "username": c["name"],
+                    "teamId": None, "teamName": None, "creditsWon": 0, "epicMismatch": False,
+                    "issue": None, "issueText": None, "pendingClaim": True,
+                    "eliminatedBy": epic_display_name(eliminated_by_epic.get(x)),
+                    "kills": [epic_display_name(k) for k in kills_by_epic.get(x, [])],
+                })
+            leaderboard.sort(key=lambda e: (e["placement"] is None, e["placement"] or 0))
         if user_id:
             my_leaderboard_entry = next((e for e in leaderboard if e["userId"] == user_id), None)
 
@@ -6952,9 +7123,14 @@ def placement_issues(conn, round_row, user_ids):
     complete = bool(round_row["replay_complete"])
     overflow = overflow_lobby_users(conn, round_row)
     open_lobby = bool(round_row["tournament_id"]) and round_open_lobby(conn, round_row)
+    claimants = {r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM epic_claims WHERE round_id = ? AND status = 'open'", (round_row["id"],)).fetchall()}
     out = {}
     for r in rows:
         if r["user_id"] not in user_ids:
+            continue
+        if r["user_id"] in claimants:
+            out[r["user_id"]] = "epic_claim"
             continue
         if r["user_id"] in overflow:
             out[r["user_id"]] = "overflow_lobby"
@@ -6989,7 +7165,25 @@ def placement_issues(conn, round_row, user_ids):
 # Offener Qualifier: Wer keine Platzierung hat, war fast immer in einer Überlauf-Lobby --
 # dem zeigen wir gar nichts (kein Hinweis, keine Benachrichtigung). Nur echte
 # Konto-Probleme, die der Spieler selbst lösen muss, werden weiter angezeigt.
-OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated"}
+OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated", "epic_claim"}
+
+
+def open_claim_of(conn, round_id, user_id):
+    if not user_id:
+        return None
+    return conn.execute("SELECT * FROM epic_claims WHERE round_id = ? AND user_id = ? AND status = 'open' "
+                        "ORDER BY id LIMIT 1", (round_id, user_id)).fetchone()
+
+
+def claim_issue_fields(conn, round_id, user_id):
+    """Felder für die eigene Ansicht bei offener Epic-Zuordnung (oder {})."""
+    c = open_claim_of(conn, round_id, user_id)
+    if not c:
+        return {}
+    return {"claimId": c["id"], "claimName": c["epic_name"],
+            "claimText": f"Ausstehend: Hier hat das Epic-Konto „{c['epic_name']}“ gespielt – ähnlich wie dein Name. "
+                         f"Warst du das? Bestätige beim Support (gern nach dem Turnier), dass es dir gehört. "
+                         f"Bis dahin ist der Platz reserviert."}
 
 
 def issue_visible(conn, round_row, issue):
@@ -7108,6 +7302,19 @@ def reconcile_epic_identity(conn, user_id, account_id, display_name):
         (user_id,)).fetchone()
     if not link:
         return None
+    # Offene Epic-Zuordnungen (offener Qualifier) klären sich mit dem Konto, das der
+    # SP-Client in Fortnite angemeldet sieht: dasselbe Konto -> bestätigt, sonst -> nicht seins.
+    claims = conn.execute("SELECT id, epic_id FROM epic_claims WHERE user_id = ? AND status = 'open'",
+                          (user_id,)).fetchall()
+    if claims:
+        hit = next((c for c in claims if c["epic_id"] == account_id), None)
+        if hit:
+            ok, _err = decide_epic_claim(conn, hit["id"], "confirm")
+            if ok:
+                return "filled"
+        else:
+            for c in claims:
+                decide_epic_claim(conn, c["id"], "reject")
     if not epic_id_known(link["epic_account_id"]):
         # Nur der Name ist eingetragen: passt er zum angemeldeten Konto, steht die
         # ID damit fest. Sonst merken, was angemeldet war -- der Spieler kann es
@@ -7133,6 +7340,7 @@ def reconcile_epic_identity(conn, user_id, account_id, display_name):
                          (account_id, name, user_id))
         except sqlite3.IntegrityError:
             return "mismatch"
+        drop_claims_on_epic(conn, account_id, user_id)
         # Ein angefangenes Video-Verfahren lief auf die falsche ID.
         close_epic_verifications(conn, user_id, "closed", "Epic-ID automatisch korrigiert (SP-Client)")
         conn.execute(
@@ -7197,6 +7405,7 @@ def fill_epic_account_id(conn, user_id, account_id, name, source):
     conn.execute(
         "UPDATE scrim_participants SET epic_mismatch = 0, epic_unmatched = 0, epic_ambiguous = 0 WHERE user_id = ? "
         "AND round_id IN (SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
+    drop_claims_on_epic(conn, account_id, user_id)
     # Offene Namensvorschläge erledigen sich: die eigenen und fremde für dieses Konto.
     conn.execute("UPDATE epic_name_suggestions SET status = 'superseded', decided_at = ? "
                  "WHERE status = 'open' AND (user_id = ? OR epic_id = ?)", (now_iso(), user_id, account_id))
@@ -7412,10 +7621,12 @@ def match_lobby_names(conn, round_id):
         continue
 
     if rnd["tournament_id"] and round_open_lobby(conn, rnd):
-        # Offener Qualifier: Hunderte Angemeldete, davon die meisten in Überlauf-Lobbys --
-        # ein ähnlicher Name in der Hauptlobby ist dort fast immer ein ANDERER Spieler.
-        # Zugeordnet wird nur sicher: genaue Epic-ID, genauer Name oder die ID aus dem
-        # Fortnite-Log des SP-Clients. Keine Vorschläge, kein "nicht gefunden"-Hinweis.
+        # Offener Qualifier: Hunderte Angemeldete, viele davon in Überlauf-Lobbys -- ein
+        # ähnlicher Name in der Hauptlobby kann ein ANDERER Spieler sein. Automatisch
+        # zugeordnet wird nur sicher (genaue Epic-ID, genauer Name, ID aus dem Fortnite-Log
+        # des SP-Clients). Ähnliche Namen werden zur offenen Zuordnung: der Platz bleibt
+        # für das Epic-Konto reserviert, der Support klärt, wem es gehört.
+        create_epic_claims(conn, rnd, fuzzy, {i: n for i, n in roster.items() if i not in taken}, claims)
         return
 
     # Ähnliche Namen (Tippfehler) -- erst alle Kandidaten sammeln, dann entscheiden:
@@ -7468,6 +7679,70 @@ def match_lobby_names(conn, round_id):
                     f"nicht vor – deshalb können wir dir noch keine Platzierung zuordnen. Prüf, ob dein "
                     f"Fortnite-Name genau so heißt (vielleicht hast du ihn geändert?), und korrigier ihn unter "
                     f"Profil → Verbindungen.", link=f"round:{round_id}")
+
+
+def create_epic_claims(conn, rnd, fuzzy, free, claims):
+    """Offener Qualifier: offene Zuordnungen für ähnliche Namen anlegen (siehe
+    match_lobby_names). Nur Spieler, die bloß ihren Namen eingetragen haben und laut
+    SP-Client nicht in einer Überlauf-Lobby waren. Committet nicht."""
+    overflow = overflow_lobby_users(conn, rnd)
+    for l in fuzzy:
+        uid, entered = l["user_id"], l["display_name"]
+        if uid in overflow or epic_id_known(l["epic_account_id"]):
+            continue
+        cands = sorted((d, i, n) for i, n in free.items()
+                       if epic_name_key(n) not in claims
+                       for d in [epic_name_distance(entered, n)] if d)
+        if not cands:
+            continue
+        for d, i, n in cands:
+            if d != cands[0][0]:
+                break
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO epic_claims (round_id, epic_id, epic_name, user_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (rnd["id"], i.lower(), n, uid, now_iso()))
+            if cur.rowcount:
+                create_notification(
+                    conn, uid, "epic_claim", f"Hast du in {round_display_name(rnd)} gespielt?",
+                    f"In der Lobby war das Epic-Konto „{n}“ – sein Name ähnelt deinem eingetragenen Namen „{entered}“. "
+                    f"Sein Platz ist reserviert. Warst du das? Dann melde dich beim Support (gern auch nach dem Turnier) "
+                    f"und bestätige, dass das Konto dir gehört – danach wird dir die Platzierung zugeordnet. "
+                    f"Warst du es nicht, tippe in der Runde auf „Nein, war ich nicht“.", link=f"round:{rnd['id']}")
+
+
+def open_claims_by_epic(conn, round_id):
+    """{epic_id: {"name", "users": [user_id, ...], "ids": [claim_id, ...]}} -- offene Zuordnungen eines Spiels."""
+    out = {}
+    for r in conn.execute("SELECT * FROM epic_claims WHERE round_id = ? AND status = 'open' ORDER BY id",
+                          (round_id,)).fetchall():
+        c = out.setdefault(r["epic_id"], {"name": r["epic_name"], "users": [], "ids": []})
+        c["users"].append(r["user_id"])
+        c["ids"].append(r["id"])
+    return out
+
+
+def claim_entities(conn, round_row, accepted, epic):
+    """Baut offene Zuordnungen in die Replay-Rangfolge ein, damit der reservierte Platz
+    belegt ist (niemand rückt fälschlich auf): Ein einziger Kandidat zählt vorläufig mit
+    diesem Konto (sein Team wird richtig eingestuft), mehrere Kandidaten -> eigener
+    Platzhalter "claim:<epic>". Ändert accepted/epic in place."""
+    if not round_row["tournament_id"] or not round_open_lobby(conn, round_row):
+        return
+    team = (round_row["team_size"] or 1) > 1
+    linked = set(epic.values())
+    ids = {p["user_id"] for p in accepted}
+    for x, c in open_claims_by_epic(conn, round_row["id"]).items():
+        if x in linked:
+            continue
+        users = [u for u in c["users"] if u in ids]
+        if len(users) == 1:
+            epic[users[0]] = x
+        else:
+            pid = f"claim:{x}"
+            accepted.append({"user_id": pid, "team_id": pid if team else None, "status": "accepted",
+                             "epic_mismatch": 0, "replay_placement": None, "placement": None})
+            epic[pid] = x
+        linked.add(x)
 
 
 def flag_epic_ambiguous(conn, rnd, user_id, entered, candidates=None):
@@ -10878,6 +11153,58 @@ def api_admin_match_main_lobby(round_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/epic/claims/<int:claim_id>/decline", methods=["POST"])
+@login_required
+def api_epic_claim_decline(claim_id):
+    """Spieler: "Das war ich nicht" -- gibt die offene Zuordnung auf."""
+    with _write_lock:
+        conn = get_db()
+        c = conn.execute("SELECT * FROM epic_claims WHERE id = ?", (claim_id,)).fetchone()
+        if not c or c["user_id"] != session["user_id"]:
+            conn.close()
+            return jsonify({"error": "Nicht gefunden."}), 404
+        ok, err = decide_epic_claim(conn, claim_id, "decline")
+        conn.commit()
+        conn.close()
+    return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": err}), 400)
+
+
+@app.route("/api/admin/epic-claims/<int:claim_id>", methods=["POST"])
+@admin_required
+def api_admin_epic_claim(claim_id):
+    """Support/Admin: offene Epic-Zuordnung bestätigen (Konto gehört dem Spieler) oder ablehnen."""
+    decision = (request.get_json(silent=True) or {}).get("decision")
+    if decision not in ("confirm", "reject"):
+        return jsonify({"error": "Ungültige Entscheidung."}), 400
+    with _write_lock:
+        conn = get_db()
+        ok, err = decide_epic_claim(conn, claim_id, decision)
+        if ok:
+            conn.commit()
+        else:
+            conn.rollback()
+        conn.close()
+    return (jsonify({"ok": True}), 200) if ok else (jsonify({"error": err}), 400)
+
+
+def admin_epic_claims(conn, tid):
+    """Offene Epic-Zuordnungen eines Turniers (für die Admin-Übersicht)."""
+    out = {}
+    for r in conn.execute(
+            "SELECT c.*, r.game_no, r.status AS round_status, u.username, ec.display_name AS entered, sp.placement AS user_place "
+            "FROM epic_claims c JOIN scrim_rounds r ON r.id = c.round_id JOIN users u ON u.id = c.user_id "
+            "LEFT JOIN epic_connections ec ON ec.user_id = c.user_id "
+            "LEFT JOIN scrim_participants sp ON sp.round_id = c.round_id AND sp.user_id = c.user_id "
+            "WHERE r.tournament_id = ? AND c.status = 'open' ORDER BY r.game_no, c.epic_id, c.id", (tid,)).fetchall():
+        key = (r["round_id"], r["epic_id"])
+        e = out.setdefault(key, {"roundId": r["round_id"], "gameNo": r["game_no"], "epicName": r["epic_name"],
+                                 "placement": r["placement"] or r["user_place"], "gameDone": r["round_status"] == "completed",
+                                 "candidates": []})
+        e["candidates"].append({"claimId": r["id"], "userId": r["user_id"], "username": r["username"],
+                                "enteredName": r["entered"]})
+    return list(out.values())
+
+
 @app.route("/api/admin/matches/<int:round_id>/close-gaps", methods=["POST"])
 @admin_required
 def api_admin_close_gaps(round_id):
@@ -11451,6 +11778,7 @@ def admin_tournament_out(conn, trow):
         "publicJoined": round_slot_counts(conn, g1)[1] if g1 else 0,
         "publicLink": admin_tournament_info(g1)["publicLink"] if g1 else None,
         "series": tournament_series(conn, trow),
+        "epicClaims": admin_epic_claims(conn, trow["id"]),
         "playerCount": conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                                     (g1["id"],)).fetchone()["c"] if g1 else 0,
         "teamCount": conn.execute("SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id = ? "
