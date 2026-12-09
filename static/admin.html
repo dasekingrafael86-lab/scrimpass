@@ -157,6 +157,39 @@
   .stat-tile .s{font-size:11.5px; color:var(--text-faint); margin-top:3px;}
   .stat-tile.hl{border-color:rgba(124,92,255,0.45); background:linear-gradient(140deg, rgba(124,92,255,0.12), transparent 70%), var(--bg-elev);}
   .stat-tile.hl .v{color:var(--gold);}
+  /* Turnier-Übersicht (Übersicht-Reiter): ein Knopf je Turnier/Serie, darunter die Details */
+  .tov{margin-top:16px;}
+  .tov-title{font-size:11px; font-weight:700; letter-spacing:.6px; color:var(--text-faint); text-transform:uppercase; margin-bottom:8px;}
+  .tov-chips{display:flex; gap:10px; flex-wrap:wrap;}
+  .tov-chip{display:flex; flex-direction:column; align-items:flex-start; gap:3px; min-width:210px; padding:12px 16px; border-radius:13px; cursor:pointer;
+    background:var(--bg-elev); border:1px solid var(--border-strong); color:var(--text); font:inherit; text-align:left;}
+  .tov-chip b{font-size:14px;}
+  .tov-chip small{font-size:11.5px; color:var(--text-faint);}
+  .tov-chip.active{border-color:rgba(124,92,255,0.7); background:linear-gradient(140deg, rgba(124,92,255,0.16), transparent 70%), var(--bg-elev);}
+  .tov-chip .warn{color:#f0b429; font-weight:700;}
+  .tov-panel{margin-top:12px; padding:18px; border-radius:16px; background:var(--bg-elev); border:1px solid var(--border-strong);}
+  .tov-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;}
+  .tov-head h3{margin:0; font-size:18px;}
+  .tov-head .sub{font-size:12.5px; color:var(--text-dim); margin-top:3px;}
+  .tov-badge{font-size:11.5px; font-weight:700; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,0.07); color:var(--text-dim); white-space:nowrap;}
+  .tov-badge.live{background:rgba(70,224,138,0.15); color:#46e08a;}
+  .tov-badge.done{background:rgba(255,255,255,0.05); color:var(--text-faint);}
+  .tov-kpis{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px;}
+  .tov-kpis .stat-tile{background:rgba(255,255,255,0.02);}
+  .tov-bar{height:6px; border-radius:6px; background:rgba(255,255,255,0.08); overflow:hidden; margin-top:7px;}
+  .tov-bar span{display:block; height:100%; background:var(--gold);}
+  .tov-warn{display:flex; flex-direction:column; gap:6px; margin-bottom:14px;}
+  .tov-warn div{padding:9px 12px; border-radius:10px; font-size:12.5px; background:rgba(240,180,41,0.1); border:1px solid rgba(240,180,41,0.35); color:#f0b429;}
+  .tov-table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  .tov-table th{text-align:left; font-size:10.5px; font-weight:700; letter-spacing:.5px; color:var(--text-faint); text-transform:uppercase; padding:6px 10px; border-bottom:1px solid var(--border-strong);}
+  .tov-table td{padding:9px 10px; border-bottom:1px solid rgba(255,255,255,0.05); color:var(--text-dim); white-space:nowrap;}
+  .tov-table td b{color:var(--text);}
+  .tov-table tr.final td{background:rgba(240,180,41,0.05);}
+  .tov-table .ok{color:#46e08a;} .tov-table .wn{color:#f0b429;}
+  .tov-scroll{overflow-x:auto;}
+  .tov-links{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-top:14px; font-size:12px; color:var(--text-dim);}
+  .tov-links input{width:100%; font-family:monospace; font-size:12px; margin-top:4px; padding:8px 10px; border-radius:9px;
+    background:rgba(255,255,255,0.04); border:1px solid var(--border-strong); color:var(--text);}
   .stat-recent-title{font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--gold); margin-bottom:8px;}
   .stat-row{display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); font-size:13px; flex-wrap:wrap;}
   .stat-row:first-child{border-top:none;}
@@ -208,6 +241,7 @@
   <section>
     <h2>Statistik <button class="btn ghost small" id="stats-refresh" style="margin-left:8px; vertical-align:middle;">↻</button></h2>
     <div class="stat-grid" id="stat-grid"><p class="empty">Lädt…</p></div>
+    <div id="stat-tournaments"></div>
     <div class="card" style="margin-top:12px;">
       <div class="stat-recent-title">Neueste Konten</div>
       <div id="stat-recent"><p class="empty">Lädt…</p></div>
@@ -665,7 +699,11 @@
           ${t.format === 'qualifier' ? `
           <div class="field"><label>QUALIFIZIERTE PRO SPIEL</label><input type="number" id="t-perGame-${t.id}" min="1" max="20" value="${t.qualifyPerGame}"></div>
           <div class="field"><label>ABWEICHEND (SPIEL:ANZAHL)</label><input type="text" id="t-overrides-${t.id}" placeholder="z. B. 1:3" value="${Object.entries(t.qualifyOverrides || {}).map(([g, n]) => `${g}:${n}`).join(', ')}" title="Einzelne Spiele mit mehr/weniger Qualifizierten, z. B. 1:3 = in Spiel 1 die Top 3"></div>
-          <div class="field"><label>FINALE</label><select id="t-final-${t.id}" data-final-select data-current="${t.finalId || ''}"></select></div>` : ''}
+          <div class="field"><label>FINALE</label><select id="t-final-${t.id}" data-final-select data-current="${t.finalId || ''}"></select></div>
+          <div class="field"><label>ANMELDUNG</label><select id="t-openlobby-${t.id}" title="Unbegrenzt: beliebig viele Anmeldungen, gewertet wird pro Spiel nur die Hauptlobby (die ersten 100 im Code)">
+            <option value="0" ${t.openLobby ? '' : 'selected'}>Begrenzt (${t.maxPlayers || 100} Plätze)</option>
+            <option value="1" ${t.openLobby ? 'selected' : ''}>Unbegrenzt – nur Hauptlobby zählt</option>
+          </select></div>` : ''}
         </div>
         ${qualifiedBlock(t)}
         <div class="form-row">
@@ -686,7 +724,10 @@
               <span style="min-width:150px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
               <span>Schlüssel:</span>
               <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:200px; font-family:monospace;">
-            </div>`).join('')}
+              ${t.openLobby && g.status !== 'cancelled' ? `<button class="btn ghost small" data-lobbies="${g.id}" style="${g.lobbyConfirmNeeded ? 'border-color:#f0b429; color:#f0b429;' : ''}">${g.lobbyConfirmNeeded ? '⚠ Hauptlobby bestätigen' : g.lobbyLocked ? '✓ Hauptlobby bestätigt' : 'Lobbys'}</button>` : ''}
+            </div>
+            <div data-lobby-panel="${g.id}" hidden></div>`).join('')}
+          ${t.openLobby ? `<div style="margin-top:6px;"><b style="color:var(--gold);">Unbegrenzte Anmeldung:</b> Gewertet wird pro Spiel nur die Hauptlobby (die ersten 100 im Code). Laufen mehrere Lobbys mit Angemeldeten, wartet das Spiel mit dem Abschluss, bis du unter „Hauptlobby bestätigen“ die richtige wählst (z. B. anhand des Siegers im Stream).</div>` : ''}
           <div style="margin-top:6px;">Spieler sehen den Schlüssel eines Spiels frühestens 2 Minuten vor dessen Start.</div>
           <div><b style="color:#46e08a;">✓ Replay vollständig</b> = ein Replay zeigt das Matchende, Platzierungen und Kills stehen fest. <b style="color:#f0b429;">⚠ unvollständig</b> = bisher nur der Anfang (Wertung vorsichtig, niemand rückt zu weit nach vorn) – es fehlt das Replay des Siegers oder Zweiten. <b>kein Replay</b> = nur Client-Meldungen, ohne Kills.</div>
           ${t.inviteLink ? `<div>Einladungslink: <input readonly value="${escapeHtml(t.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"></div>` : ''}
@@ -714,6 +755,7 @@
     el.querySelectorAll('[data-final-select]').forEach(sel => fillFinalSelect(sel));
     el.querySelectorAll('[data-t-save]').forEach(btn => btn.addEventListener('click', () => saveTournament(btn.dataset.tSave)));
     el.querySelectorAll('[data-t-restore]').forEach(btn => btn.addEventListener('click', () => restoreTournament(btn.dataset.tRestore)));
+    el.querySelectorAll('[data-lobbies]').forEach(btn => btn.addEventListener('click', () => toggleLobbies(btn.dataset.lobbies)));
     // Moduswechsel: passende Platzierungspunkte vorschlagen (Battle Royale: 50 Plätze,
     // Reload: 40 Plätze, beide 60/53/49/47, danach je 1 Punkt weniger)
     el.querySelectorAll('[data-t-mode]').forEach(sel => sel.addEventListener('change', () => {
@@ -736,6 +778,54 @@
       : '';
     alert(`Die Startzeit ${when.toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'})} liegt in der Vergangenheit – so würde die Runde sofort storniert.${hint}`);
     return true;
+  }
+
+  // Offene Qualifier: erkannte Lobbys eines Spiels, Hauptlobby festlegen.
+  async function toggleLobbies(gameId, forceOpen){
+    const panel = document.querySelector(`[data-lobby-panel="${gameId}"]`);
+    if(!panel) return;
+    if(!panel.hidden && !forceOpen){ panel.hidden = true; return; }
+    panel.hidden = false;
+    panel.innerHTML = '<div style="padding:8px 0;">Lade Lobbys …</div>';
+    const {res, data} = await call(`/api/admin/matches/${gameId}/lobbies`);
+    if(!res.ok){ panel.innerHTML = `<div style="color:#ff6b6b;">${escapeHtml(data.error || 'Fehler beim Laden.')}</div>`; return; }
+    const lobbies = data.lobbies || [];
+    if(!lobbies.length){ panel.innerHTML = '<div class="card" style="margin:6px 0 10px; font-size:12.5px;">Noch keine Lobby erkannt – sobald SP-Clients aus dem Spiel melden, erscheinen sie hier.</div>'; return; }
+    const time = iso => new Date(iso.replace(' ', 'T') + 'Z').toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+    panel.innerHTML = `<div class="card" style="margin:6px 0 12px; font-size:12.5px;">
+      <div style="margin-bottom:8px; color:var(--text-dim);">Vergleiche mit dem Stream (Sieger / bekannte Spieler). ${data.lockedSessionId ? '<b style="color:#46e08a;">Hauptlobby ist bestätigt.</b>' : 'Vorläufig zählt die Lobby, die zuerst begann.'}</div>
+      ${lobbies.map((l, i) => `
+        <div style="border:1px solid ${l.chosen ? 'rgba(70,224,138,0.5)' : 'rgba(255,255,255,0.08)'}; border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <b style="color:var(--text);">Lobby ${String.fromCharCode(65 + i)}</b>
+            <span>Beginn ~${time(l.startedAt)}</span>
+            <span>${l.players} Angemeldete mit Client</span>
+            ${l.modeOk ? '' : '<span style="color:#f0b429;">⚠ anderer Modus</span>'}
+            ${l.eligible ? '' : '<span style="color:var(--text-faint);">(zu wenige für eine Turnier-Lobby)</span>'}
+            <span>${l.parkedReplays} Replay${l.parkedReplays === 1 ? '' : 's'}</span>
+            ${l.chosen ? `<b style="color:#46e08a;">${l.locked ? '✓ Hauptlobby (bestätigt)' : '● wird gewertet (vorläufig)'}</b>` : ''}
+            <span style="flex:1;"></span>
+            ${l.locked ? `<button class="btn ghost small" data-lobby-unlock="${gameId}">Bestätigung aufheben</button>`
+              : `<button class="btn small" data-lobby-lock="${gameId}" data-session="${l.sessionId}">Das ist die Hauptlobby</button>`}
+          </div>
+          <div style="margin-top:6px; color:var(--text-dim);">Gemeldete Plätze: ${l.top.length ? l.top.map(x => `<b style="color:var(--text);">#${x.placement}</b> ${escapeHtml(x.name)}`).join(' · ') : '–'}</div>
+          <details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--text-faint);">Spieler (${l.playerList.length})</summary>
+            <div style="columns:3 200px; margin-top:4px;">${l.playerList.map(p => `<div>${escapeHtml(p.username || '?')}${p.epicName ? ` <span style="color:var(--text-faint);">(${escapeHtml(p.epicName)})</span>` : ''}</div>`).join('')}</div>
+          </details>
+        </div>`).join('')}
+    </div>`;
+    const send = async sessionId => {
+      const {res: r2, data: d2} = await call(`/api/admin/matches/${gameId}/main-lobby`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId}),
+      });
+      if(!r2.ok){ alert(d2.error || 'Speichern fehlgeschlagen.'); return; }
+      await loadTournaments();
+      toggleLobbies(gameId, true);
+    };
+    panel.querySelectorAll('[data-lobby-lock]').forEach(b => b.addEventListener('click', () => {
+      if(confirm('Diese Lobby als Hauptlobby werten? Platzierungen und Kills werden aus dieser Lobby neu übernommen, alle anderen Lobbys zählen nicht.')) send(b.dataset.session);
+    }));
+    panel.querySelectorAll('[data-lobby-unlock]').forEach(b => b.addEventListener('click', () => send(null)));
   }
 
   async function restoreTournament(id){
@@ -770,6 +860,8 @@
     if(overrides) payload.qualifyOverrides = overrides.value.trim();
     const finalSel = document.getElementById(`t-final-${id}`);
     if(finalSel) payload.finalId = finalSel.value || null;
+    const openSel = document.getElementById(`t-openlobby-${id}`);
+    if(openSel) payload.openLobby = openSel.value === '1';
     const fmtSel = document.getElementById(`t-format-${id}`);
     if(fmtSel.value !== (tournamentsCache.find(x => String(x.id) === String(id)) || {}).format
         && !confirm('Turnierart ändern? Danach bitte die Einstellungen der neuen Art prüfen (z. B. Finale verknüpfen).')) return;
@@ -1825,16 +1917,9 @@
       tile('Abgeschl. Runden', d.completedRounds, ''),
       tile('Pläne verkauft', d.plansSold, ''),
     ].join('');
-    // Turniere mit Einladungsplätzen: Stand der Anmeldungen direkt in der Übersicht
+    // Turniere: ein Knopf je Turnier bzw. Turnierserie, darunter alle Zahlen dazu
     const tr = await call('/api/admin/tournaments');
-    if(tr.res.ok){
-      const open = (tr.data.tournaments || []).filter(t => t.reservedSlots && t.games_detail.some(g => g.status === 'open'));
-      document.getElementById('stat-grid').innerHTML += open.map(t => {
-        const pubMax = (t.maxPlayers || 100) - t.reservedSlots;
-        return tile(`🔗 Einladungen · ${escapeHtml(t.title || 'Turnier')}`, `${t.inviteJoined} / ${t.reservedSlots}`, 'über den Einladungslink beigetreten', true)
-          + tile(`Freie Plätze · ${escapeHtml(t.title || 'Turnier')}`, `${t.publicJoined} / ${pubMax}`, `${t.inviteJoined + t.publicJoined} von ${t.maxPlayers || 100} gesamt`);
-      }).join('');
-    }
+    if(tr.res.ok) renderTournamentOverview(tr.data.tournaments || []);
     const fmt = t => t ? t.slice(0, 16).replace('T', ' ') + ' UTC' : '';
     document.getElementById('stat-recent').innerHTML = d.recent.length ? d.recent.map(r => `
       <div class="stat-row">
@@ -1846,6 +1931,153 @@
       </div>`).join('') : '<p class="empty">Noch keine Konten.</p>';
   }
   document.getElementById('stats-refresh').addEventListener('click', loadStats);
+
+  // ---------- Übersicht: Turniere ----------
+  let tovSelected = null;
+  function renderTournamentOverview(list){
+    const box = document.getElementById('stat-tournaments');
+    const keep = Date.now() - 10 * 864e5;
+    const gTime = g => new Date(g.startsAt.replace(' ', 'T') + 'Z').getTime();
+    const relevant = list.filter(t => t.games_detail.length && !t.games_detail.every(g => g.status === 'cancelled')
+      && (t.games_detail.some(g => g.status === 'open') || Math.max(...t.games_detail.map(gTime)) >= keep));
+    const groups = [];
+    relevant.forEach(t => {
+      const key = t.series && t.series.role !== 'single' ? t.series.id : 't' + t.id;
+      let grp = groups.find(x => x.key === key);
+      if(!grp) groups.push(grp = {key, title: t.series && t.series.role !== 'single' ? t.series.title : (t.title || 'Turnier'), items: []});
+      grp.items.push(t);
+    });
+    if(!groups.length){ box.innerHTML = ''; return; }
+    groups.forEach(grp => {
+      grp.quals = grp.items.filter(t => t.format === 'qualifier').sort((a, b) => gTime(a.games_detail[0]) - gTime(b.games_detail[0]));
+      grp.final = grp.items.find(t => t.format === 'final');
+      grp.single = !grp.quals.length && !grp.final ? grp.items[0] : null;
+      grp.start = Math.min(...grp.items.flatMap(t => t.games_detail.map(gTime)));
+      grp.warnings = tovWarnings(grp);
+    });
+    groups.sort((a, b) => a.start - b.start);
+    if(!groups.some(g => g.key === tovSelected)) tovSelected = null;
+    const chipSub = grp => grp.single
+      ? `${grp.single.playerCount} / ${grp.single.maxPlayers || 100} angemeldet`
+      : `${grp.quals.length} Quali-Tage · ${grp.final ? (grp.final.qualified || []).length : 0} qualifiziert`;
+    box.innerHTML = `<div class="tov">
+      <div class="tov-title">Turniere</div>
+      <div class="tov-chips">${groups.map(grp => `<button type="button" class="tov-chip ${grp.key === tovSelected ? 'active' : ''}" data-tov="${grp.key}">
+        <b>🏆 ${escapeHtml(grp.title)}</b><small>${chipSub(grp)}${grp.warnings.length ? ` · <span class="warn">⚠ ${grp.warnings.length}</span>` : ''}</small></button>`).join('')}</div>
+      ${tovSelected ? `<div class="tov-panel">${tovPanel(groups.find(g => g.key === tovSelected))}</div>` : ''}
+    </div>`;
+    box.querySelectorAll('[data-tov]').forEach(b => b.addEventListener('click', () => {
+      tovSelected = tovSelected === b.dataset.tov ? null : b.dataset.tov;
+      renderTournamentOverview(list);
+    }));
+  }
+
+  function tovWarnings(grp){
+    const out = [];
+    const soon = Date.now() + 60 * 60 * 1000;
+    const name = t => t.format === 'qualifier' ? `Quali-Tag ${(t.series && t.series.dayNo) || ''}` : t.format === 'final' ? 'Finale' : (t.title || 'Turnier');
+    grp.items.forEach(t => t.games_detail.forEach(g => {
+      if(g.lobbyConfirmNeeded) out.push(`${name(t)}, Spiel ${g.gameNo}: Hauptlobby bestätigen (Turniere → Lobbys)`);
+      const at = new Date(g.startsAt.replace(' ', 'T') + 'Z').getTime();
+      if(g.status === 'open' && !g.matchCode && at <= soon) out.push(`${name(t)}, Spiel ${g.gameNo} (${utcToShow(g.startsAt)}): noch kein Schlüssel eingetragen`);
+    }));
+    if(grp.quals.length && !grp.final) out.push('Qualifier ohne verknüpftes Finale');
+    return out;
+  }
+
+  function tovState(t){
+    const gs = t.games_detail.filter(g => g.status !== 'cancelled');
+    const done = gs.filter(g => g.status === 'completed').length;
+    const started = gs.some(g => new Date(g.startsAt.replace(' ', 'T') + 'Z').getTime() <= Date.now());
+    if(gs.length && done === gs.length) return {cls: 'done', label: '✓ fertig', done, total: gs.length};
+    if(started) return {cls: 'live', label: '● läuft', done, total: gs.length};
+    return {cls: '', label: 'bevorstehend', done, total: gs.length};
+  }
+
+  function tovPanel(grp){
+    const tile = (label, value, sub, pct) => `<div class="stat-tile"><div class="l">${label}</div><div class="v">${value}</div>${sub ? `<div class="s">${sub}</div>` : ''}${pct != null ? `<div class="tov-bar"><span style="width:${Math.min(100, pct)}%"></span></div>` : ''}</div>`;
+    const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+    const day = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString('de-DE', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' Uhr';
+    const warn = grp.warnings.length ? `<div class="tov-warn">${grp.warnings.map(w => `<div>⚠ ${escapeHtml(w)}</div>`).join('')}</div>` : '';
+    const links = t => (t.inviteLink || t.publicLink) ? `<div class="tov-links">
+        ${t.publicLink ? `<div>Öffentlicher Link${grp.single ? '' : ' · ' + escapeHtml(t.series && t.series.dayNo ? 'Quali-Tag ' + t.series.dayNo : t.title || '')}<input readonly value="${escapeHtml(t.publicLink)}" onclick="this.select()"></div>` : ''}
+        ${t.inviteLink ? `<div>🔗 Einladungslink<input readonly value="${escapeHtml(t.inviteLink)}" onclick="this.select()"></div>` : ''}
+      </div>` : '';
+    const teamWord = t => t.teamSize === 2 ? 'Duos' : t.teamSize === 3 ? 'Trios' : null;
+
+    if(grp.single){
+      const t = grp.single, st = tovState(t), max = t.maxPlayers || 100;
+      const pubMax = max - (t.reservedSlots || 0);
+      return `<div class="tov-head"><div><h3>🏆 ${escapeHtml(t.title || 'Turnier')}</h3>
+          <div class="sub">${t.teamSize === 2 ? 'Duo' : t.teamSize === 3 ? 'Trio' : 'Solo'} · ${t.reload ? 'Reload' : 'Battle Royale'} · Start ${day(t.games_detail[0].startsAt)}</div></div>
+          <span class="tov-badge ${st.cls}">${st.label}</span></div>
+        ${warn}
+        <div class="tov-kpis">
+          ${tile('Angemeldet', `${t.playerCount} / ${max}`, teamWord(t) ? `${t.teamCount} ${teamWord(t)}` : 'Spieler', pct(t.playerCount, max))}
+          ${t.reservedSlots ? tile('🔗 Einladungsplätze', `${t.inviteJoined} / ${t.reservedSlots}`, 'über den Einladungslink', pct(t.inviteJoined, t.reservedSlots)) : ''}
+          ${t.reservedSlots ? tile('Freie Plätze', `${t.publicJoined} / ${pubMax}`, `noch ${Math.max(0, pubMax - t.publicJoined)} frei`, pct(t.publicJoined, pubMax)) : tile('Noch frei', Math.max(0, max - t.playerCount), 'Plätze')}
+          ${tile('Spiele', `${st.done} / ${st.total}`, 'ausgewertet', pct(st.done, st.total))}
+          ${t.format === 'qualifier' ? '' : tile('Preisgeld', `${t.prizePool} €`, `${t.killPoints} Punkte pro Kill`)}
+        </div>
+        <div class="tov-scroll"><table class="tov-table"><thead><tr><th>Spiel</th><th>Start</th><th>Status</th><th>Schlüssel</th><th>Replay</th></tr></thead><tbody>
+          ${t.games_detail.map(g => `<tr><td><b>Spiel ${g.gameNo}</b></td><td>${day(g.startsAt)}</td>
+            <td>${g.status === 'completed' ? '<span class="ok">✓ ausgewertet</span>' : g.status === 'cancelled' ? 'storniert' : 'offen'}</td>
+            <td>${g.matchCode ? '<span class="ok">✓ eingetragen</span>' : '<span class="wn">–</span>'}</td>
+            <td>${g.replayState === 'complete' ? '<span class="ok">vollständig</span>' : g.replayState === 'partial' ? '<span class="wn">unvollständig</span>' : '–'}</td></tr>`).join('')}
+        </tbody></table></div>
+        ${links(t)}`;
+    }
+
+    const f = grp.final;
+    const quals = grp.quals;
+    const regPlayers = quals.reduce((a, t) => a + t.playerCount, 0);
+    const regTeams = quals.reduce((a, t) => a + t.teamCount, 0);
+    const spots = quals.reduce((a, t) => a + (t.qualifiedSpots || 0), 0);
+    const qualified = f ? (f.qualified || []).length : quals.reduce((a, t) => a + (t.qualified || []).length, 0);
+    const ref = f || quals[0];
+    const word = teamWord(ref);
+    const gamesAll = grp.items.reduce((a, t) => a + tovState(t).total, 0);
+    const gamesDone = grp.items.reduce((a, t) => a + tovState(t).done, 0);
+    const current = quals.find(t => tovState(t).cls === 'live') || (f && tovState(f).cls === 'live' ? f : null);
+    const next = grp.items.flatMap(t => t.games_detail).filter(g => g.status === 'open')
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+    const finalDays = f ? [...new Set(f.games_detail.map(g => new Date(g.startsAt.replace(' ', 'T') + 'Z').toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'})))] : [];
+    const rows = quals.map(t => {
+      const st = tovState(t);
+      const codes = t.games_detail.filter(g => g.matchCode).length;
+      const confirm = t.games_detail.some(g => g.lobbyConfirmNeeded);
+      return `<tr><td><b>Quali-Tag ${(t.series && t.series.dayNo) || ''}</b></td><td>${day(t.games_detail[0].startsAt)}</td>
+        <td><b>${t.playerCount}</b> Spieler${word ? ` · ${t.teamCount} ${word}` : ''}</td>
+        <td>${t.openLobby ? '∞ <span style="color:var(--text-faint);">(Hauptlobby ' + (t.maxPlayers || 100) + ')</span>' : `${t.playerCount} / ${t.maxPlayers || 100}`}</td>
+        <td><span class="${st.cls === 'done' ? 'ok' : ''}">${st.label}</span> · ${st.done}/${st.total}${confirm ? ' <span class="wn">⚠ Lobby</span>' : ''}</td>
+        <td><b>${(t.qualified || []).length}</b> / ${t.qualifiedSpots || 0}</td>
+        <td>${codes === st.total ? '<span class="ok">✓ alle</span>' : `${codes} / ${st.total}`}</td></tr>`;
+    }).join('') + (f ? (() => {
+      const st = tovState(f);
+      return `<tr class="final"><td><b>👑 Finale</b></td><td>${finalDays.join(' + ')} · ab ${day(f.games_detail[0].startsAt).split(' ').slice(-2).join(' ')}</td>
+        <td><b>${f.playerCount}</b> Spieler${word ? ` · ${f.teamCount} ${word}` : ''}</td>
+        <td>${f.playerCount} / ${f.maxPlayers || 100}</td>
+        <td><span class="${st.cls === 'done' ? 'ok' : ''}">${st.label}</span> · ${st.done}/${st.total}</td>
+        <td>–</td>
+        <td>${f.games_detail.filter(g => g.matchCode).length === st.total ? '<span class="ok">✓ alle</span>' : `${f.games_detail.filter(g => g.matchCode).length} / ${st.total}`}</td></tr>`;
+    })() : '');
+    return `<div class="tov-head"><div><h3>🏆 ${escapeHtml(grp.title)}</h3>
+        <div class="sub">${ref.teamSize === 2 ? 'Duo' : ref.teamSize === 3 ? 'Trio' : 'Solo'} · ${quals.length} Quali-Tage${f ? ` · Finale ${finalDays.join(' + ')}` : ''}${next ? ` · nächstes Spiel ${day(next.startsAt)}` : ''}</div></div>
+        <span class="tov-badge ${current ? 'live' : gamesDone === gamesAll ? 'done' : ''}">${current ? '● läuft' : gamesDone === gamesAll ? '✓ fertig' : 'bevorstehend'}</span></div>
+      ${warn}
+      <div class="tov-kpis">
+        ${tile('Anmeldungen Qualifier', regPlayers, `${word ? regTeams + ' ' + word + ' · ' : ''}über alle Quali-Tage`)}
+        ${tile('Qualifiziert', `${qualified} / ${spots}`, word ? `${word} fürs Finale` : 'fürs Finale', pct(qualified, spots))}
+        ${f ? tile('Finale belegt', `${f.playerCount} / ${f.maxPlayers || 100}`, 'Spieler (automatisch eingetragen)', pct(f.playerCount, f.maxPlayers || 100)) : ''}
+        ${f ? tile('Preisgeld', `${f.prizePool} €`, f.gameWinPrize ? `inkl. ${f.gameWinPrize} € je Finalspiel-Sieg` : '') : ''}
+        ${tile('Spiele', `${gamesDone} / ${gamesAll}`, 'ausgewertet', pct(gamesDone, gamesAll))}
+      </div>
+      <div class="tov-scroll"><table class="tov-table"><thead><tr><th>Tag</th><th>Start</th><th>Anmeldungen</th><th>Plätze</th><th>Status · Spiele</th><th>Qualifiziert</th><th>Schlüssel</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      ${quals.some(t => t.reservedSlots) ? `<div class="tov-kpis" style="margin-top:14px;">${quals.filter(t => t.reservedSlots).map(t =>
+        tile(`🔗 Einladungen · Tag ${(t.series && t.series.dayNo) || ''}`, `${t.inviteJoined} / ${t.reservedSlots}`, 'über den Einladungslink', pct(t.inviteJoined, t.reservedSlots))).join('')}</div>` : ''}
+      ${f ? links(f) : ''}`;
+  }
 
   async function loadWelcomeOffers(){
     const {res, data} = await call('/api/admin/welcome-offers');

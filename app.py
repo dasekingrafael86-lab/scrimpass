@@ -589,6 +589,17 @@ def tournament_row(conn, round_row):
     return conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone() if tid else None
 
 
+def tournament_open_lobby(trow):
+    """Offener Qualifier: unbegrenzt viele Anmeldungen; gewertet wird pro Spiel nur
+    die Hauptlobby (die ersten 100 Spieler im Code), Überlauf-Lobbys verfallen."""
+    return bool(trow is not None and "open_lobby" in trow.keys() and trow["open_lobby"]) \
+        and tournament_format(trow) == "qualifier"
+
+
+def round_open_lobby(conn, round_row):
+    return tournament_open_lobby(tournament_row(conn, round_row))
+
+
 def tournament_prizes(trow):
     try:
         return {int(k): int(v) for k, v in json.loads(trow["prize_json"] or "{}").items()}
@@ -1105,6 +1116,7 @@ def tournament_format_fields(conn, trow):
         out.update({
             "qualifyPerGame": trow["qualify_per_game"] or 2,
             "qualifyOverrides": qualify_overrides(trow),
+            "openLobby": tournament_open_lobby(trow),
             "finalId": final["id"] if final else None, "finalTitle": final["title"] if final else None,
             "finalRoundId": fg[0]["id"] if fg else None,
             "finalStartsAt": fg[0]["starts_at"] if fg else None,
@@ -1185,7 +1197,7 @@ def round_phase(conn, row, now=None):
     return "upcoming", None
 
 
-def match_code_view(conn, row, accepted, now=None):
+def match_code_view(conn, row, accepted, now=None, user_id=None):
     """Was die Schlüssel-Karte zeigt. Nur für bestätigte Teilnehmer. Der Schlüssel
     erscheint frühestens MATCH_CODE_REVEAL_BEFORE vor dem Start und verschwindet
     MATCH_CODE_SHOW_FOR nach seinem Erscheinen. Bei Turnieren geht es immer um
@@ -1195,6 +1207,12 @@ def match_code_view(conn, row, accepted, now=None):
     out = {"matchCode": None, "matchCodePending": False, "matchCodeWaiting": False, "matchCodeExpired": False,
            "matchCodeAt": None, "matchCodeGame": None, "matchCodeStart": None, "matchCodePostponed": False}
     if not accepted:
+        return out
+    if user_id and row["tournament_id"] and round_open_lobby(conn, row) \
+            and user_id in qualified_users(conn, row["tournament_id"]):
+        # Offener Qualifier: Wer schon im Finale ist, bekommt keinen Code mehr --
+        # sonst nähme er einem anderen einen der Plätze in der Hauptlobby weg.
+        out["matchCodeQualified"] = True
         return out
 
     def window(g):
@@ -1287,6 +1305,7 @@ def tournament_card_fields(conn, row):
                        "qualifyPerGame": trow["qualify_per_game"] or 2,
                        "qualifyThisGame": qualify_count(trow, row["game_no"]),
                        "qualifyOverrides": qualify_overrides(trow),
+                       "openLobby": tournament_open_lobby(trow),
                        "gameWinPrize": game_win_prize(trow),
                        "series": tournament_series(conn, trow),
                        "gameTimes": [g["starts_at"] for g in games if g["status"] != "cancelled"],
@@ -1312,6 +1331,9 @@ def claim_round_slot(conn, round_row, n=1):
     Platz-Typ: 1 = reservierter Einladungsplatz (nur mit Link), 0 = öffentlich.
     Mit Link wird zuerst ein reservierter Platz genommen, sind die voll, ein
     öffentlicher. Rückgabe (via_invite, None) oder (None, fehlertext)."""
+    if round_open_lobby(conn, round_row):
+        # Offener Qualifier: keine Platzgrenze -- wer in der Hauptlobby landet, zählt.
+        return 0, None
     reserved = round_row["reserved_slots"] if "reserved_slots" in round_row.keys() else 0
     invite_count, public_count = round_slot_counts(conn, round_row)
     if invite_count + public_count + n > round_row["max_players"]:
@@ -2304,6 +2326,36 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_client_match_sessions_event ON client_match_sessions(event_key)")
+    # Offene Qualifier: unbegrenzt viele Anmeldungen, gewertet wird nur die Hauptlobby
+    # (die ersten 100 im Code). lobby_session_id = vom Admin bestätigte Hauptlobby.
+    try:
+        conn.execute("ALTER TABLE tournaments ADD COLUMN open_lobby INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        conn.execute("ALTER TABLE scrim_rounds ADD COLUMN lobby_session_id TEXT")
+    except sqlite3.OperationalError:
+        pass
+    # Ausgewertete Replays mit bekannter Session werden (klein, als JSON) aufgehoben:
+    # stellt sich später eine andere Lobby als die Hauptlobby heraus, werden ihre
+    # Replays nachträglich angewendet, statt verloren zu sein.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS parked_replays (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_key TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            round_id INTEGER NOT NULL,
+            uploader_user_id TEXT,
+            parsed_json TEXT NOT NULL,
+            received_at TEXT,
+            started_at TEXT,
+            epic_hint TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_parked_replays_session ON parked_replays(event_key, session_id)")
     conn.commit()
     conn.close()
 
@@ -3642,6 +3694,9 @@ def _finish_work(conn, now):
     ).fetchall() if parse_iso(r["finished_at"]) + (
         # Offener Namensvorschlag ("Ist das dein Account?"): etwas länger warten.
         EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting else ROUND_AUTO_COMPLETE_DELAY) <= now]
+    # Offener Qualifier mit mehreren Lobbys: erst abschließen, wenn der Admin die
+    # Hauptlobby bestätigt hat -- eine falsch gewählte Lobby wäre nicht mehr gutzumachen.
+    due = [r for r in due if not lobby_confirm_needed(conn, r)]
     return stale, due
 
 
@@ -5947,7 +6002,7 @@ def api_match_detail_player(round_id):
         # nie an Gäste oder nur angefragte/wartende Spieler.
         # ... und frühestens MATCH_CODE_REVEAL_BEFORE vor dem Start, auch wenn der
         # Admin ihn schon früher eingetragen hat (damit er nicht weitergegeben wird).
-        **match_code_view(conn, row, bool(participant) and participant["status"] == "accepted"),
+        **match_code_view(conn, row, bool(participant) and participant["status"] == "accepted", user_id=user_id),
         "autoCompleteAt": (
             (parse_iso(row["finished_at"]) + ROUND_AUTO_COMPLETE_DELAY).strftime("%Y-%m-%d %H:%M:%S")
             if row["status"] == "open" and row["finished_at"] else None
@@ -5996,7 +6051,7 @@ def api_match_detail_player(round_id):
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
             if (row["finished_at"] or row["replay_complete"]
-                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous")):
+                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
                 if issue == "name_suggestion":
@@ -6021,6 +6076,10 @@ def api_match_detail_player(round_id):
         placed = [e for e in entries if e["placement"]]
         placed.sort(key=lambda e: e["placement"])
         unresolved = [e for e in entries if not e["placement"]]
+        if row["tournament_id"] and round_open_lobby(conn, row):
+            # Offener Qualifier: im Leaderboard steht nur die Hauptlobby -- die vielen
+            # Angemeldeten aus Überlauf-Lobbys nicht (außer man selbst, mit Hinweis).
+            unresolved = [e for e in unresolved if e["user_id"] == user_id]
         # Ursache nur für den eigenen Eintrag (anderen zeigen wir nur "keine Platzierung").
         own_issue = placement_issues(conn, row, {user_id}).get(user_id) if user_id else None
         unresolved.sort(key=lambda e: e["username"] or "")
@@ -6891,9 +6950,14 @@ def placement_issues(conn, round_row, user_ids):
             (round_row["id"],))}
     has_recording = bool(ids_in_recording)
     complete = bool(round_row["replay_complete"])
+    overflow = overflow_lobby_users(conn, round_row)
+    open_lobby = bool(round_row["tournament_id"]) and round_open_lobby(conn, round_row)
     out = {}
     for r in rows:
         if r["user_id"] not in user_ids:
+            continue
+        if r["user_id"] in overflow:
+            out[r["user_id"]] = "overflow_lobby"
             continue
         epic = (r["epic_account_id"] or "").lower()
         if r["epic_account_id"] and not epic_id_known(epic) and not r["epic_mismatch"]:
@@ -6909,7 +6973,10 @@ def placement_issues(conn, round_row, user_ids):
         elif r["epic_mismatch"]:
             out[r["user_id"]] = "epic_mismatch"
         elif has_recording and epic not in ids_in_recording:
-            out[r["user_id"]] = "not_in_recording" if complete else "partial_recording"
+            if complete and open_lobby:
+                out[r["user_id"]] = "not_in_main_lobby"
+            else:
+                out[r["user_id"]] = "not_in_recording" if complete else "partial_recording"
         elif r["client_outdated"]:
             out[r["user_id"]] = "client_outdated"
         elif not has_recording:
@@ -6919,7 +6986,40 @@ def placement_issues(conn, round_row, user_ids):
     return out
 
 
+def overflow_lobby_users(conn, round_row):
+    """Offener Qualifier: Spieler, die laut SP-Client in diesem Spiel in einer
+    Überlauf-Lobby waren (und nicht in der Hauptlobby)."""
+    if not round_row["tournament_id"] or not round_open_lobby(conn, round_row):
+        return set()
+    chosen = resolve_event_sessions(conn, round_row).get(round_row["id"])
+    if not chosen:
+        return set()
+    _games, sessions, _need, windows = _event_session_data(conn, round_row)
+    lo, hi = windows.get(round_row["id"], (None, None))
+    if lo is None:
+        return set()
+    in_main = sessions.get(chosen, {}).get("users", set())
+    out = set()
+    for sid, s in sessions.items():
+        if sid != chosen and lo <= s["start"] < hi:
+            out |= s["users"] - in_main
+    # Duo: ist das Teammitglied in der Hauptlobby, war das Team dort.
+    if out:
+        teams_in_main = {r["team_id"] for r in conn.execute(
+            "SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND team_id IS NOT NULL",
+            (round_row["id"],)).fetchall() if r["user_id"] in in_main}
+        out = {r["user_id"] for r in conn.execute(
+            "SELECT user_id, team_id FROM scrim_participants WHERE round_id = ?", (round_row["id"],)).fetchall()
+            if r["user_id"] in out and r["team_id"] not in teams_in_main}
+    return out
+
+
 PLACEMENT_ISSUE_TEXT = {
+    "not_in_main_lobby": "In der Hauptlobby wurdest du nicht gefunden – vermutlich warst du in einer Überlauf-Lobby "
+                         "(gewertet werden nur die ersten 100 Spieler im Code). Warst du sicher in der Hauptlobby, "
+                         "prüf die Epic-Konto-ID in deinem Profil.",
+    "overflow_lobby": "Du warst in einer Überlauf-Lobby – der Code war schon voll. Gewertet wird nur die Hauptlobby "
+                      "(die ersten 100 Spieler im Code). Tipp fürs nächste Spiel: Code direkt beim Freischalten eingeben.",
     "name_ambiguous": "Deine Platzierung konnte wegen deines Epic-Namens nicht eindeutig zugeordnet werden – in der "
                       "Lobby passen mehrere Konten bzw. mehrere Spieler zu diesem Namen. Melde dich beim Support, "
                       "damit wir bestätigen, dass das Konto in der Runde deins ist.",
@@ -7561,19 +7661,13 @@ def session_min_players(active_clients):
     return max(2, min(REPLAY_MATCH_MIN_PLAYERS, -(-active_clients * 3 // 10)))
 
 
-def resolve_event_sessions(conn, round_row):
-    """{runden_id: session_id} -- welche Fortnite-Session für welches Spiel zählt.
-
-    Jedes Spiel hat ein Zeitfenster: ab dem Zeitpunkt, an dem sein Schlüssel
-    sichtbar wurde (früher kann niemand in die Turnier-Lobby), bis das nächste
-    Spiel dran ist. Unter den Sessions, die in diesem Fenster begannen, im
-    richtigen Modus gespielt wurden und genug Turnierspieler hatten, gewinnt die
-    mit den MEISTEN Turnierspielern (bei Gleichstand die frühere). Wird bei jeder
-    neuen Meldung neu berechnet -- eine früh gemeldete Privat-Lobby verliert also
-    automatisch, sobald die echte Lobby mehr Spieler hat."""
+def _event_session_data(conn, round_row):
+    """Gemeinsame Grundlage für die Lobby-Wahl: (spiele, sessions, mindestzahl, fenster).
+    sessions: {session_id: {"users", "starts" (Liste), "start" (frühester), "mode_ok"}};
+    fenster: {spiel_id: (von, bis)} -- Sessions, die darin begannen, kommen für das Spiel in Frage."""
     games = event_games(conn, round_row)
     if not games:
-        return {}
+        return [], {}, 1, {}
     team_size = games[0]["team_size"] or 1
     participants = {r["user_id"] for r in conn.execute(
         "SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
@@ -7584,35 +7678,69 @@ def resolve_event_sessions(conn, round_row):
         (event_key_of(round_row),)).fetchall():
         if r["user_id"] not in participants:
             continue
-        s = sessions.setdefault(r["session_id"], {"users": set(), "start": None, "mode_ok": True})
+        s = sessions.setdefault(r["session_id"], {"users": set(), "starts": [], "start": None, "mode_ok": True})
         s["users"].add(r["user_id"])
         start = parse_iso(r["started_at"])
+        s["starts"].append(start)
         if s["start"] is None or start < s["start"]:
             s["start"] = start
         size = playlist_team_size(r["playlist"])
         if size is not None and size != team_size:
             s["mode_ok"] = False
-    if not sessions:
-        return {}
-    active = len(set().union(*(s["users"] for s in sessions.values())))
+    for s in sessions.values():
+        # Typischer Matchbeginn (Median): eine einzelne falsch gehende PC-Uhr verschiebt ihn nicht.
+        st = sorted(s["starts"])
+        s["median"] = st[len(st) // 2]
+    active = len(set().union(*(s["users"] for s in sessions.values()))) if sessions else 0
     need = session_min_players(active)
     lives = [game_live_at(g) for g in games]
-    chosen = {}
+    windows = {}
     for i, g in enumerate(games):
         lo = lives[i] - REPLAY_START_SLACK
         hi = lives[i + 1] - REPLAY_START_SLACK if i + 1 < len(games) else lives[i] + CLIENT_REPORT_LATEST
-        candidates = [
-            (len(s["users"]), -s["start"].timestamp(), sid) for sid, s in sessions.items()
-            if s["mode_ok"] and len(s["users"]) >= need and lo <= s["start"] < hi
-        ]
+        windows[g["id"]] = (lo, hi)
+    return games, sessions, need, windows
+
+
+def game_lobby_candidates(sessions, need, window, mode_check=True):
+    lo, hi = window
+    return [(sid, s) for sid, s in sessions.items()
+            if (s["mode_ok"] or not mode_check) and len(s["users"]) >= need and lo <= s["start"] < hi]
+
+
+def resolve_event_sessions(conn, round_row):
+    """{runden_id: session_id} -- welche Fortnite-Session für welches Spiel zählt.
+
+    Jedes Spiel hat ein Zeitfenster: ab dem Zeitpunkt, an dem sein Schlüssel
+    sichtbar wurde (früher kann niemand in die Turnier-Lobby), bis das nächste
+    Spiel dran ist. Unter den Sessions, die in diesem Fenster begannen, im
+    richtigen Modus gespielt wurden und genug Turnierspieler hatten, gewinnt die
+    mit den MEISTEN Turnierspielern (bei Gleichstand die frühere). Wird bei jeder
+    neuen Meldung neu berechnet -- eine früh gemeldete Privat-Lobby verliert also
+    automatisch, sobald die echte Lobby mehr Spieler hat.
+
+    Offene Qualifier (unbegrenzte Anmeldung): Dort sitzen auch in den Überlauf-
+    Lobbys viele Angemeldete -- die Mehrheit sagt nichts. Es zählt die vom Admin
+    bestätigte Hauptlobby (lobby_session_id), bis dahin vorläufig die Lobby, die
+    zuerst begann (sie hat sich als erste gefüllt)."""
+    games, sessions, need, windows = _event_session_data(conn, round_row)
+    if not games:
+        return {}
+    open_lobby = round_open_lobby(conn, games[0])
+    chosen = {}
+    for g in games:
+        locked = g["lobby_session_id"] if "lobby_session_id" in g.keys() else None
+        if locked:
+            chosen[g["id"]] = locked
+            continue
+        if not sessions:
+            continue
+        candidates = game_lobby_candidates(sessions, need, windows[g["id"]])
         if not candidates:
             # Der Playlist-Name passt nicht zur Teamgröße (z. B. heißt die Turnier-Insel
             # intern anders als erwartet): Entscheidend ist trotzdem, wo die meisten
             # Angemeldeten waren -- lieber werten als ein ganzes Spiel verwerfen.
-            candidates = [
-                (len(s["users"]), -s["start"].timestamp(), sid) for sid, s in sessions.items()
-                if len(s["users"]) >= need and lo <= s["start"] < hi
-            ]
+            candidates = game_lobby_candidates(sessions, need, windows[g["id"]], mode_check=False)
             if candidates:
                 app.logger.warning("Spiel #%s: Playlist passt nicht zur Teamgröße -- Mehrheits-Session trotzdem gewertet.",
                                    g["id"])
@@ -7623,8 +7751,70 @@ def resolve_event_sessions(conn, round_row):
                                   f"Teamgröße der Runde passt. Gewertet wird trotzdem (die meisten Angemeldeten waren dort) – "
                                   f"prüf kurz, ob die Lobby richtig eingestellt war.", link=f"round:{g['id']}")
         if candidates:
-            chosen[g["id"]] = max(candidates)[2]
+            if open_lobby:
+                chosen[g["id"]] = min(candidates, key=lambda c: (c[1]["median"], -len(c[1]["users"]), c[0]))[0]
+            else:
+                chosen[g["id"]] = max((len(s["users"]), -s["start"].timestamp(), sid) for sid, s in candidates)[2]
     return chosen
+
+
+def lobby_confirm_needed(conn, game):
+    """Offener Qualifier, Hauptlobby noch nicht bestätigt, aber mehrere Lobbys mit
+    Turnierspielern erkannt -> das Spiel wird erst nach der Bestätigung abgeschlossen."""
+    if game["status"] != "open" or ("lobby_session_id" in game.keys() and game["lobby_session_id"]):
+        return False
+    if not game["tournament_id"] or not round_open_lobby(conn, game):
+        return False
+    _games, sessions, need, windows = _event_session_data(conn, game)
+    if game["id"] not in windows:
+        return False
+    return len(game_lobby_candidates(sessions, need, windows[game["id"]], mode_check=False)) >= 2
+
+
+def event_lobbies(conn, game):
+    """Für den Admin: alle erkannten Lobbys (Sessions) im Zeitfenster eines Spiels,
+    mit Spielerzahl, Beginn und den gemeldeten besten Platzierungen."""
+    _games, sessions, need, windows = _event_session_data(conn, game)
+    if game["id"] not in windows:
+        return []
+    lo, hi = windows[game["id"]]
+    chosen = resolve_event_sessions(conn, game).get(game["id"])
+    key = event_key_of(game)
+    names = {r["user_id"]: r for r in conn.execute(
+        "SELECT sp.user_id, u.username, t.name AS team_name, ec.display_name AS epic_display_name FROM scrim_participants sp "
+        "JOIN users u ON u.id = sp.user_id LEFT JOIN teams t ON t.id = sp.team_id "
+        "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ?", (game["id"],)).fetchall()}
+    out = []
+    for sid, s in sessions.items():
+        if not (lo <= s["start"] < hi) and sid != chosen:
+            continue
+        reports = conn.execute(
+            "SELECT user_id, placement FROM client_match_sessions WHERE event_key = ? AND session_id = ? "
+            "AND placement IS NOT NULL ORDER BY placement ASC", (key, sid)).fetchall()
+        top, seen = [], set()
+        for r in reports:
+            n = names.get(r["user_id"])
+            label = (n["team_name"] or n["username"]) if n else r["user_id"]
+            if label in seen:
+                continue
+            seen.add(label)
+            top.append({"placement": r["placement"], "name": label})
+            if len(top) >= 5:
+                break
+        players = []
+        for uid in s["users"]:
+            n = names.get(uid)
+            if n:
+                players.append({"username": n["username"], "epicName": n["epic_display_name"], "team": n["team_name"]})
+        players.sort(key=lambda x: (x["team"] or "", x["username"] or ""))
+        out.append({"sessionId": sid, "players": len(s["users"]), "startedAt": s["median"].strftime("%Y-%m-%d %H:%M:%S"),
+                    "modeOk": s["mode_ok"], "eligible": len(s["users"]) >= need, "chosen": sid == chosen,
+                    "locked": sid == (game["lobby_session_id"] if "lobby_session_id" in game.keys() else None),
+                    "parkedReplays": conn.execute("SELECT COUNT(*) AS c FROM parked_replays WHERE event_key = ? "
+                                                  "AND session_id = ?", (key, sid)).fetchone()["c"],
+                    "top": top, "playerList": players})
+    out.sort(key=lambda x: x["startedAt"])
+    return out
 
 
 def session_verdict(conn, round_row, session_id):
@@ -7652,6 +7842,9 @@ def session_verdict(conn, round_row, session_id):
         lo = lives[i] - REPLAY_START_SLACK
         hi = lives[i + 1] - REPLAY_START_SLACK if i + 1 < len(games) else lives[i] + CLIENT_REPORT_LATEST
         if lo <= start < hi and chosen.get(g["id"]):
+            if round_open_lobby(conn, round_row):
+                return None, ("Dieses Match lief in einer Überlauf-Lobby -- gewertet wird nur die Hauptlobby "
+                              "(die ersten 100 Spieler im Code).")
             return None, ("In diesem Zeitraum waren die meisten Turnierspieler in einer anderen Lobby -- "
                           "dieses Match war ein anderes (z. B. ein Pub- oder Privat-Match).")
     return None, None
@@ -7678,14 +7871,20 @@ def apply_event_sessions(conn, round_row):
     Admin eingetragen) bleiben unangetastet. Committet nicht selbst."""
     chosen = resolve_event_sessions(conn, round_row)
     key = event_key_of(round_row)
+    reapply = []
     for g in event_games(conn, round_row):
         if g["status"] != "open":
             continue
         sid = chosen.get(g["id"])
-        if sid and g["replay_session_id"] and g["replay_session_id"] != sid:
-            # Das gespeicherte Replay stammt aus einer anderen Lobby als der, in der die
-            # meisten Angemeldeten waren -> verwerfen; das Replay der Turnier-Lobby ersetzt es.
-            clear_round_replay(conn, g["id"])
+        if sid and g["replay_session_id"] != sid:
+            if g["replay_session_id"]:
+                # Das gespeicherte Replay stammt aus einer anderen Lobby als der, in der die
+                # meisten Angemeldeten waren -> verwerfen; das Replay der Turnier-Lobby ersetzt es.
+                clear_round_replay(conn, g["id"])
+            # Schon früher eingetroffene (damals abgelehnte) Replays der jetzt gewählten Lobby anwenden
+            # -- einmal je Lobby-Wahl, nicht bei jeder weiteren Client-Meldung.
+            if g["replay_session_id"] or _parked_applied.get(g["id"]) != sid:
+                reapply.append((g["id"], sid))
         reported = {}
         if sid:
             reported = {r["user_id"]: r["placement"] for r in conn.execute(
@@ -7715,7 +7914,72 @@ def apply_event_sessions(conn, round_row):
                     "UPDATE scrim_participants SET placement = NULL, auto_reported = 0, client_session_id = NULL "
                     "WHERE round_id = ? AND user_id = ?", (g["id"], p["user_id"]))
         _mark_round_finished_if_winner_known(conn, g["id"])
+        if lobby_confirm_needed(conn, g):
+            notify_lobby_confirm(conn, g)
+    for game_id, sid in reapply:
+        _parked_applied[game_id] = sid
+        apply_parked_replays(conn, key, game_id, sid)
     return chosen
+
+
+_parked_applied = {}
+
+
+def notify_lobby_confirm(conn, game):
+    title = f"Hauptlobby bestätigen: {round_display_name(game)}"
+    if conn.execute("SELECT 1 FROM notifications WHERE title = ? LIMIT 1", (title,)).fetchone():
+        return
+    notify_admins(conn, "lobby_confirm", title,
+                  "Im Code liefen mehrere Lobbys mit angemeldeten Spielern. Gewertet wird nur die Hauptlobby "
+                  "(die ersten 100) – vorläufig die, die zuerst begann. Bitte im Admin-Bereich beim Spiel unter "
+                  "„Lobbys“ bestätigen (z. B. anhand des Siegers im Stream). Bis dahin wird das Spiel nicht abgeschlossen.",
+                  link=f"round:{game['id']}")
+
+
+PARKED_REPLAYS_PER_SESSION = 3
+PARKED_REPLAY_MAX_BYTES = 400_000
+
+
+def park_replay(conn, round_row, session_id, parsed, uploader_user_id, received_at, started_at, epic_hint):
+    """Hebt ein ausgewertetes Turnier-Replay (als JSON) für seine Session auf --
+    höchstens die PARKED_REPLAYS_PER_SESSION längsten je Lobby. Committet nicht."""
+    if not session_id or not round_row or not round_row["tournament_id"] or not isinstance(parsed, dict):
+        return
+    try:
+        blob = json.dumps(parsed)
+    except (TypeError, ValueError):
+        return
+    if len(blob) > PARKED_REPLAY_MAX_BYTES:
+        return
+    key = event_key_of(round_row)
+    conn.execute(
+        "INSERT INTO parked_replays (event_key, session_id, round_id, uploader_user_id, parsed_json, received_at, "
+        "started_at, epic_hint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (key, session_id, round_row["id"], uploader_user_id, blob,
+         received_at.isoformat() if received_at else None, started_at.isoformat() if started_at else None, epic_hint))
+    rows = conn.execute("SELECT id, LENGTH(parsed_json) AS n FROM parked_replays WHERE event_key = ? AND session_id = ? "
+                        "ORDER BY n DESC, id ASC", (key, session_id)).fetchall()
+    for r in rows[PARKED_REPLAYS_PER_SESSION:]:
+        conn.execute("DELETE FROM parked_replays WHERE id = ?", (r["id"],))
+
+
+def apply_parked_replays(conn, event_key, round_id, session_id):
+    """Wendet die aufgehobenen Replays einer (jetzt gewerteten) Lobby auf ihr Spiel an."""
+    rows = conn.execute("SELECT * FROM parked_replays WHERE event_key = ? AND session_id = ? ORDER BY id",
+                        (event_key, session_id)).fetchall()
+    for r in rows:
+        try:
+            parsed = json.loads(r["parsed_json"])
+        except ValueError:
+            continue
+        parsed["sessionId"] = session_id
+        try:
+            _apply_replay_placements(conn, round_id, r["uploader_user_id"], parsed,
+                                     received_at=parse_client_time(r["received_at"]),
+                                     started_at=parse_client_time(r["started_at"]),
+                                     epic_hint=r["epic_hint"], from_park=True)
+        except Exception:
+            app.logger.exception("Aufgehobenes Replay #%s für Runde #%s nicht anwendbar", r["id"], round_id)
 
 
 def client_session_payload(data):
@@ -8893,7 +9157,7 @@ def apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fal
 
 
 def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=False, received_at=None, started_at=None,
-                             epic_hint=None):
+                             epic_hint=None, from_park=False):
     """Rekonstruiert Platzierungen aus einer ausgewerteten Replay-Datei für
     alle Teilnehmer dieser Runde mit verknüpftem Epic-Account — nicht nur für
     den Uploader. Schreibt NICHT direkt in `placement` (das bleibt der
@@ -8911,11 +9175,32 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     # Mehrheitsabgleich: Kennt der Server die Fortnite-Session dieses Replays, steht
     # damit fest, zu welchem Spiel es gehört -- oder dass es ein Pub-/Privat-Match war.
     by_session = None
+    parsed_sid = normalize_session_id(parsed.get("sessionId")) if isinstance(parsed, dict) else None
+    if round_row and parsed_sid and not from_park and isinstance(parsed.get("eliminations"), list):
+        # Aufheben, egal wie es ausgeht: wird diese Lobby später doch gewertet
+        # (Admin bestätigt eine andere Hauptlobby), ist ihr Replay noch da.
+        park_replay(conn, round_row, parsed_sid, parsed, uploader_user_id, received_at, started_at, epic_hint)
+        conn.commit()
     if round_row:
-        by_session, foreign = session_verdict(conn, round_row, normalize_session_id(parsed.get("sessionId")))
+        by_session, foreign = session_verdict(conn, round_row, parsed_sid)
         if foreign:
             app.logger.warning("Replay für Runde #%s nicht übernommen: %s", round_id, foreign)
             return "no_match_found", foreign
+    if by_session is None and round_row and round_row["tournament_id"] and round_open_lobby(conn, round_row) \
+            and isinstance(parsed.get("eliminations"), list):
+        # Offener Qualifier: Ein Replay ohne Lobby-Kennung kann genauso gut aus einer
+        # Überlauf-Lobby stammen. Es zählt nur, wenn es dasselbe Match zeigt wie das
+        # schon gespeicherte Replay der Hauptlobby (ergänzt dann z. B. Kills).
+        new_sig = _elim_signature(parsed.get("eliminations") or [])
+        match = next((g for g in tournament_games(conn, round_row["tournament_id"])
+                      if g["status"] == "open" and g["replay_session_id"]
+                      and _same_match(_stored_elim_signature(conn, g["id"]), new_sig)), None)
+        if not match:
+            msg = ("Offener Qualifier: Dieses Replay lässt sich keiner Lobby sicher zuordnen (keine Lobby-Kennung) "
+                   "-- gewertet wird nur die Hauptlobby. Keine Platzierungen übernommen.")
+            app.logger.warning("Replay für Runde #%s: %s", round_id, msg)
+            return "no_match_found", msg
+        by_session = match
     if by_session is not None:
         if by_session["id"] != round_id:
             app.logger.info("Replay für Runde #%s gehört laut Session zu Runde #%s.", round_id, by_session["id"])
@@ -10512,6 +10797,59 @@ def reschedule_from(conn, round_row, new_start, notify=True):
     return [g["id"] for g in games]
 
 
+@app.route("/api/admin/matches/<int:round_id>/lobbies")
+@admin_required
+def api_admin_match_lobbies(round_id):
+    """Offene Qualifier: erkannte Lobbys eines Spiels (Hauptlobby + Überlauf)."""
+    conn = get_db()
+    game = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+    if not game:
+        conn.close()
+        return jsonify({"error": "Runde nicht gefunden."}), 404
+    out = {"openLobby": bool(game["tournament_id"]) and round_open_lobby(conn, game),
+           "lockedSessionId": game["lobby_session_id"], "status": game["status"],
+           "confirmNeeded": lobby_confirm_needed(conn, game),
+           "lobbies": event_lobbies(conn, game) if game["tournament_id"] else []}
+    conn.close()
+    return jsonify(out)
+
+
+@app.route("/api/admin/matches/<int:round_id>/main-lobby", methods=["POST"])
+@admin_required
+def api_admin_match_main_lobby(round_id):
+    """Legt die Hauptlobby eines Turnierspiels fest (sessionId) oder hebt die
+    Festlegung auf (sessionId leer). Wertet danach alle Client-Meldungen und
+    aufgehobenen Replays dieser Lobby neu aus."""
+    data = request.get_json(silent=True) or {}
+    sid = normalize_session_id(data.get("sessionId")) if data.get("sessionId") else None
+    if data.get("sessionId") and not sid:
+        return jsonify({"error": "Ungültige Lobby."}), 400
+    with _write_lock:
+        conn = get_db()
+        game = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not game or not game["tournament_id"]:
+            conn.close()
+            return jsonify({"error": "Turnierspiel nicht gefunden."}), 404
+        if game["status"] != "open":
+            conn.close()
+            return jsonify({"error": "Das Spiel ist schon abgeschlossen – die Lobby lässt sich nur bei offenen Spielen festlegen."}), 400
+        if sid and not conn.execute("SELECT 1 FROM client_match_sessions WHERE event_key = ? AND session_id = ? LIMIT 1",
+                                    (event_key_of(game), sid)).fetchone():
+            conn.close()
+            return jsonify({"error": "Diese Lobby ist für das Turnier nicht bekannt."}), 400
+        if sid and conn.execute("SELECT 1 FROM scrim_rounds WHERE tournament_id = ? AND id != ? AND lobby_session_id = ?",
+                                (game["tournament_id"], round_id, sid)).fetchone():
+            conn.close()
+            return jsonify({"error": "Diese Lobby ist schon einem anderen Spiel zugeordnet."}), 400
+        conn.execute("UPDATE scrim_rounds SET lobby_session_id = ? WHERE id = ?", (sid, round_id))
+        _parked_applied.pop(round_id, None)
+        game = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        apply_event_sessions(conn, game)
+        conn.commit()
+        conn.close()
+    return jsonify({"ok": True})
+
+
 @app.route("/api/admin/matches/<int:round_id>/close-gaps", methods=["POST"])
 @admin_required
 def api_admin_close_gaps(round_id):
@@ -11084,10 +11422,19 @@ def admin_tournament_out(conn, trow):
         "inviteJoined": round_slot_counts(conn, g1)[0] if g1 else 0,
         "publicJoined": round_slot_counts(conn, g1)[1] if g1 else 0,
         "publicLink": admin_tournament_info(g1)["publicLink"] if g1 else None,
+        "series": tournament_series(conn, trow),
+        "playerCount": conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                    (g1["id"],)).fetchone()["c"] if g1 else 0,
+        "teamCount": conn.execute("SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id = ? "
+                                  "AND status = 'accepted' AND team_id IS NOT NULL", (g1["id"],)).fetchone()["c"] if g1 else 0,
+        "qualifiedSpots": sum(qualify_count(trow, g["game_no"]) for g in games if g["status"] != "cancelled")
+        if tournament_format(trow) == "qualifier" else None,
         "games_detail": [{
             "id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"],
             "matchCode": g["match_code"], "replayState": replay_state(conn, g),
             "playerCount": conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (g["id"],)).fetchone()["c"],
+            "lobbyLocked": bool(g["lobby_session_id"]),
+            "lobbyConfirmNeeded": lobby_confirm_needed(conn, g),
         } for g in games],
     }
 
@@ -11145,6 +11492,8 @@ def api_admin_tournament_update(tid):
             else qualify_overrides(trow)
         win_prize = int(data["gameWinPrize"]) if data.get("gameWinPrize") not in (None, "") \
             else (trow["game_win_prize"] or 0)
+        open_lobby = (1 if data["openLobby"] in (True, 1, "1", "true", "on") else 0) if "openLobby" in data \
+            else (trow["open_lobby"] or 0)
         final_id = trow["final_id"]
         if "finalId" in data:
             final_id = int(data["finalId"]) if data["finalId"] not in (None, "", 0, "0") else None
@@ -11198,6 +11547,16 @@ def api_admin_tournament_update(tid):
     if fmt == "qualifier":
         prizes = {}
         win_prize = 0
+    else:
+        open_lobby = 0
+    if not open_lobby and (trow["open_lobby"] or 0):
+        registered = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                  (g1["id"],)).fetchone()["c"]
+        if registered > g1["max_players"]:
+            conn.close()
+            return jsonify({"error": f"Es sind schon {registered} Spieler angemeldet – mehr als in eine Lobby passen "
+                                     f"({g1['max_players']}). „Unbegrenzte Anmeldung“ lässt sich nicht mehr ausschalten."}), 400
+    conn.execute("UPDATE tournaments SET open_lobby = ? WHERE id = ?", (open_lobby, tid))
     conn.execute(
         "UPDATE tournaments SET title = ?, prize_json = ?, kill_points = ?, placement_json = ?, interval_minutes = ?, "
         "format = ?, qualify_per_game = ?, game_win_prize = ?, qualify_overrides = ? WHERE id = ?",

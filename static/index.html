@@ -861,6 +861,7 @@
   .qx-final:hover{filter:brightness(1.1);}
   .qx-banner{display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:14px; background:var(--bg-elev); border:1px solid var(--border-strong); color:var(--text); font:inherit; text-align:left; width:100%;}
   button.qx-banner{cursor:pointer;}
+  .qx-rule{display:flex; gap:10px; align-items:flex-start; padding:10px 14px; border-radius:12px; background:rgba(124,108,255,0.08); border:1px solid rgba(124,108,255,0.25); color:var(--text-dim); font-size:12.5px; line-height:1.5;}
   .qx-banner > span{font-size:20px; width:28px; text-align:center;}
   .qx-banner > div{flex:1; min-width:0;}
   .qx-banner b{display:block; font-size:14.5px;}
@@ -5801,11 +5802,14 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   function playerCountRevealed(m){
     return m.status !== 'open' || m.playerCount >= Math.min(PLAYER_COUNT_REVEAL_AT, m.maxPlayers);
   }
+  // Offener Qualifier: unbegrenzt viele Anmeldungen, gewertet wird die Hauptlobby (die ersten 100 im Code).
+  function isOpenLobby(m){ return !!(m && m.tournament && m.tournament.openLobby); }
   // Füllstand der Runde in Prozent (16 von 100 Spielern -> 16).
   function playerFillPct(m){
     return m.maxPlayers > 0 ? Math.min(100, Math.round(m.playerCount / m.maxPlayers * 100)) : 0;
   }
   function playerCountLabel(m){
+    if(isOpenLobby(m)) return playerCountRevealed(m) ? String(m.playerCount) : '∞';
     return playerCountRevealed(m) ? `${m.playerCount}/${m.maxPlayers}` : `${m.maxPlayers}`;
   }
 
@@ -5998,11 +6002,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div class="mc-stat-value">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span data-player-count="${m.id}">${playerCountLabel(m)}</span>
-              ${m.maxTeams ? `<span class="mc-teams">${m.maxTeams} Teams</span>` : ''}
+              ${isOpenLobby(m) ? `<span class="mc-teams">${t('unbegrenzt')}</span>` : m.maxTeams ? `<span class="mc-teams">${m.maxTeams} Teams</span>` : ''}
             </div>
           </div>
         </div>
-        ${isCompleted ? '' : `<div class="mc-bar" title="${playerFillPct(m)}%"><span data-fill-bar="${m.id}" style="width:${playerFillPct(m)}%"></span></div>`}
+        ${isCompleted || isOpenLobby(m) ? '' : `<div class="mc-bar" title="${playerFillPct(m)}%"><span data-fill-bar="${m.id}" style="width:${playerFillPct(m)}%"></span></div>`}
 
         <div class="mc-bottom">
           <div class="mc-fee">
@@ -6186,6 +6190,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="tz-chips">
             ${free ? `<span class="tz-chip green">🎟️ ${t('Teilnahme gratis')}</span>` : ''}
             <span class="tz-chip">📅 ${t('{n} Qualifier-Tage', {n: quals.length})}</span>
+            ${quals.some(isOpenLobby) ? `<span class="tz-chip" title="${escapeHtml(t('Jeder kann sich anmelden. Pro Spiel zählt die erste volle Lobby – wer den Code am schnellsten eingibt, ist dabei.'))}">♾️ ${t('Unbegrenzte Plätze · die ersten {n} in der Lobby zählen', {n: (quals[0] && quals[0].maxPlayers) || 100})}</span>` : ''}
             <span class="tz-chip">👑 ${t('Finale {d}', {d: finalSpan})}</span>
           </div>
         </div>
@@ -6429,7 +6434,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const word = isTeam ? t('Duos') : t('Spieler');
     const dayNo = card.series && card.series.dayNo;
     const statusBanner = mine
-      ? `<div class="qx-banner gold"><span>🏆</span><div><b>${t('Fürs Finale qualifiziert!')}</b><small>${t('Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.', {g: mine.gameNo, p: mine.place})}</small></div></div>`
+      ? `<div class="qx-banner gold"><span>🏆</span><div><b>${t('Fürs Finale qualifiziert!')}</b><small>${t('Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.', {g: mine.gameNo, p: mine.place})}${tn.openLobby ? ' ' + t('Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.') : ''}</small></div></div>`
       : m.joined
       ? `<div class="qx-banner green"><span>✓</span><div><b>${t('Du bist angemeldet')}</b><small>${t('Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.', {n: games.length})}</small></div></div>`
       : (m.status === 'open' && !(card.started) ? `<button type="button" class="qx-banner" data-qx-join><span>📝</span><div><b>${t('Noch nicht angemeldet')}</b><small>${t('Einmal anmelden = alle {n} Spiele dieses Tages.', {n: games.length})}</small></div><em>${t('Zur Anmeldung')} →</em></button>` : '');
@@ -6454,6 +6459,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           ${tn.finalId ? `<button type="button" class="qx-final" data-tn-final>👑 ${t('Finale')} <span>→</span></button>` : ''}
         </div>
         ${statusBanner}
+        ${tn.openLobby ? `<div class="qx-rule">♾️ <span>${t('Unbegrenzte Plätze: Pro Spiel zählt nur die Hauptlobby – die ersten {n} Spieler, die den Code eingeben. Wer in einer Überlauf-Lobby landet, wird in diesem Spiel nicht gewertet und ist im nächsten Spiel wieder dabei.', {n: (m.maxPlayers || 100)})}</span></div>` : ''}
         <div class="qx-tabs" role="tablist">${games.map(tabBtn).join('')}</div>
         <div class="qx-game">
           <div class="qx-game-head">
@@ -6744,7 +6750,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const startsAtLabel = startsAtDate.toLocaleDateString(UI_LOCALE, {weekday:'short', day:'numeric', month:'short', year:'numeric'}) +
       ', ' + startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX;
     const isLive = m.status === 'open' && formatStartsIn(m.startsAt) === 'Live';
-    const isFull = m.playerCount >= m.maxPlayers;
+    const isFull = !isOpenLobby(m) && m.playerCount >= m.maxPlayers;
 
     const isQualifier = !!(m.tournament && m.tournament.format === 'qualifier');
     document.getElementById('matchdetail-title').textContent = isQualifier
@@ -6808,7 +6814,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
     const countShown = playerCountRevealed(m);
     const pct = Math.min(100, Math.round(m.playerCount / m.maxPlayers * 100));
-    document.getElementById('matchdetail-progress-card').hidden = !countShown;
+    document.getElementById('matchdetail-progress-card').hidden = !countShown || isOpenLobby(m);
     document.getElementById('matchdetail-progress-label').textContent = `${m.playerCount} / ${m.maxPlayers} Spieler`;
     document.getElementById('matchdetail-progress-bar').style.width = pct + '%';
     document.getElementById('matchdetail-progress-pct').textContent = pct + '% gefüllt';
@@ -6824,13 +6830,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       : (m.tournament && m.tournament.started) ? `Spiel ${m.tournament.gameNo} startet um ${startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'})}${UI_CLOCK_SUFFIX}.`
       : m.registrationClosed ? 'Die Anmeldung ist geschlossen.'
       : isQualifier ? t('Eine Anmeldung gilt für alle {n} Spiele dieses Quali-Tags.', {n: m.tournament.games})
+          + (isOpenLobby(m) ? ' ' + t('Unbegrenzte Plätze – gewertet werden pro Spiel die ersten {n} Spieler in der Lobby.', {n: m.maxPlayers}) : '')
       : (countShown ? `Noch ${spotsLeft} Plätze frei` : `Anmeldung offen · bis zu ${m.maxPlayers} Spieler`);
 
     const stillNeeded = countShown ? Math.max(0, m.minPlayers - m.playerCount) : 0;
     document.getElementById('matchdetail-settings').innerHTML = `
       <div class="md-row"><span class="k">Modus</span><span class="v">${escapeHtml(m.mode)}</span></div>
       <div class="md-row"><span class="k">Team-Größe</span><span class="v">${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'}</span></div>
-      ${m.maxTeams ? `<div class="md-row"><span class="k">Max. Teams</span><span class="v">${m.maxTeams} Teams (${m.maxPlayers} Spieler)</span></div>` : ''}
+      ${isOpenLobby(m) ? `<div class="md-row"><span class="k">${t('Plätze')}</span><span class="v">${t('Unbegrenzt – gewertet wird die Hauptlobby ({n} Spieler)', {n: m.maxPlayers})}</span></div>`
+        : m.maxTeams ? `<div class="md-row"><span class="k">Max. Teams</span><span class="v">${m.maxTeams} Teams (${m.maxPlayers} Spieler)</span></div>` : ''}
       <div class="md-row"><span class="k">Region</span><span class="v">${escapeHtml(m.region)}</span></div>
       <div class="md-row"><span class="k">Teilnahmegebühr</span><span class="v">${m.entryFee} Tokens</span></div>
       <div class="md-row"><span class="k">Mindestteilnehmer</span><span class="v">${m.minPlayers}${!countShown ? '' : (stillNeeded > 0 ? ` (noch ${stillNeeded})` : ' ✓')}</span></div>
