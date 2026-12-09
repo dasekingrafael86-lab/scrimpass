@@ -7774,3 +7774,14 @@ def test_open_qualifier_hides_the_code_from_already_qualified_players(app_module
     assert m["matchCode"] is None and m.get("matchCodeQualified") is True
     login_as(client, "p2")
     assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "K"
+
+
+def test_open_qualifier_ignores_client_placements_without_lobby_id(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["p1", "p2"])
+    _open_lobby(app_module, t["id"])
+    h = _client_headers(app_module, client, "p1")
+    now = datetime.now(timezone.utc)
+    res = client.post(f"/api/client/matches/{ids[0]}/report", headers=h,
+                      json={"placement": 1, "matchStartedAt": (now - timedelta(minutes=38)).isoformat(), "sentAt": now.isoformat()})
+    assert res.status_code == 200 and res.get_json()["counted"] is False
+    assert _placements(app_module, ids[0])["p1"] is None

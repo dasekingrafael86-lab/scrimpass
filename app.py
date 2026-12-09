@@ -8148,6 +8148,13 @@ def api_client_report(round_id):
         return jsonify({"ok": True, "placement": placement, "counted": game is not None,
                         "gameNo": game["game_no"] if game is not None else None, "reason": reason})
 
+    if round_open_lobby(conn, round_row):
+        # Offener Qualifier: Ohne Lobby-Kennung ließe sich nicht sagen, ob die Platzierung
+        # aus der Hauptlobby oder einer Überlauf-Lobby stammt -- dann zählt nur das Replay.
+        conn.close()
+        return jsonify({"ok": True, "placement": placement, "counted": False, "gameNo": None,
+                        "reason": "Offener Qualifier: Meldung ohne Lobby-Kennung – gewertet wird über das Replay der Hauptlobby."})
+
     conn.execute(
         "UPDATE scrim_participants SET placement = ?, auto_reported = 1 WHERE round_id = ? AND user_id = ?",
         (placement, round_id, user_id),
