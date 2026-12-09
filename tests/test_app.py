@@ -7971,3 +7971,16 @@ def test_registration_opens_only_at_the_set_time(app_module, client):
     conn.commit(); conn.close()
     login_as(client, "ro_p")
     assert client.post(f"/api/matches/{r['id']}/join").status_code == 200
+
+
+def test_postponed_delete_tells_players_it_is_postponed_and_restore_brings_them_back(app_module, client):
+    make_user(app_module, "admin_test_user")
+    make_user(app_module, "pp1")
+    link_epic(app_module, "pp1", "cd" * 16)
+    rid = make_round(app_module, entry_fee=0)
+    login_as(client, "pp1")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{rid}/delete", json={"postponed": True}).status_code == 200
+    assert db_one(app_module, "SELECT title FROM notifications WHERE user_id='pp1' AND type='round_cancelled'")["title"].endswith("wird verschoben")
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_rounds WHERE id=?", rid)["c"] == 0

@@ -11051,7 +11051,18 @@ def api_admin_matches_delete(round_id):
             if g["status"] == "open":
                 open_members |= {row["user_id"] for row in conn.execute(
                     "SELECT user_id FROM scrim_participants WHERE round_id = ?", (g["id"],)).fetchall()}
+        postponed = bool((request.get_json(silent=True) or {}).get("postponed"))
         for uid in open_members | refunded:
+            if postponed:
+                # Nur ausgeblendet (Papierkorb), neuer Termin folgt: beim Wiederherstellen
+                # sind alle automatisch wieder angemeldet und bekommen den neuen Termin.
+                create_notification(
+                    conn, uid, "round_cancelled", f"{name} wird verschoben",
+                    "Der Termin wird gerade neu abgestimmt – sobald er feststeht, bist du automatisch "
+                    "wieder angemeldet und bekommst hier Bescheid."
+                    + (" Deine Teilnahmegebühr wurde dir bis dahin zurückerstattet." if uid in refunded else ""),
+                )
+                continue
             create_notification(
                 conn, uid, "round_cancelled", f"{name} wurde abgesagt",
                 "Deine Teilnahmegebühr wurde dir zurückerstattet." if uid in refunded else None,

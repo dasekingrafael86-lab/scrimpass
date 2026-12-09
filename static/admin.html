@@ -1092,6 +1092,7 @@
           <div class="mx-actions secondary">
             ${m.status === 'open' && !m.tournamentId ? `<button class="btn ghost small" data-tour-toggle="${m.id}">🏆 Zum Turnier machen</button>` : ''}
             ${m.status === 'completed' && m.tournamentId ? `<button class="btn ghost small" data-close-gaps="${m.id}" title="Plätze ohne Angemeldete waren Fremde (Code weitergegeben): Angemeldete rücken lückenlos auf, Wertung/Finalplätze werden neu berechnet">↥ Lücken = Fremde</button>` : ''}
+            ${m.status === 'open' ? `<button class="btn ghost small" data-hide="${m.id}" title="Neuer Termin folgt: verschwindet von der Seite, die Angemeldeten bekommen „wird verschoben“. Später im Papierkorb mit neuer Startzeit wiederherstellen – alle sind wieder angemeldet.">⏸ Verschieben & ausblenden</button>` : ''}
             ${m.status === 'open' ? `<button class="btn ghost small danger" data-cancel="${m.id}">${m.tournamentId ? 'Turnier absagen' : 'Absagen'}</button>` : ''}
             <button class="btn ghost small danger" data-delete="${m.id}">Löschen</button>
           </div>
@@ -1220,6 +1221,9 @@
     el.querySelectorAll('[data-delete]').forEach(btn => {
       btn.addEventListener('click', () => deleteMatch(parseInt(btn.dataset.delete, 10)));
     });
+    el.querySelectorAll('[data-hide]').forEach(btn => {
+      btn.addEventListener('click', () => deleteMatch(parseInt(btn.dataset.hide, 10), true));
+    });
     el.querySelectorAll('[data-tour-toggle]').forEach(btn => {
       btn.addEventListener('click', () => {
         const panel = document.getElementById(`tour-${btn.dataset.tourToggle}`);
@@ -1274,9 +1278,20 @@
     });
   }
 
-  async function deleteMatch(id){
+  async function deleteMatch(id, postpone = false){
     const m = matchesCache.find(x => x.id === id);
     if(!m) return;
+    if(postpone){
+      if(!confirm(`${m.tournamentId ? 'Das ganze Turnier' : 'Runde ' + id} verschieben und von der Seite ausblenden?\n\n`
+        + 'Die Angemeldeten bekommen „wird verschoben – neuer Termin folgt“. Zum Wiederherstellen unten im Papierkorb die neue Startzeit wählen: '
+        + 'alle sind automatisch wieder angemeldet und bekommen den Termin.')) return;
+      const {res, data} = await call(`/api/admin/matches/${id}/delete`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({postponed: true}),
+      });
+      if(!res.ok){ alert(data.error || 'Ausblenden fehlgeschlagen.'); return; }
+      loadMatches(); loadTournaments(); loadTrash();
+      return;
+    }
     let msg = `Runde ${id} (${m.mode}) endgültig löschen?`;
     if(m.tournamentId){
       const games = matchesCache.filter(x => x.tournamentId === m.tournamentId).length;
