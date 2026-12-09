@@ -12071,9 +12071,12 @@ def api_admin_matches_set_code(round_id):
 @admin_required
 def api_admin_matches_list():
     conn = get_db()
-    rows = conn.execute("SELECT * FROM scrim_rounds ORDER BY created_at DESC LIMIT 50").fetchall()
+    # Alle offenen Runden (auch wenn Turniere viele Spiele anlegen) + die letzten 150 übrigen.
+    rows = conn.execute("SELECT * FROM scrim_rounds WHERE status = 'open' ORDER BY starts_at").fetchall() + \
+        conn.execute("SELECT * FROM scrim_rounds WHERE status != 'open' ORDER BY starts_at DESC LIMIT 150").fetchall()
     counts = {r["round_id"]: r["c"] for r in conn.execute(
         "SELECT round_id, COUNT(*) AS c FROM scrim_participants GROUP BY round_id").fetchall()}
+    tours = {t["id"]: t for t in conn.execute("SELECT id, title, format FROM tournaments").fetchall()}
     conn.close()
     return jsonify({
         "matches": [
@@ -12085,6 +12088,9 @@ def api_admin_matches_list():
                 "completedAt": r["completed_at"], "cancelledAt": r["cancelled_at"], "matchCode": r["match_code"],
                 "heldReason": HOLD_REASONS.get(r["held_reason"]) if r["status"] == "open" and r["held_reason"] else None,
                 **admin_tournament_info(r),
+                "prizePool": sum(round_prize_table(r).values()),
+                "tournamentFormat": tours[r["tournament_id"]]["format"] if r["tournament_id"] in tours else None,
+                "tournamentTitle": tours[r["tournament_id"]]["title"] if r["tournament_id"] in tours else None,
                 "autoCompleteAt": (
                     (parse_iso(r["finished_at"]) + ROUND_AUTO_COMPLETE_DELAY).strftime("%Y-%m-%d %H:%M:%S")
                     if r["status"] == "open" and r["finished_at"] else None

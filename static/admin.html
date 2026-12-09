@@ -157,6 +157,50 @@
   .stat-tile .s{font-size:11.5px; color:var(--text-faint); margin-top:3px;}
   .stat-tile.hl{border-color:rgba(124,92,255,0.45); background:linear-gradient(140deg, rgba(124,92,255,0.12), transparent 70%), var(--bg-elev);}
   .stat-tile.hl .v{color:var(--gold);}
+  /* Match-Runden: Filterleiste + kompakte Karten (Details aufklappbar) */
+  .mx-toolbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px;}
+  .mx-toolbar input[type=search]{flex:1 1 260px; min-width:200px; padding:9px 12px; border-radius:10px; background:#000; border:1px solid var(--border-strong); color:var(--text); font:inherit; font-size:13px;}
+  .mx-chips{display:flex; gap:4px; padding:3px; max-width:100%; overflow-x:auto; scrollbar-width:none; border-radius:11px; background:rgba(255,255,255,0.03); border:1px solid var(--border-strong);}
+  .mx-chip{display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:8px; border:0; background:transparent; color:var(--text-dim); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap;}
+  .mx-chip span{font-size:11px; padding:1px 6px; border-radius:8px; background:rgba(255,255,255,0.07); color:var(--text-faint);}
+  .mx-chip.active{background:var(--gold); color:#fff;}
+  .mx-chip.active span{background:rgba(255,255,255,0.25); color:#fff;}
+  .card.mx{padding:12px 16px; margin-bottom:8px;}
+  .mx-head{display:flex; align-items:center; gap:12px; cursor:pointer; flex-wrap:wrap;}
+  .mx-id{font-family:monospace; font-size:12px; color:var(--text-faint); min-width:38px;}
+  .mx-main{flex:1 1 200px; min-width:0;}
+  .mx-title{font-weight:700; font-size:14.5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+  .mx-title .team-size-pill{margin-left:0;}
+  .mx-meta{font-size:12.5px; color:var(--text-dim); margin-top:2px;}
+  .mx-meta b{color:var(--text);}
+  .mx-keybtn{color:#f0b429 !important;}
+  .mx-keybtn.ok{color:#46e08a !important;}
+  .mx-actions{display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+  .mx-head .mx-actions{flex-wrap:nowrap;}
+  @media (max-width: 760px){ .mx-head .mx-actions{flex-wrap:wrap; order:5; width:100%;} }
+  .mx-actions.secondary{margin-top:10px; padding-top:10px; border-top:1px solid var(--border);}
+  .mx-chev{width:30px; height:30px; border-radius:8px; border:1px solid var(--border-strong); background:transparent; color:var(--text-dim); cursor:pointer; transition:transform .15s;}
+  .mx.open .mx-chev{transform:rotate(180deg);}
+  .mx-more{margin-top:10px;}
+  .mx-facts{display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12.5px; color:var(--text);}
+  .mx-facts i{font-style:normal; color:var(--text-faint); margin-right:6px; font-size:11px; text-transform:uppercase; letter-spacing:.4px;}
+  .status-pill.live{background:rgba(70,224,138,0.15); color:#46e08a;}
+  /* Turniere (Runden-Reiter): Serien und Turniere zum Aufklappen */
+  .tf-group{margin-bottom:12px; border:1px solid var(--border-strong); border-radius:16px; background:var(--bg-elev);}
+  .tf-group > summary, .tf > summary{list-style:none; cursor:pointer;}
+  .tf-group > summary::-webkit-details-marker, .tf > summary::-webkit-details-marker{display:none;}
+  .tf-group > summary{display:flex; align-items:center; gap:12px; padding:14px 18px; flex-wrap:wrap;}
+  .tf-group > summary b{font-size:15.5px;}
+  .tf-group > .tf-body{padding:0 12px 12px;}
+  .tf{margin-bottom:8px; border:1px solid var(--border); border-radius:13px; background:rgba(255,255,255,0.015);}
+  .tf > summary{display:flex; align-items:center; gap:12px; padding:11px 14px; flex-wrap:wrap;}
+  .tf > summary .t{font-weight:700; font-size:14px; flex:1 1 220px; min-width:0;}
+  .tf-sum-meta{font-size:12.5px; color:var(--text-dim); display:flex; gap:12px; flex-wrap:wrap; align-items:center;}
+  .tf-sum-meta .wn{color:#f0b429; font-weight:700;}
+  .tf-sum-meta .ok{color:#46e08a;}
+  .tf-chev{color:var(--text-faint); transition:transform .15s;}
+  details[open] > summary .tf-chev{transform:rotate(180deg);}
+  .tf > .card{margin:0 10px 10px; }
   /* Turnier-Übersicht (Übersicht-Reiter): ein Knopf je Turnier/Serie, darunter die Details */
   .tov{margin-top:16px;}
   .tov-title{font-size:11px; font-weight:700; letter-spacing:.6px; color:var(--text-faint); text-transform:uppercase; margin-bottom:8px;}
@@ -344,7 +388,14 @@
   </section>
 
   <section>
+    <h2>Match-Runden</h2>
+    <div class="mx-toolbar" id="mx-toolbar"></div>
+    <div id="matches-list"><p class="empty">Lädt…</p></div>
+  </section>
+
+  <section>
     <h2>🏆 Turniere</h2>
+    <p class="empty" style="padding-top:0; margin-top:-6px;">Zum Aufklappen auf ein Turnier klicken – dort stehen alle Einstellungen, Schlüssel und Lobbys. „#ID →“ springt zur Runde in der Liste oben.</p>
     <div id="tournaments-list"><p class="empty">Lädt…</p></div>
   </section>
 
@@ -352,11 +403,6 @@
     <h2>🗑️ Papierkorb <button class="btn ghost small" id="trash-refresh" style="margin-left:8px; vertical-align:middle;">↻</button></h2>
     <p class="empty" style="padding-top:0;">Gelöschte Runden und Turniere mit allen Einstellungen und Anmeldungen. Wiederherstellen: neue Startzeit wählen – die übrigen Spiele, der Anmeldeschluss und der Einladungslink kommen im alten Abstand mit, die Spieler sind wieder angemeldet und bekommen Bescheid.</p>
     <div id="trash-list"><p class="empty">Lädt…</p></div>
-  </section>
-
-  <section>
-    <h2>Match-Runden</h2>
-    <div id="matches-list"><p class="empty">Lädt…</p></div>
   </section>
 
   <section>
@@ -625,9 +671,19 @@
   });
 
   let matchesCache = [];
+  // Match-Runden: Filter (Typ, Status, Suche) und aufgeklappte Karten bleiben beim Neuladen erhalten.
+  const mxFilter = {type: 'scrims', status: 'active', search: ''};
+  const mxExpanded = new Set();
+  function focusMatch(id){
+    Object.assign(mxFilter, {type: 'all', status: 'all', search: '#' + id});
+    mxExpanded.add(id);
+    renderMatches();
+    document.querySelector(`[data-match-card="${id}"]`)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
 
   // ---------- Turnierarten: Gesamtwertung, Qualifier, Finale ----------
   let tournamentsCache = [];
+  const tfOpen = new Set();      // aufgeklappte Turniere/Serien im Runden-Reiter
   const FORMAT_ICON = {points: '🏆', qualifier: '🎟️', final: '👑'};
   function formatPill(format){
     const map = {
@@ -671,7 +727,7 @@
     tournamentsCache = list;
     document.querySelectorAll('[data-final-select]').forEach(sel => fillFinalSelect(sel));
     if(!list.length){ el.innerHTML = '<p class="empty">Noch kein Turnier. Bei einer offenen Runde auf „🏆 Zum Turnier machen“ klicken.</p>'; return; }
-    el.innerHTML = list.map(t => {
+    const cardHtml = t => {
       const g1 = t.games_detail[0];
       const pp = t.placementPoints || {};
       const status = g => g.status === 'completed' ? '✓ abgeschlossen' : g.status === 'cancelled' ? 'storniert' : 'offen';
@@ -727,12 +783,13 @@
         </div>
         <div style="margin:6px 0 12px; font-size:12.5px; color:var(--text-dim); line-height:1.8;">
           ${t.games_detail.map(g => `
-            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-              <b style="color:var(--text); min-width:70px;">Spiel ${g.gameNo}</b>
-              <span style="min-width:200px;">${utcToShow(g.startsAt)} · ${status(g)}</span>
-              <span style="min-width:150px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
-              <span>Schlüssel:</span>
-              <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:200px; font-family:monospace;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+              <b style="color:var(--text); min-width:58px;">Spiel ${g.gameNo}</b>
+              <span style="min-width:205px;">${utcToShow(g.startsAt).replace(/\.20\d\d,/, '.,')} · ${status(g)}</span>
+              <span style="min-width:128px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
+              <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde in der Liste (Ergebnisse, Teilnehmer, Bearbeiten)">#${g.id} →</button>
+              <span>🔑</span>
+              <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:150px; font-family:monospace;">
               ${t.openLobby && g.status !== 'cancelled' ? `<button class="btn ghost small" data-lobbies="${g.id}" style="${g.lobbyConfirmNeeded ? 'border-color:#f0b429; color:#f0b429;' : ''}">${g.lobbyConfirmNeeded ? '⚠ Hauptlobby bestätigen' : g.lobbyLocked ? '✓ Hauptlobby bestätigt' : 'Lobbys'}</button>` : ''}
             </div>
             <div data-lobby-panel="${g.id}" hidden></div>`).join('')}
@@ -760,11 +817,72 @@
         </div>` : ''}
         <button class="btn small" data-t-save="${t.id}">Turnier-Einstellungen speichern</button>
       </div>`;
+    };
+    // Gruppiert: eine Serie (Qualifier-Tage + Finale) bzw. ein Einzelturnier je Block,
+    // jedes Turnier mit kompakter Kopfzeile -- die vollen Einstellungen beim Aufklappen.
+    const gTime = g => new Date(g.startsAt.replace(' ', 'T') + 'Z').getTime();
+    const shortWhen = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString('de-DE', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' Uhr';
+    const groups = [];
+    list.forEach(t => {
+      const key = t.series && t.series.role !== 'single' ? t.series.id : 't' + t.id;
+      let grp = groups.find(x => x.key === key);
+      if(!grp) groups.push(grp = {key, title: t.series && t.series.role !== 'single' ? t.series.title : null, items: []});
+      grp.items.push(t);
+    });
+    const order = t => t.format === 'final' ? 1e15 : (t.games_detail[0] ? gTime(t.games_detail[0]) : 0);
+    groups.forEach(grp => grp.items.sort((a, b) => order(a) - order(b)));
+    const tName = t => t.format === 'qualifier' && t.series && t.series.dayNo ? `Quali-Tag ${t.series.dayNo}` : t.format === 'final' && t.series && t.series.role !== 'single' ? 'Finale' : (t.title || 'Turnier');
+    const tSummary = t => {
+      const gs = t.games_detail.filter(g => g.status !== 'cancelled');
+      const done = gs.filter(g => g.status === 'completed').length;
+      const next = gs.find(g => g.status === 'open');
+      const live = next && gTime(next) <= Date.now();
+      const codes = gs.filter(g => g.status === 'open' && !g.matchCode && gTime(g) <= Date.now() + 3600e3).length;
+      const lobby = gs.filter(g => g.lobbyConfirmNeeded).length;
+      const claims = (t.epicClaims || []).length;
+      const cancelled = t.games_detail.length && t.games_detail.every(g => g.status === 'cancelled');
+      return `<summary>
+        <span class="t">${FORMAT_ICON[t.format] || '🏆'} ${escapeHtml(tName(t))} <span style="color:var(--text-faint); font-weight:500; font-size:12px;">#${t.id}</span></span>
+        <span class="tf-sum-meta">
+          ${cancelled ? '<span>storniert</span>' : `<span>${gs[0] ? shortWhen(gs[0].startsAt) : ''}</span>
+          <span><b style="color:var(--text);">${t.playerCount}</b> ${t.format === 'final' ? 'qualifiziert' : 'angemeldet'}${t.openLobby ? ' · ∞' : ''}</span>
+          <span class="${done === gs.length && gs.length ? 'ok' : ''}">${live ? '● läuft · ' : ''}${done}/${gs.length} gewertet</span>
+          ${t.format === 'qualifier' ? `<span>🎟️ ${(t.qualified || []).length}/${t.qualifiedSpots || 0}</span>` : ''}
+          ${codes ? `<span class="wn">⚠ ${codes} ohne Schlüssel</span>` : ''}
+          ${lobby ? `<span class="wn">⚠ Hauptlobby bestätigen</span>` : ''}
+          ${claims ? `<span class="wn">⏳ ${claims} Epic-Zuordnung${claims === 1 ? '' : 'en'}</span>` : ''}`}
+        </span>
+        <span class="tf-chev">▾</span>
+      </summary>`;
+    };
+    const fold = t => `<details class="tf" data-fold="${t.id}" ${tfOpen.has('t' + t.id) ? 'open' : ''}>${tSummary(t)}${cardHtml(t)}</details>`;
+    el.innerHTML = groups.map(grp => {
+      if(!grp.title) return fold(grp.items[0]);
+      const all = grp.items.flatMap(t => t.games_detail.filter(g => g.status !== 'cancelled'));
+      const done = all.filter(g => g.status === 'completed').length;
+      const warn = grp.items.some(t => t.games_detail.some(g => g.lobbyConfirmNeeded) || (t.epicClaims || []).length);
+      const quals = grp.items.filter(t => t.format === 'qualifier');
+      const fin = grp.items.find(t => t.format === 'final');
+      return `<details class="tf-group" data-fold="${grp.key}" ${tfOpen.has(grp.key) ? 'open' : ''}>
+        <summary><b>🏆 ${escapeHtml(grp.title)}</b>
+          <span class="tf-sum-meta"><span>${quals.length} Quali-Tage${fin ? ' + Finale' : ''}</span>
+          <span>${quals.reduce((a, t) => a + t.playerCount, 0)} Anmeldungen</span>
+          ${fin ? `<span>🎟️ ${(fin.qualified || []).length} qualifiziert</span>` : ''}
+          <span>${done}/${all.length} Spiele gewertet</span>
+          ${warn ? '<span class="wn">⚠ Aktion nötig</span>' : ''}</span>
+          <span class="tf-chev" style="margin-left:auto;">▾</span></summary>
+        <div class="tf-body">${grp.items.map(fold).join('')}</div>
+      </details>`;
     }).join('');
+    el.querySelectorAll('details[data-fold]').forEach(d => d.addEventListener('toggle', () => {
+      const k = d.classList.contains('tf') ? 't' + d.dataset.fold : d.dataset.fold;
+      d.open ? tfOpen.add(k) : tfOpen.delete(k);
+    }));
     el.querySelectorAll('[data-final-select]').forEach(sel => fillFinalSelect(sel));
     el.querySelectorAll('[data-t-save]').forEach(btn => btn.addEventListener('click', () => saveTournament(btn.dataset.tSave)));
     el.querySelectorAll('[data-t-restore]').forEach(btn => btn.addEventListener('click', () => restoreTournament(btn.dataset.tRestore)));
     el.querySelectorAll('[data-lobbies]').forEach(btn => btn.addEventListener('click', () => toggleLobbies(btn.dataset.lobbies)));
+    el.querySelectorAll('[data-goto-match]').forEach(btn => btn.addEventListener('click', () => focusMatch(parseInt(btn.dataset.gotoMatch, 10))));
     // Moduswechsel: passende Platzierungspunkte vorschlagen (Battle Royale: 50 Plätze,
     // Reload: 40 Plätze, beide 60/53/49/47, danach je 1 Punkt weniger)
     el.querySelectorAll('[data-t-mode]').forEach(sel => sel.addEventListener('change', () => {
@@ -900,37 +1018,84 @@
       el.innerHTML = '<p class="empty">Noch keine Runden erstellt.</p>';
       return;
     }
-    el.innerHTML = matchesCache.map(m => `
-      <div class="card" data-match-card="${m.id}">
-        <div class="row">
-          <div>
-            <div class="match-title">Runde ${m.id} — ${m.mode}<span class="team-size-pill">${TEAM_SIZE_LABEL[m.teamSize] || 'Solo'}</span>${m.tournamentId ? `<span class="team-size-pill" style="background:rgba(240,180,41,0.18); color:var(--gold);">🏆 Turnier #${m.tournamentId} · Spiel ${m.gameNo}</span>` : ''}</div>
-            <div class="match-meta">${m.region} · Start: ${utcToShow(m.startsAt)} · Teilnahme: ${m.entryFee} Tokens/Spieler · min. ${m.minPlayers} / max. ${m.maxPlayers} Spieler${m.teamSize > 1 ? ` (${Math.floor(m.maxPlayers / m.teamSize)} Teams)` : ''} · ${m.playerCount} angemeldet</div>
+    const now = new Date();
+    const started = m => new Date(m.startsAt.replace(' ', 'T') + 'Z') <= now;
+    const stateOf = m => m.status === 'open' ? (started(m) ? 'live' : 'open') : m.status;
+    const isScrim = m => !m.tournamentId;
+    const q = mxFilter.search.trim().toLowerCase();
+    const matchesSearch = m => {
+      if(!q) return true;
+      if(/^#?\d+$/.test(q)) return String(m.id) === q.replace('#', '');
+      return [m.title, m.tournamentTitle, m.mode, m.matchCode, m.region, TEAM_SIZE_LABEL[m.teamSize]]
+        .some(x => x && String(x).toLowerCase().includes(q));
+    };
+    const typeOk = m => mxFilter.type === 'all' || (mxFilter.type === 'scrims' ? isScrim(m) : !isScrim(m));
+    const statusOk = m => mxFilter.status === 'all' || (mxFilter.status === 'active' ? ['open', 'live'].includes(stateOf(m)) : stateOf(m) === mxFilter.status);
+    // Zähler je Filter (mit den übrigen aktiven Filtern)
+    const count = (type, status) => matchesCache.filter(m => matchesSearch(m)
+      && (type === 'all' || (type === 'scrims' ? isScrim(m) : !isScrim(m)))
+      && (status === 'all' || (status === 'active' ? ['open', 'live'].includes(stateOf(m)) : stateOf(m) === status))).length;
+    const chip = (group, value, label, n) => `<button type="button" class="mx-chip ${mxFilter[group] === value ? 'active' : ''}" data-mx-filter="${group}" data-value="${value}">${label}<span>${n}</span></button>`;
+    document.getElementById('mx-toolbar').innerHTML = `
+      <input type="search" id="mx-search" placeholder="Suchen: #ID, Name, Modus, Schlüssel …" value="${escapeHtml(mxFilter.search)}">
+      <div class="mx-chips">${chip('type', 'scrims', '🎮 Free Scrims', count('scrims', mxFilter.status))}${chip('type', 'tournament', '🏆 Turnierspiele', count('tournament', mxFilter.status))}${chip('type', 'all', 'Alle', count('all', mxFilter.status))}</div>
+      <div class="mx-chips">${chip('status', 'active', 'Anstehend & live', count(mxFilter.type, 'active'))}${chip('status', 'completed', 'Abgeschlossen', count(mxFilter.type, 'completed'))}${chip('status', 'cancelled', 'Storniert', count(mxFilter.type, 'cancelled'))}${chip('status', 'all', 'Alle', count(mxFilter.type, 'all'))}</div>`;
+    const search = document.getElementById('mx-search');
+    search.addEventListener('input', () => { mxFilter.search = search.value; const pos = search.selectionStart; renderMatches(); const s2 = document.getElementById('mx-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
+    document.querySelectorAll('[data-mx-filter]').forEach(b => b.addEventListener('click', () => { mxFilter[b.dataset.mxFilter] = b.dataset.value; renderMatches(); }));
+    const list = matchesCache.filter(m => matchesSearch(m) && typeOk(m) && statusOk(m)).sort((a, b) => {
+      const da = ['open', 'live'].includes(stateOf(a)), db = ['open', 'live'].includes(stateOf(b));
+      if(da !== db) return da ? -1 : 1;
+      return da ? a.startsAt.localeCompare(b.startsAt) : b.startsAt.localeCompare(a.startsAt);
+    });
+    if(!list.length){ el.innerHTML = '<p class="empty">Keine Runden für diesen Filter.</p>'; return; }
+    const STATE_LABEL = {open: 'Offen', live: '● Läuft', completed: 'Abgeschlossen', cancelled: 'Storniert'};
+    const when = s => new Date(s.replace(' ', 'T') + 'Z').toLocaleString('de-DE', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' Uhr';
+    el.innerHTML = list.map(m => `
+      <div class="card mx ${mxExpanded.has(m.id) ? 'open' : ''}" data-match-card="${m.id}">
+        <div class="mx-head" data-mx-toggle="${m.id}">
+          <span class="mx-id">#${m.id}</span>
+          <div class="mx-main">
+            <div class="mx-title">${escapeHtml(m.tournamentId ? (m.tournamentTitle || m.title || 'Turnier') : (m.title || m.mode))}<span class="team-size-pill">${TEAM_SIZE_LABEL[m.teamSize] || 'Solo'}${m.reload ? ' · Reload' : ''}</span>${m.tournamentId ? `<span class="team-size-pill" style="background:rgba(240,180,41,0.18); color:var(--gold);">${FORMAT_ICON[m.tournamentFormat] || '🏆'} Spiel ${m.gameNo}</span>` : ''}</div>
+            <div class="mx-meta">${when(m.startsAt)} · <b>${m.playerCount}</b>/${m.maxPlayers} Spieler · ${m.entryFee ? m.entryFee + ' Tokens' : 'gratis'}${m.tournamentId ? '' : ` · Pool ${m.prizePool}`}${m.registrationOpensAt && new Date(m.registrationOpensAt.replace(' ', 'T') + 'Z') > now ? ` · 🔒 Anmeldung ab ${when(m.registrationOpensAt)}` : ''}</div>
           </div>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span class="status-pill ${m.status === 'completed' ? 'completed' : ''} ${m.status === 'cancelled' ? 'cancelled' : ''}">${m.status === 'completed' ? 'Abgeschlossen' : m.status === 'cancelled' ? 'Storniert' : 'Offen'}</span>
-            ${m.status === 'open' ? `<button class="btn ghost small" data-code-toggle="${m.id}">${m.matchCode ? 'Schlüssel ändern' : 'Schlüssel setzen'}</button>` : ''}
+          <span class="status-pill ${stateOf(m) === 'completed' ? 'completed' : ''} ${stateOf(m) === 'cancelled' ? 'cancelled' : ''} ${stateOf(m) === 'live' ? 'live' : ''}">${STATE_LABEL[stateOf(m)]}</span>
+          <div class="mx-actions">
+            ${m.status === 'open' ? `<button class="btn ghost small mx-keybtn ${m.matchCode ? 'ok' : ''}" data-code-toggle="${m.id}" title="${m.matchCode ? 'Schlüssel: ' + escapeHtml(m.matchCode) + ' – ändern' : 'Noch kein Schlüssel – setzen'}">🔑 ${m.matchCode ? '✓' : 'setzen'}</button>` : ''}
             ${m.status === 'open' ? `<button class="btn ghost small" data-edit-toggle="${m.id}">Bearbeiten</button>` : ''}
+            ${m.status !== 'cancelled' ? `<button class="btn ghost small" data-toggle="${m.id}">Ergebnisse</button>` : ''}
+            ${m.status === 'open' && started(m) ? `<button class="btn ghost small" data-restart="${m.id}" title="Lobby abgestürzt oder falsch besetzt: Ergebnisse dieses Spiels verwerfen, nur das neue Match zählt">🔄 Neu starten</button>` : ''}
+          </div>
+          <button type="button" class="mx-chev" data-mx-chev="${m.id}" title="Details">▾</button>
+        </div>
+        ${m.status === 'cancelled' ? `<p class="empty" style="margin-top:6px;">Storniert am ${utcToShow(m.cancelledAt)} — Teilnahmegebühren wurden erstattet.</p>` : ''}
+        ${m.heldReason ? `<div style="margin-top:8px; padding:10px 12px; border-radius:10px; font-size:13px; color:#f0b429; background:rgba(240,180,41,0.10); border:1px solid rgba(240,180,41,0.35);">⏸ <b>Beginn aufgeschoben:</b> ${escapeHtml(m.heldReason)} Die Spieler sind informiert und bleiben angemeldet. Bitte <b>verschieben</b> (Bearbeiten → neue Startzeit) oder <b>absagen</b> – automatisch passiert nichts.</div>` : ''}
+        ${m.status === 'open' && m.autoCompleteAt ? `<p style="margin-top:6px; font-size:12.5px; color:var(--text-dim);">⏱️ Schließt automatisch ab um <b style="color:var(--text);">${utcToShow(m.autoCompleteAt)}</b>, falls nicht vorher bearbeitet.</p>` : ''}
+        <div class="mx-more" ${mxExpanded.has(m.id) ? '' : 'hidden'}>
+          <div class="mx-facts">
+            <span><i>Modus</i>${escapeHtml(m.mode)}</span>
+            <span><i>Region</i>${escapeHtml(m.region)}</span>
+            <span><i>Start</i>${utcToShow(m.startsAt)}</span>
+            <span><i>Spieler</i>min. ${m.minPlayers} / max. ${m.maxPlayers}${m.teamSize > 1 ? ` (${Math.floor(m.maxPlayers / m.teamSize)} Teams)` : ''}</span>
+            <span><i>Teilnahme</i>${m.entryFee} Tokens/Spieler</span>
+            ${m.tournamentId ? `<span><i>Turnier</i>#${m.tournamentId} · Spiel ${m.gameNo}</span>` : `<span><i>Preispool</i>${m.prizePool} Tokens</span>`}
+            ${m.status === 'open' && m.matchCode ? `<span><i>Schlüssel</i><b style="color:var(--gold); font-family:monospace;">${escapeHtml(m.matchCode)}</b></span>` : ''}
+          </div>
+          ${m.title || m.inviteLink || m.registrationClosesAt || m.registrationOpensAt || m.prizeBreakdown || m.publicLink ? `<div style="margin-top:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:12.5px; color:var(--text-dim); line-height:1.7;">
+            ${m.title ? `🏆 <b style="color:var(--text);">${escapeHtml(m.title)}</b><br>` : ''}
+            ${m.prizeBreakdown && Object.keys(m.prizeBreakdown).length ? `Preise: ${Object.entries(m.prizeBreakdown).map(([p, v]) => `${p}. ${v}`).join(' · ')} (Summe ${Object.values(m.prizeBreakdown).reduce((a, b) => a + b, 0)})<br>` : ''}
+            ${m.registrationClosesAt ? `Anmeldeschluss: <b style="color:var(--text);">${utcToShow(m.registrationClosesAt)}</b><br>` : ''}
+            ${m.registrationOpensAt ? `Anmeldung ab: <b style="color:var(--text);">${utcToShow(m.registrationOpensAt)}</b><br>` : ''}
+            ${m.inviteLink ? `Einladungslink (${m.reservedSlots} Plätze): <input readonly value="${escapeHtml(m.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"><br>` : ''}
+            Öffentlicher Link: <input readonly value="${escapeHtml(m.publicLink)}" style="width:100%; font-family:monospace;" onclick="this.select()">
+          </div>` : ''}
+          <div class="mx-actions secondary">
             ${m.status === 'open' && !m.tournamentId ? `<button class="btn ghost small" data-tour-toggle="${m.id}">🏆 Zum Turnier machen</button>` : ''}
-            ${m.status !== 'cancelled' ? `<button class="btn ghost small" data-toggle="${m.id}">${m.status === 'completed' ? 'Ergebnisse bearbeiten' : 'Ergebnisse eintragen'}</button>` : ''}
-            ${m.status === 'open' && new Date(m.startsAt.replace(' ', 'T') + 'Z') <= new Date() ? `<button class="btn ghost small" data-restart="${m.id}" title="Lobby abgestürzt oder falsch besetzt: Ergebnisse dieses Spiels verwerfen, nur das neue Match zählt">🔄 Spiel neu starten</button>` : ''}
             ${m.status === 'completed' && m.tournamentId ? `<button class="btn ghost small" data-close-gaps="${m.id}" title="Plätze ohne Angemeldete waren Fremde (Code weitergegeben): Angemeldete rücken lückenlos auf, Wertung/Finalplätze werden neu berechnet">↥ Lücken = Fremde</button>` : ''}
             ${m.status === 'open' ? `<button class="btn ghost small danger" data-cancel="${m.id}">${m.tournamentId ? 'Turnier absagen' : 'Absagen'}</button>` : ''}
             <button class="btn ghost small danger" data-delete="${m.id}">Löschen</button>
           </div>
         </div>
-        ${m.status === 'cancelled' ? `<p class="empty" style="margin-top:6px;">Storniert am ${utcToShow(m.cancelledAt)} — Teilnahmegebühren wurden erstattet.</p>` : ''}
-        ${m.heldReason ? `<div style="margin-top:8px; padding:10px 12px; border-radius:10px; font-size:13px; color:#f0b429; background:rgba(240,180,41,0.10); border:1px solid rgba(240,180,41,0.35);">⏸ <b>Beginn aufgeschoben:</b> ${escapeHtml(m.heldReason)} Die Spieler sind informiert und bleiben angemeldet. Bitte <b>verschieben</b> (Bearbeiten → neue Startzeit) oder <b>absagen</b> – automatisch passiert nichts.</div>` : ''}
-        ${m.title || m.inviteLink || m.registrationClosesAt || m.registrationOpensAt || m.prizeBreakdown ? `<div style="margin-top:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:12.5px; color:var(--text-dim); line-height:1.7;">
-          ${m.title ? `🏆 <b style="color:var(--text);">${escapeHtml(m.title)}</b><br>` : ''}
-          ${m.prizeBreakdown ? `Preise: ${Object.entries(m.prizeBreakdown).map(([p, v]) => `${p}. ${v}`).join(' · ')} (Summe ${Object.values(m.prizeBreakdown).reduce((a, b) => a + b, 0)})<br>` : ''}
-          ${m.registrationClosesAt ? `Anmeldeschluss: <b style="color:var(--text);">${utcToShow(m.registrationClosesAt)}</b><br>` : ''}
-          ${m.registrationOpensAt ? `Anmeldung ab: <b style="color:var(--text);">${utcToShow(m.registrationOpensAt)}</b><br>` : ''}
-          ${m.inviteLink ? `Einladungslink (${m.reservedSlots} Plätze): <input readonly value="${escapeHtml(m.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"><br>` : ''}
-          Öffentlicher Link: <input readonly value="${escapeHtml(m.publicLink)}" style="width:100%; font-family:monospace;" onclick="this.select()">
-        </div>` : ''}
-        ${m.status === 'open' && m.matchCode ? `<p style="margin-top:6px; font-size:12.5px; color:var(--text-dim);">Benutzerdefinierter Schlüssel: <b style="color:var(--gold); font-family:monospace;">${escapeHtml(m.matchCode)}</b> — nur für angemeldete Teilnehmer dieser Runde sichtbar.</p>` : ''}
-        ${m.status === 'open' && m.autoCompleteAt ? `<p style="margin-top:6px; font-size:12.5px; color:var(--text-dim);">⏱️ Schließt automatisch ab um <b style="color:var(--text);">${utcToShow(m.autoCompleteAt)}</b>, falls nicht vorher bearbeitet.</p>` : ''}
         ${m.status === 'open' ? `
           <div class="postpone-panel" id="code-${m.id}" style="display:none; align-items:flex-end; gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
             <div class="field" style="flex:0 0 auto;">
@@ -1001,6 +1166,15 @@
       </div>
     `).join('');
 
+    el.querySelectorAll('[data-mx-toggle]').forEach(head => head.addEventListener('click', ev => {
+      if(ev.target.closest('button:not(.mx-chev), input, a, select')) return;
+      const id = parseInt(head.dataset.mxToggle, 10);
+      const card = head.closest('.mx');
+      const more = card.querySelector('.mx-more');
+      more.hidden = !more.hidden;
+      card.classList.toggle('open', !more.hidden);
+      more.hidden ? mxExpanded.delete(id) : mxExpanded.add(id);
+    }));
     el.querySelectorAll('[data-toggle]').forEach(btn => {
       btn.addEventListener('click', () => toggleParticipants(parseInt(btn.dataset.toggle, 10)));
     });
