@@ -7708,6 +7708,15 @@ def test_open_qualifier_counts_the_first_lobby_even_if_an_overflow_lobby_has_mor
     app_module.settle_finished_rounds_if_needed(c)
     c.close()
     assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", ids[0])["status"] == "completed"
+    # p1 war am Ende NICHT in der gewerteten Lobby: kein Eintrag, kein Hinweis, keine Benachrichtigung
+    login_as(client, "p1")
+    d = client.get(f"/api/matches/{ids[0]}").get_json()
+    assert d["myLeaderboardEntry"] is None and all(e["userId"] != "p1" for e in d["leaderboard"])
+    assert any(e["userId"] == "p3" and e["placement"] == 1 for e in d["leaderboard"])
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='p1' AND type='placement_missing'")["c"] == 0
+    login_as(client, "p3")
+    assert client.get(f"/api/matches/{ids[0]}").get_json()["myLeaderboardEntry"]["placement"] == 1
+    login_as(client, "admin_test_user")
     # Eine Lobby ist nur einem Spiel zuzuordnen
     assert client.post(f"/api/admin/matches/{ids[1]}/main-lobby", json={"sessionId": _sid(8)}).status_code == 400
 
@@ -7785,3 +7794,21 @@ def test_open_qualifier_ignores_client_placements_without_lobby_id(app_module, c
                       json={"placement": 1, "matchStartedAt": (now - timedelta(minutes=38)).isoformat(), "sentAt": now.isoformat()})
     assert res.status_code == 200 and res.get_json()["counted"] is False
     assert _placements(app_module, ids[0])["p1"] is None
+
+
+def test_open_qualifier_never_matches_similar_epic_names(app_module, client):
+    # Überlauf-Spieler "KungFuRafi" (nur Name eingetragen) darf nie die Platzierung von
+    # "KungFuRaffi" aus der Hauptlobby bekommen -- weder automatisch noch per Vorschlag.
+    t, ids = _live_tournament(app_module, client, ["p1", "p2"])
+    _open_lobby(app_module, t["id"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-p2', display_name = 'KungFuRafi', verified_at = NULL "
+                 "WHERE user_id = 'p2'")
+    conn.commit(); conn.close()
+    _roster(app_module, ids[0], [(_ep(1), "P1"), (_ep(21), "KungFuRaffi")])
+    assert _epic_of(app_module, "p2") == "pending-p2"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_name_suggestions WHERE user_id='p2'")["c"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='p2' AND type IN ('epic_name_suggestion', 'epic_unmatched')")["c"] == 0
+    # genau derselbe Name (Epic-Namen sind eindeutig) wird weiterhin zugeordnet
+    _roster(app_module, ids[0], [(_ep(1), "P1"), (_ep(21), "KungFuRaffi"), (_ep(22), "KungFuRafi")])
+    assert _epic_of(app_module, "p2") == _ep(22)

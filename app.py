@@ -3649,7 +3649,7 @@ def notify_missing_placements(conn, round_row, participants, resolve):
     if not missing:
         return
     for uid, issue in placement_issues(conn, round_row, missing).items():
-        if issue == "epic_mismatch":
+        if issue == "epic_mismatch" or not issue_visible(conn, round_row, issue):
             continue
         text = PLACEMENT_ISSUE_TEXT.get(issue, "")
         if issue in PLACEMENT_ISSUE_REPLAY_HELPS:
@@ -6050,7 +6050,7 @@ def api_match_detail_player(round_id):
             my_result = {"placement": placement, "issue": None}
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
-            if (row["finished_at"] or row["replay_complete"]
+            if issue_visible(conn, row, issue) and (row["finished_at"] or row["replay_complete"]
                     or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
@@ -6076,12 +6076,12 @@ def api_match_detail_player(round_id):
         placed = [e for e in entries if e["placement"]]
         placed.sort(key=lambda e: e["placement"])
         unresolved = [e for e in entries if not e["placement"]]
-        if row["tournament_id"] and round_open_lobby(conn, row):
-            # Offener Qualifier: im Leaderboard steht nur die Hauptlobby -- die vielen
-            # Angemeldeten aus Überlauf-Lobbys nicht (außer man selbst, mit Hinweis).
-            unresolved = [e for e in unresolved if e["user_id"] == user_id]
         # Ursache nur für den eigenen Eintrag (anderen zeigen wir nur "keine Platzierung").
         own_issue = placement_issues(conn, row, {user_id}).get(user_id) if user_id else None
+        if row["tournament_id"] and round_open_lobby(conn, row):
+            # Offener Qualifier: im Leaderboard steht nur die Hauptlobby. Wer nicht drin war,
+            # taucht gar nicht auf -- auch nicht für sich selbst (außer bei einem Konto-Problem).
+            unresolved = [e for e in unresolved if e["user_id"] == user_id and issue_visible(conn, row, own_issue)]
         unresolved.sort(key=lambda e: e["username"] or "")
 
         # Eliminierungs-Details gibt's nur, wenn für diese Runde mind. eine
@@ -6986,6 +6986,20 @@ def placement_issues(conn, round_row, user_ids):
     return out
 
 
+# Offener Qualifier: Wer keine Platzierung hat, war fast immer in einer Überlauf-Lobby --
+# dem zeigen wir gar nichts (kein Hinweis, keine Benachrichtigung). Nur echte
+# Konto-Probleme, die der Spieler selbst lösen muss, werden weiter angezeigt.
+OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated"}
+
+
+def issue_visible(conn, round_row, issue):
+    if issue is None:
+        return False
+    if round_row["tournament_id"] and round_open_lobby(conn, round_row):
+        return issue in OPEN_LOBBY_VISIBLE_ISSUES
+    return True
+
+
 def overflow_lobby_users(conn, round_row):
     """Offener Qualifier: Spieler, die laut SP-Client in diesem Spiel in einer
     Überlauf-Lobby waren (und nicht in der Hauptlobby)."""
@@ -7396,6 +7410,13 @@ def match_lobby_names(conn, round_id):
             continue
         fuzzy.append(l)
         continue
+
+    if rnd["tournament_id"] and round_open_lobby(conn, rnd):
+        # Offener Qualifier: Hunderte Angemeldete, davon die meisten in Überlauf-Lobbys --
+        # ein ähnlicher Name in der Hauptlobby ist dort fast immer ein ANDERER Spieler.
+        # Zugeordnet wird nur sicher: genaue Epic-ID, genauer Name oder die ID aus dem
+        # Fortnite-Log des SP-Clients. Keine Vorschläge, kein "nicht gefunden"-Hinweis.
+        return
 
     # Ähnliche Namen (Tippfehler) -- erst alle Kandidaten sammeln, dann entscheiden:
     # eindeutig (ein bestes Konto, das zu niemand anderem passt) -> "Ist das dein
