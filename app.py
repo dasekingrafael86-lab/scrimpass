@@ -1249,6 +1249,11 @@ def match_code_view(conn, row, accepted, now=None, user_id=None):
         out["matchCodeQualified"] = True
         return out
 
+    if user_id and (row["team_size"] or 1) > 1 and team_incomplete_for(conn, row, user_id):
+        # Allein in einer Duo-Runde: kein Code, bis der Mate dabei ist (beim Start Abmeldung).
+        out["matchCodeTeamIncomplete"] = True
+        return out
+
     def window(g):
         reveal = parse_iso(g["starts_at"]) - MATCH_CODE_REVEAL_BEFORE
         set_at = parse_iso(g["match_code_set_at"]) if g["match_code_set_at"] else reveal
@@ -1756,6 +1761,13 @@ def init_db():
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
+    try:
+        # Duo/Trio: wann beim Start unvollständige Teams abgemeldet wurden. Schon
+        # laufende Runden gelten als erledigt (niemand fliegt mitten im Spiel raus).
+        conn.execute("ALTER TABLE scrim_rounds ADD COLUMN teams_locked_at TEXT")
+        conn.execute("UPDATE scrim_rounds SET teams_locked_at = ? WHERE starts_at <= ?", (now_iso(), now_iso()))
+    except sqlite3.OperationalError:
+        pass
     try:
         # Gesetzt, sobald für die Runde nachweislich jemand Platz 1 erreicht
         # hat (Client-Meldung oder Replay-Auswertung) -- das zuverlässigste
@@ -2912,7 +2924,7 @@ def send_round_reminders_if_needed(conn):
                     create_notification(
                         conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)}: Mate fehlt noch",
                         f"Start in {shown} Min. – dein Team ist noch nicht vollständig. Lade deinen Mate in der Runde "
-                        f"über ＋ ein, sonst spielst du allein.", link=f"round:{r['id']}")
+                        f"über ＋ ein – ohne Mate wirst du beim Start abgemeldet.", link=f"round:{r['id']}")
                     changed = True
         participants = conn.execute(
             "SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", (r["id"],)
@@ -3005,6 +3017,67 @@ def hold_round(conn, round_row, reason):
                                 link=f"round:{round_row['id']}")
 
 
+def incomplete_team_users(conn, first):
+    """Duo/Trio: Spieler (Spiel 1), deren Team nicht vollständig ist -- {user_id: team_id}.
+    Ohne vollständiges Team spielt niemand allein mit."""
+    size = first["team_size"] or 1
+    if size <= 1:
+        return {}
+    rows = conn.execute(
+        "SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+        (first["id"],)).fetchall()
+    count = {}
+    for r in rows:
+        if r["team_id"] is not None:
+            count[r["team_id"]] = count.get(r["team_id"], 0) + 1
+    return {r["user_id"]: r["team_id"] for r in rows
+            if r["team_id"] is None or count[r["team_id"]] < size}
+
+
+def team_incomplete_for(conn, round_row, user_id):
+    first = first_game(conn, round_row)
+    return user_id in incomplete_team_users(conn, first)
+
+
+def _rounds_with_teams_to_lock(conn, now):
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+    return conn.execute(
+        "SELECT * FROM scrim_rounds WHERE status = 'open' AND team_size > 1 AND starts_at <= ? "
+        "AND (tournament_id IS NULL OR COALESCE(game_no, 1) = 1) "
+        "AND (teams_locked_at IS NULL OR teams_locked_at < starts_at)", (stamp,)).fetchall()
+
+
+def lock_round_teams(conn, first):
+    """Start eines Duo/Trio (bei Turnieren: Spiel 1): Wer noch ohne vollständiges Team
+    dasteht, wird abgemeldet (Gebühr zurück) -- allein in einer Duo-Runde zu spielen
+    gibt es nicht. Ab jetzt lässt sich am Team nichts mehr ändern. Committet nicht."""
+    dropped = incomplete_team_users(conn, first)
+    if dropped:
+        name = round_display_name(first, with_game=False)
+        for uid in dropped:
+            refunded = refund_round_entries(conn, first["id"], [uid])
+            refund_welcome_entry(conn, first["id"], uid)
+            create_notification(
+                conn, uid, "round_cancelled", f"{name}: nicht dabei – Team unvollständig",
+                "Beim Start war dein Team nicht vollständig (kein Mate hat die Einladung angenommen). "
+                "Allein kannst du in einer Duo-Runde nicht mitspielen, deshalb wurdest du abgemeldet."
+                + (" Deine Teilnahmegebühr wurde dir zurückerstattet." if uid in refunded else ""),
+                link=f"round:{first['id']}")
+            conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (first["id"], uid))
+        for tid in {t for t in dropped.values() if t is not None}:
+            # unbestätigte Mitglieder (alte Profil-Team-Anmeldung) fallen mit weg
+            conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND team_id = ? AND status = 'pending'",
+                         (first["id"], tid))
+            team = conn.execute("SELECT round_scope FROM teams WHERE id = ?", (tid,)).fetchone()
+            cancel_team_invites(conn, tid)
+            if team and team["round_scope"] is not None:
+                conn.execute("DELETE FROM team_members WHERE team_id = ?", (tid,))
+                conn.execute("DELETE FROM teams WHERE id = ?", (tid,))
+        mirror_tournament_entry(conn, first)
+        app.logger.info("%s: %s Spieler ohne vollständiges Team abgemeldet.", name, len(dropped))
+    conn.execute("UPDATE scrim_rounds SET teams_locked_at = ? WHERE id = ?", (now_iso(), first["id"]))
+
+
 def settle_expired_rounds_if_needed(conn):
     """
     Läuft die Startzeit einer offenen Runde ab, ohne dass die Mindestteilnehmerzahl
@@ -3017,6 +3090,13 @@ def settle_expired_rounds_if_needed(conn):
     fällig ist -- z. B. rücken beim Verschieben die Folgespiele mit).
     """
     now = datetime.now(timezone.utc)
+    if _rounds_with_teams_to_lock(conn, now):
+        if conn.in_transaction:
+            conn.commit()
+        with _write_lock:
+            for first in _rounds_with_teams_to_lock(conn, now):
+                lock_round_teams(conn, first)
+            conn.commit()
     if _next_expired_round_action(conn, now) is None:
         return
     if conn.in_transaction:
@@ -3376,6 +3456,8 @@ def replay_ranking(conn, round_row, participants):
     ).fetchall()}
     accepted = [p for p in participants if p["status"] == "accepted" and not p["epic_mismatch"]]
     claim_entities(conn, round_row, accepted, epic)
+    if not complete and team_size > 1 and team_match_over(round_row, accepted, epic, rows, total):
+        complete = True
     # Wer laut Lobby-Liste im Match war (auch ohne Kill und ohne je auszuscheiden) --
     # damit wird ein Sieger erkannt, dessen letzter Gegner am Sturm oder Fallschaden starb.
     present = {(r["epic_id"] or "").lower() for r in conn.execute(
@@ -3391,6 +3473,106 @@ def replay_ranking(conn, round_row, participants):
             return None
         return _solo_reload_ranks(accepted, epic, last_elim, kill_times, final_killer)
     return _solo_replay_ranks(accepted, epic, last_elim, kill_times, total, complete, present)
+
+
+def team_match_over(round_row, accepted, epic, rows, total):
+    """Duo/Trio: Zeigt ein Replay das Matchende, auch wenn der Hochlader selbst nicht
+    Platz 1 oder 2 war (er hat nach dem eigenen Ausscheiden bis zum Schluss
+    zugeschaut)? Die Eliminierungen enthalten keine Teams -- deshalb nur mit Beleg
+    aus unseren eigenen Daten, und lieber einmal zu wenig als zu viel:
+      * die letzte Eliminierung des Replays macht ein Spieler eines angemeldeten Teams,
+      * niemand außerhalb dieses Teams zeigt nach seinem Ausscheiden noch ein
+        Lebenszeichen (Kill = wiederbelebt) oder lebt mit Kill ohne auszuscheiden,
+      * und die Zahl der Noch-Lebenden (Spieler laut Replay minus Ausgeschiedene)
+        passt GENAU zu den nachweislich lebenden Mitgliedern dieses Teams (Kill ohne
+        späteres Ausscheiden oder vom SP-Client in genau dieser Lobby gemeldet).
+    Sonst bleibt es dabei: Platzierungen nur aus den eigenen Replays der Teams."""
+    team_size = round_row["team_size"] or 1
+    if team_size <= 1 or is_reload(round_row) or not total or not rows:
+        return False
+    last_elim, kill_times, events = {}, {}, []
+    for i, r in enumerate(rows):
+        t = r["time_ms"] if r["time_ms"] is not None else i
+        e = (r["eliminated_epic_id"] or "").lower()
+        k = (r["eliminator_epic_id"] or "").lower() or None
+        if e not in last_elim or t > last_elim[e]:
+            last_elim[e] = t
+        if k:
+            kill_times.setdefault(k, []).append(t)
+        events.append((t, k))
+    final_time = max(t for t, _ in events)
+    # Sieger-Kill: die letzte Eliminierung -- bzw. bei einem Team-Wipe, bei dem der
+    # niedergeschlagene Mate ohne eigenen Eliminierer ausscheidet, der Kill direkt davor.
+    closing = [k for t, k in events if k and t >= final_time - 5_000]
+    if not closing:
+        return False
+    killer = closing[-1]
+    team_of = {epic[p["user_id"]]: p["team_id"] for p in accepted
+               if p["team_id"] is not None and p["user_id"] in epic}
+    winner = team_of.get(killer)
+    if winner is None:
+        return False
+    revived = {e for e, t in last_elim.items()
+               if any(k > t + REBOOT_KILL_MARGIN_MS for k in kill_times.get(e, []))}
+    alive_killers = {k for k in kill_times if k not in last_elim}
+    if any(team_of.get(e) != winner for e in revived | alive_killers):
+        return False
+    alive_total = total - len(last_elim) + len(revived)
+    if not (1 <= alive_total <= team_size):
+        return False
+    sid = round_row["replay_session_id"]
+    in_lobby = set(last_elim) | set(kill_times)
+
+    def seen_by_client(p):
+        return bool(sid and "client_session_id" in p.keys() and p["client_session_id"] == sid)
+
+    members = {}
+    for p in accepted:
+        if p["team_id"] is not None and p["user_id"] in epic:
+            members.setdefault(p["team_id"], []).append(p)
+    alive_known, maybe_alive, other_maybe = set(), set(), 0
+    for tid, team in members.items():
+        ids = [epic[p["user_id"]] for p in team]
+        team_seen = any(i in in_lobby for i in ids) or any(seen_by_client(p) for p in team)
+        for p in team:
+            e = epic[p["user_id"]]
+            if e in last_elim and e not in revived:
+                continue
+            proven = e in revived or e in kill_times or seen_by_client(p)
+            if tid == winner:
+                (alive_known if proven else maybe_alive).add(e)
+            elif proven:
+                return False              # ein anderes Team lebt nachweislich noch
+            elif team_seen:
+                # Sein Mate war in der Lobby, er selbst schied nie aus: entweder allein
+                # gespielt (Mate nicht erschienen) oder er lebt noch.
+                other_maybe += 1
+    if not alive_known:
+        return False
+    open_slots = alive_total - len(alive_known)
+    if open_slots == 0:
+        return True                       # alle Lebenden sind nachweislich Sieger-Mitglieder
+    # Übrige Lebende ohne Beleg: nur eindeutig, wenn dafür allein Mates des Siegerteams
+    # in Frage kommen (ein Nicht-Angemeldeter ändert die Rangfolge der Angemeldeten nicht).
+    return other_maybe == 0 and open_slots <= len(maybe_alive)
+
+
+def team_replay_complete(conn, round_id):
+    """team_match_over für die gespeicherten Eliminierungen einer Runde."""
+    round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+    if not round_row:
+        return False
+    rows = conn.execute(
+        "SELECT eliminated_epic_id, eliminator_epic_id, time_ms FROM round_eliminations "
+        "WHERE round_id = ? ORDER BY id ASC", (round_id,)).fetchall()
+    epic = {r["user_id"]: r["epic_account_id"].lower() for r in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec "
+        "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_id,))}
+    accepted = conn.execute(
+        "SELECT * FROM scrim_participants WHERE round_id = ? AND status = 'accepted' AND epic_mismatch = 0",
+        (round_id,)).fetchall()
+    claim_entities(conn, round_row, accepted, epic)
+    return team_match_over(round_row, accepted, epic, rows, round_row["replay_total_players"])
 
 
 def _solo_reload_ranks(accepted, epic, last_elim, kill_times, final_killer):
@@ -10217,6 +10399,9 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             "replay_length_ms = MAX(COALESCE(replay_length_ms, 0), ?), "
             "replay_session_id = COALESCE(?, replay_session_id) WHERE id = ?",
             (total_players, 1 if complete else 0, int(length_ms), replay_sid, round_id))
+        if not complete and team_size > 1 and team_replay_complete(conn, round_id):
+            # Duo/Trio: Hochlader hat bis zum Matchende zugeschaut -> deckt alle Teams ab.
+            conn.execute("UPDATE scrim_rounds SET replay_complete = 1 WHERE id = ?", (round_id,))
 
     # Alle Epic-IDs, die im Replay vorkommen (ausgeschieden oder als Eliminierer).
     ids_in_replay = {(e.get("eliminated") or "").lower() for e in eliminations if e.get("eliminated")} | {

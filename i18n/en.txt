@@ -1758,7 +1758,7 @@ Dein Team ||| Your team
 ❌ Euer Team braucht noch {n} Spieler ||| ❌ Your team still needs {n} players
 Spielername oder Epic-Name suchen … ||| Search player or Epic name …
 Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern. ||| The round has started – you're playing with {n} of {s} players.
-Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. ||| Invite your mate via ＋ – as soon as they accept, you're registered together. If they already signed up alone, accepting moves them into your team automatically.
+Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code, und beim Start wirst du abgemeldet. ||| Invite your mate via ＋ – as soon as they accept, you're registered together. If they already signed up alone, accepting moves them into your team automatically. Without a full team there's no code, and you'll be unregistered at the start.
 Team verlassen & abmelden ||| Leave team & unregister
 Angenommen – ihr seid zusammen angemeldet! ||| Accepted – you're registered together!
 Einladung abgelehnt ||| Invite declined
@@ -1775,9 +1775,12 @@ Anmelden – {n} Tokens ||| Sign up – {n} tokens
 Anmelden – gratis ||| Sign up – free
 Angemeldet! Lade jetzt deinen Mate über ＋ ein. ||| Signed up! Now invite your mate via ＋.
 Angemeldet – aber dein Team ist noch nicht vollständig ||| Signed up – but your team isn't complete yet
-Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir selbst. ||| Invite your mate (＋ in the Overview tab). Alone, only you count.
+Lade deinen Mate ein (＋ im Reiter Übersicht). Allein kannst du nicht mitspielen – ohne vollständiges Team wirst du beim Start abgemeldet. ||| Invite your mate (＋ in the Overview tab). You can't play alone – without a full team you'll be unregistered at the start.
 ⏳ Mate eingeladen – wartet auf Annahme ||| ⏳ Mate invited – waiting for them to accept
 👥 Angemeldet – jetzt Mate einladen ||| 👥 Signed up – now invite your mate
 👥 Angemeldet – Mate fehlt noch ||| 👥 Signed up – mate still missing
 Zuletzt mit dir gespielt ||| Recently played with you
 Tippe den Spieler- oder Epic-Namen deines Mates (mind. 2 Zeichen) … ||| Type your mate's player or Epic name (at least 2 characters) …
+
+Mate fehlt ||| Mate missing
+Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet. ||| Invite your mate via ＋ first – there's no code while you're alone, and you'll be unregistered at the start.

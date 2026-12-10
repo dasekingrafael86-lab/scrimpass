@@ -5880,7 +5880,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   // Stand der zuletzt gezeichneten Detailansicht (gesetzt in renderMatchDetail).
   let lastRenderedDetailKey = null;
   function matchDetailKey(data){
-    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}`;
+    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeTeamIncomplete ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}`;
   }
   async function pollLivePlayerCounts(){
     if(document.hidden || livePollBusy) return;
@@ -6435,7 +6435,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ${missing ? `<div class="md-myteam-note">${imPending
         ? t('Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.')
         : started ? t('Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern.', {n: size - missing, s: size})
-        : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team.')}</div>` : ''}
+        : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code, und beim Start wirst du abgemeldet.')}</div>` : ''}
       ${started ? '' : `<div class="md-myteam-actions">
         ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
         ${!imPending && ti.roundTeam ? `<button type="button" data-team-leave>${members.length > 1 ? t('Team verlassen & abmelden') : t('Von der Runde abmelden')}</button>` : ''}
@@ -6583,7 +6583,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const statusBanner = mine
       ? `<div class="qx-banner gold"><span>🏆</span><div><b>${t('Fürs Finale qualifiziert!')}</b><small>${t('Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.', {g: mine.gameNo, p: mine.place})}${tn.openLobby ? ' ' + t('Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.') : ''}</small></div></div>`
       : m.joined && m.myTeam && m.myTeam.members.filter(x => x.status === 'accepted').length < (m.teamSize || 2)
-      ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir selbst.')}</small></div><em>${t('Mate einladen')} →</em></button>`
+      ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein kannst du nicht mitspielen – ohne vollständiges Team wirst du beim Start abgemeldet.')}</small></div><em>${t('Mate einladen')} →</em></button>`
       : m.joined
       ? `<div class="qx-banner green"><span>✓</span><div><b>${t('Du bist angemeldet')}</b><small>${t('Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.', {n: games.length})}</small></div></div>`
       : (m.status === 'open' && !(card.started) ? `<button type="button" class="qx-banner" data-qx-join><span>📝</span><div><b>${t('Noch nicht angemeldet')}</b><small>${t('Einmal anmelden = alle {n} Spiele dieses Tages.', {n: games.length})}</small></div><em>${t('Zur Anmeldung')} →</em></button>` : '');
@@ -7320,10 +7320,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const state = document.getElementById('matchdetail-code-state');
     clearInterval(matchCodeTimer);
     currentMatchCode = m.matchCode || null;
-    card.hidden = !m.matchCode && !m.matchCodePending && !m.matchCodeWaiting && !m.matchCodeExpired;
+    card.hidden = !m.matchCode && !m.matchCodePending && !m.matchCodeWaiting && !m.matchCodeExpired && !m.matchCodeTeamIncomplete;
     card.classList.toggle('locked', !m.matchCode);
     copy.hidden = !m.matchCode;
-    document.getElementById('matchdetail-code-wait').hidden = !!m.matchCode || !!m.matchCodeExpired;
+    document.getElementById('matchdetail-code-wait').hidden = !!m.matchCode || !!m.matchCodeExpired || !!m.matchCodeTeamIncomplete;
     document.getElementById('matchdetail-code-title').textContent = m.matchCodeGame
       ? `Spiel ${m.matchCodeGame} · Benutzerdefiniertes Matchmaking` : 'Benutzerdefiniertes Matchmaking';
     const startLabel = m.matchCodeStart
@@ -7334,6 +7334,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       value.textContent = '•'.repeat(Math.min(14, Math.max(8, m.matchCode.length)));
       copy.textContent = '📋 Code kopieren';
       copy.classList.remove('done');
+    } else if(m.matchCodeTeamIncomplete){
+      state.textContent = 'Mate fehlt';
+      value.textContent = 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet.';
     } else if(m.matchCodeExpired){
       state.textContent = 'Abgelaufen';
       value.textContent = 'Das Spiel läuft bereits – der Code ist nicht mehr verfügbar';

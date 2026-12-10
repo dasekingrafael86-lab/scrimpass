@@ -5494,19 +5494,14 @@ def test_team_request_can_only_be_answered_before_the_round_starts(app_module, c
     for action in ("accept", "decline"):
         for rid in (prepaid, selfpay):
             res = client.post(f"/api/matches/requests/{rid}/{action}")
-            assert res.status_code == 400 and res.get_json()["code"] == "round_started"
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='tq_owner'")["credits"] == 4     # nichts erstattet
+            # die unbestätigte Anfrage ist mit dem Start verfallen (Team unvollständig -> abgemeldet)
+            assert res.status_code in (400, 404)
     assert db_one(app_module, "SELECT credits FROM users WHERE id='tq_mate'")["credits"] == 5      # nichts abgebucht
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE user_id='tq_mate' AND status='pending'")["c"] == 2
+    # Der Mate hat nie zugesagt -> Team beim Start unvollständig: allein spielt der Owner
+    # nicht, er wird abgemeldet und bekommt alles zurück (auch die für den Mate bezahlte Gebühr).
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='tq_owner'")["credits"] == 10
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE user_id IN ('tq_owner', 'tq_mate')")["c"] == 0
 
-    # nach der Abrechnung lässt sich die liegengebliebene Anfrage nur noch entfernen -- ohne Erstattung
-    conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (prepaid,))
-    conn.commit()
-    conn.close()
-    assert client.post(f"/api/matches/requests/{prepaid}/decline").status_code == 200
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='tq_owner'")["credits"] == 4
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE user_id='tq_mate' AND round_id=?", prepaid)["c"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -8152,7 +8147,10 @@ def test_duo_invite_rules_full_team_other_team_epic_and_start(app_module, client
     conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), rid))
     conn.commit(); conn.close()
     link_epic(app_module, "noepic", "ee" * 16)
-    assert client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'noepic')}/accept").status_code == 400
+    inv = db_one(app_module, "SELECT id FROM round_team_invites WHERE invitee_id='noepic'")["id"]
+    # beim Start: Cem allein -> abgemeldet, seine offene Einladung ist verfallen
+    assert client.post(f"/api/matches/{rid}/team-invites/{inv}/accept").status_code == 404
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='cem'", rid)["c"] == 0
     login_as(client, "anna")
     assert client.post(f"/api/matches/{rid}/team-leave", json={}).status_code == 400
 
@@ -8214,3 +8212,173 @@ def test_invite_suggestions_are_former_teammates(app_module, client):
     login_as(client, "ben"); client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
     login_as(client, "anna")
     assert [p["id"] for p in client.get("/api/players/mates").get_json()["players"]] == ["ben"]
+
+
+# ---------------------------------------------------------------------------
+# Duo: Ein Replay, das bis zum Matchende läuft (Hochlader schaut nach dem eigenen
+# Ausscheiden zu), wertet ALLE Teams -- aber nur, wenn das eindeutig belegt ist.
+# ---------------------------------------------------------------------------
+_THREE_DUOS = {"T1": ("a", 1, "b", 2), "T2": ("c", 3, "d", 4), "T3": ("e", 5, "f", 6)}
+
+
+def _replay_done(app_module, rid):
+    return db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid)["replay_complete"]
+
+
+def test_duo_spectator_replay_to_the_end_ranks_every_team(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # e (T3, Platz 3) schaut bis zum Schluss zu: T3 raus, dann T2 raus durch a und b -> T1 gewinnt
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [
+        _ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 2, 310)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    assert _replay_done(app_module, rid) == 1
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, 2, 2, 3, 3)
+
+
+def test_duo_spectator_replay_counts_even_if_the_winning_mate_has_no_kill(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # b (T1) macht keinen Kill und scheidet nie aus -> 2 Lebende = a + b
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [
+        _ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 1, 310)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, 2, 2, 3, 3)
+
+
+def test_duo_replay_ending_before_the_match_end_ranks_only_the_uploader_team(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # e verlässt nach dem eigenen Ausscheiden: T1 und T2 leben noch (4 Spieler)
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [_ev(5, 3, 50), _ev(6, 1, 60)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    assert _replay_done(app_module, rid) == 0
+    r = _ranks(app_module, rid)
+    assert (r["e"], r["f"]) == (3, 3)                       # gilt für beide Mates
+    assert all(r[u] is None for u in "abcd")
+
+
+def test_duo_replay_is_not_complete_when_another_team_may_still_live(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # 2 Lebende: a (Kill) und -- b ODER d? d schied nie aus, sein Mate c war in der Lobby
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [
+        _ev(5, 3, 50), _ev(6, 1, 60), _ev(2, 3, 200), _ev(3, 1, 300)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    assert _replay_done(app_module, rid) == 0
+    assert _ranks(app_module, rid)["a"] is None
+
+
+def test_duo_replay_with_a_revived_player_of_another_team_is_not_complete(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # c (T2) stirbt bei 100, wird wiederbelebt und macht bei 200 einen Kill -> T2 lebt
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [
+        _ev(3, 1, 100), _ev(5, 3, 200), _ev(6, 1, 210), _ev(4, 1, 300)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    assert _replay_done(app_module, rid) == 0
+
+
+def test_duo_proven_winners_fill_every_alive_slot_even_with_a_solo_playing_team(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # T2 spielte nur mit c (d nie erschienen); am Ende leben genau a und b, beide mit Kill
+    parsed = {"ownPlacement": 3, "totalPlayers": 5, "eliminations": [
+        _ev(5, 3, 50), _ev(6, 1, 60), _ev(3, 2, 300)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    assert _replay_done(app_module, rid) == 1
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, 2, 2, 3, 3)
+
+
+# ---------------------------------------------------------------------------
+# Duo: Allein spielt niemand -- ohne vollständiges Team kein Code, beim Start Abmeldung
+# ---------------------------------------------------------------------------
+def _start_now(app_module, rid):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ? OR tournament_id = "
+                 "(SELECT tournament_id FROM scrim_rounds WHERE id = ?)", (iso(timedelta(seconds=-5)), iso(timedelta(minutes=-3)), rid, rid))
+    conn.commit()
+    conn.close()
+
+
+def test_duo_player_whose_mate_left_gets_no_code_and_is_unregistered_at_start(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=2, min_players=1, starts_at=iso(timedelta(days=1)))
+    _solo_into_duo(app_module, client, ["anna", "ben", "cem", "dora"], rid=rid)
+    for u in ("anna", "ben", "cem", "dora"):
+        add_credits(app_module, u, 10)
+    # Anna + Ben vollständig; Cem + Dora vollständig, dann verlässt Dora das Team
+    for owner, mate in (("anna", "ben"), ("cem", "dora")):
+        login_as(client, owner)
+        assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+        assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": mate}).status_code == 200
+        login_as(client, mate)
+        assert client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, mate)}/accept").status_code == 200
+    login_as(client, "dora")
+    assert client.post(f"/api/matches/{rid}/team-leave").status_code == 200
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='dora'", rid)["c"] == 0
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='dora'")["credits"] == 10       # Dora: Gebühr zurück
+    # Cem bleibt angemeldet, sieht aber keinen Code, solange er allein ist
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (iso(timedelta(minutes=1)), iso(timedelta(minutes=-3)), rid))
+    conn.commit()
+    conn.close()
+    login_as(client, "cem")
+    m = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert m["matchCodeTeamIncomplete"] is True and m["matchCode"] is None
+    login_as(client, "anna")
+    assert client.get(f"/api/matches/{rid}").get_json()["match"]["matchCode"] == "K"
+    # Start: Cem wird abgemeldet (Gebühr zurück, Hinweis), Anna + Ben bleiben
+    _start_now(app_module, rid)
+    client.get("/api/matches")
+    left = {r["user_id"] for r in all_rows(app_module, "SELECT user_id FROM scrim_participants WHERE round_id=?", rid)}
+    assert left == {"anna", "ben"}
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='cem'")["credits"] == 10
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='cem' AND title LIKE '%Team unvollständig%'")["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id='cem'")["c"] == 0
+    # läuft nur einmal: ein später (z. B. vom Admin) Hinzugefügter fliegt nicht wieder raus
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'cem', 'accepted', 0)", (rid,))
+    conn.commit()
+    conn.close()
+    client.get("/api/matches")
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='cem'", rid)["c"] == 1
+
+
+def test_duo_tournament_drops_incomplete_team_from_every_game_at_the_start(app_module, client):
+    login_as(client, "admin_test_user")
+    rid = client.post("/api/admin/matches", json=dict(
+        startsAt=iso(timedelta(days=2)), teamSize=2, maxPlayers=100, minPlayers=1, entryFee=0, title="Duo Cup")).get_json()["id"]
+    t = client.post(f"/api/admin/matches/{rid}/make-tournament", json={"games": 2, "intervalMinutes": 35}).get_json()["tournament"]
+    ids = [r["id"] for r in t["rounds"]]
+    _solo_into_duo(app_module, client, ["anna", "ben", "cem"], rid=rid)
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"}).status_code == 200
+    login_as(client, "ben")
+    assert client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept").status_code == 200
+    login_as(client, "cem")
+    assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    for gid in ids:
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", gid)["c"] == 3
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(seconds=-5)), ids[0]))
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=30)), ids[1]))
+    conn.commit()
+    conn.close()
+    client.get("/api/matches")
+    for gid in ids:
+        users = {r["user_id"] for r in all_rows(app_module, "SELECT user_id FROM scrim_participants WHERE round_id=?", gid)}
+        assert users == {"anna", "ben"}
+
+
+def all_rows(app_module, query, *args):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(query, args).fetchall()
+    conn.close()
+    return rows
+
+
+def add_credits(app_module, uid, n):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE users SET credits = credits + ? WHERE id = ?", (n, uid))
+    conn.commit()
+    conn.close()
