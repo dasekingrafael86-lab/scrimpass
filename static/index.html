@@ -3561,7 +3561,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                 Support
               </button>
-              <button class="avatar-dropdown-item" id="avatar-item-teams">
+              <button class="avatar-dropdown-item" id="avatar-item-teams" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 Teams
               </button>
@@ -4053,7 +4053,7 @@
 
       <div class="profile-tabs">
         <div class="profile-tab active" data-tab="profile">Mein Profil</div>
-        <div class="profile-tab" data-tab="teams">Teams</div>
+        <div class="profile-tab" data-tab="teams" hidden>Teams</div>
         <div class="profile-tab" data-tab="transactions">Transaktionen</div>
         <div class="profile-tab" data-tab="payout">Auszahlungsdaten</div>
         <div class="profile-tab" data-tab="connections">Verbindungen</div>
@@ -4106,7 +4106,7 @@
               <span class="teams-label">TEAMS</span>
               <span class="teams-count-badge" id="teams-count-badge">1</span>
             </div>
-            <div class="teams-head-right">
+            <div class="teams-head-right" hidden>
               <button class="ghost-btn danger-ghost" id="teams-delete-all">🗑 Alle löschen</button>
               <button class="btn-primary teams-new-btn" id="teams-new-btn">+ Neues Team</button>
             </div>
@@ -6484,13 +6484,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <span class="mt-r-name" data-i18n-skip>${escapeHtml(p.username)}${p.epicName && p.epicName.toLowerCase() !== (p.username || '').toLowerCase() ? `<small>Epic: ${escapeHtml(p.epicName)}</small>` : ''}</span>
         <span class="mt-r-cta">${t('Einladen')}</span>
       </button>`).join('');
-    const mates = [];
-    (typeof myTeams !== 'undefined' ? myTeams : []).forEach(team => (team.members || []).forEach(x => {
-      if(x.id !== currentUserId && !mates.some(y => y.id === x.id)) mates.push({id: x.id, username: x.username});
-    }));
-    const showSuggestions = () => {
+    let mates = null;
+    const showSuggestions = async () => {
+      if(mates === null){
+        try { mates = (await (await fetch('/api/players/mates')).json()).players || []; } catch(e){ mates = []; }
+      }
+      if(input.value.trim().length >= 2) return;
       const html = rows(mates);
-      results.innerHTML = html ? `<div class="mt-r-head">${t('Deine Teammates')}</div>${html}` : `<div class="mt-r-head">${t('Tippe mindestens 2 Zeichen …')}</div>`;
+      results.innerHTML = html ? `<div class="mt-r-head">${t('Zuletzt mit dir gespielt')}</div>${html}` : `<div class="mt-r-head">${t('Tippe den Spieler- oder Epic-Namen deines Mates (mind. 2 Zeichen) …')}</div>`;
       bindResults();
     };
     const bindResults = () => results.querySelectorAll('[data-invite-user]').forEach(b => b.addEventListener('click', async () => {

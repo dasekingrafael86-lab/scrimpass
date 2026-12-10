@@ -5327,6 +5327,28 @@ def api_players_search():
                                 for r in rows]})
 
 
+@app.route("/api/players/mates")
+@login_required
+def api_players_mates():
+    """Vorschläge zum Einladen: Spieler, mit denen man schon im Team war (neueste zuerst)."""
+    user_id = session["user_id"]
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT u.id, u.username, ec.display_name AS epic_name, MAX(other.joined_at) AS last
+        FROM team_members mine
+        JOIN team_members other ON other.team_id = mine.team_id AND other.user_id != mine.user_id
+        JOIN users u ON u.id = other.user_id
+        LEFT JOIN epic_connections ec ON ec.user_id = u.id
+        WHERE mine.user_id = ? AND u.username IS NOT NULL
+        GROUP BY u.id ORDER BY last DESC LIMIT 8
+        """, (user_id,)).fetchall()
+    conn.close()
+    return jsonify({"players": [{"id": r["id"], "username": r["username"],
+                                 "epicName": r["epic_name"] if r["epic_name"] and not str(r["epic_name"]).startswith("pending-") else None}
+                                for r in rows]})
+
+
 @app.route("/api/teams")
 @login_required
 def api_teams_list():

@@ -1653,7 +1653,9 @@ window.SP_I18N_EN = {
 "Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir selbst.": "Invite your mate (＋ in the Overview tab). Alone, only you count.",
 "⏳ Mate eingeladen – wartet auf Annahme": "⏳ Mate invited – waiting for them to accept",
 "👥 Angemeldet – jetzt Mate einladen": "👥 Signed up – now invite your mate",
-"👥 Angemeldet – Mate fehlt noch": "👥 Signed up – mate still missing"
+"👥 Angemeldet – Mate fehlt noch": "👥 Signed up – mate still missing",
+"Zuletzt mit dir gespielt": "Recently played with you",
+"Tippe den Spieler- oder Epic-Namen deines Mates (mind. 2 Zeichen) …": "Type your mate's player or Epic name (at least 2 characters) …"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

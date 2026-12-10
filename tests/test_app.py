@@ -8205,3 +8205,12 @@ def test_duo_signed_up_alone_gets_a_mate_reminder(app_module, client):
     app_module._last_reminder_check = None
     c = app_module.get_db(); app_module.send_round_reminders_if_needed(c); c.close()
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='anna' AND title LIKE '%Mate fehlt noch'")["c"] == 1
+
+
+def test_invite_suggestions_are_former_teammates(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["anna", "ben"])
+    login_as(client, "anna"); client.post(f"/api/matches/{rid}/join", json={})
+    client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"})
+    login_as(client, "ben"); client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
+    login_as(client, "anna")
+    assert [p["id"] for p in client.get("/api/players/mates").get_json()["players"]] == ["ben"]

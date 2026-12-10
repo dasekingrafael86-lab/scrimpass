@@ -1779,3 +1779,5 @@ Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir s
 ⏳ Mate eingeladen – wartet auf Annahme ||| ⏳ Mate invited – waiting for them to accept
 👥 Angemeldet – jetzt Mate einladen ||| 👥 Signed up – now invite your mate
 👥 Angemeldet – Mate fehlt noch ||| 👥 Signed up – mate still missing
+Zuletzt mit dir gespielt ||| Recently played with you
+Tippe den Spieler- oder Epic-Namen deines Mates (mind. 2 Zeichen) … ||| Type your mate's player or Epic name (at least 2 characters) …
