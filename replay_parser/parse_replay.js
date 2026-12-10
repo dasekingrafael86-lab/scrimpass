@@ -12,6 +12,10 @@
 const fs = require('fs');
 const parseReplay = require('fortnite-replay-parser');
 
+// Die Bibliothek schreibt Warnungen (z. B. "Invalid userType") mit console.log auf
+// stdout -- das würde die JSON-Ausgabe unbrauchbar machen. Alles nach stderr.
+console.log = (...args) => console.error(...args);
+
 // Zweiter Modus: node parse_replay.js <datei> --players
 // Liest NUR die Spielerliste der Lobby (Epic-ID + Anzeigename je Spieler) aus dem
 // Paket-Stream -- mit ausschliesslich dem FortPlayerState-Export, damit nichts

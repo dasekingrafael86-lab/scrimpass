@@ -1740,3 +1740,42 @@ Ausstehend ||| Pending
 Anmeldung ab {d} ||| Registration from {d}
 Anmeldung ab ||| Registration opens
 Die Anmeldung öffnet {d} – 48 Stunden vor dem Start, damit jeder eine faire Chance auf einen Platz hat. ||| Registration opens {d} – 48 hours before the start, so everyone gets a fair chance at a spot.
+Sturm, Fallschaden oder selbst ausgeschieden – zählt normal als Platzierung ||| Storm, fall damage or self-elimination – counts as a normal placement
+will mit dir spielen. ||| wants to play with you.
+Beim Annehmen wechselst du in dieses Team. ||| Accepting moves you into this team.
+Annehmen ||| Accept
+Ablehnen ||| Decline
+Aus dem Team entfernen ||| Remove from team
+Du ||| You
+✓ dabei ||| ✓ in
+⏳ muss bestätigen ||| ⏳ needs to confirm
+Einladung zurückziehen ||| Withdraw invite
+eingeladen ||| invited
+Mitspieler einladen ||| Invite teammate
+Mate einladen ||| Invite mate
+Dein Team ||| Your team
+❌ Euer Team braucht noch 1 Spieler ||| ❌ Your team still needs 1 player
+❌ Euer Team braucht noch {n} Spieler ||| ❌ Your team still needs {n} players
+Spielername oder Epic-Name suchen … ||| Search player or Epic name …
+Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern. ||| The round has started – you're playing with {n} of {s} players.
+Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. ||| Invite your mate via ＋ – as soon as they accept, you're registered together. If they already signed up alone, accepting moves them into your team automatically.
+Team verlassen & abmelden ||| Leave team & unregister
+Angenommen – ihr seid zusammen angemeldet! ||| Accepted – you're registered together!
+Einladung abgelehnt ||| Invite declined
+Einladung zurückgezogen ||| Invite withdrawn
+Aus dem Team entfernt ||| Removed from team
+Abgemeldet ||| Unregistered
+Einladen ||| Invite
+Deine Teammates ||| Your teammates
+Tippe mindestens 2 Zeichen … ||| Type at least 2 characters …
+Einladung gesendet – sobald sie angenommen wird, seid ihr zusammen angemeldet. ||| Invite sent – once it's accepted, you're registered together.
+Keine Spieler gefunden – hat sich dein Mate schon auf ScrimPass registriert? ||| No players found – has your mate signed up on ScrimPass yet?
+Für den Quali-Tag anmelden ||| Sign up for the qualifier day
+Anmelden – {n} Tokens ||| Sign up – {n} tokens
+Anmelden – gratis ||| Sign up – free
+Angemeldet! Lade jetzt deinen Mate über ＋ ein. ||| Signed up! Now invite your mate via ＋.
+Angemeldet – aber dein Team ist noch nicht vollständig ||| Signed up – but your team isn't complete yet
+Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir selbst. ||| Invite your mate (＋ in the Overview tab). Alone, only you count.
+⏳ Mate eingeladen – wartet auf Annahme ||| ⏳ Mate invited – waiting for them to accept
+👥 Angemeldet – jetzt Mate einladen ||| 👥 Signed up – now invite your mate
+👥 Angemeldet – Mate fehlt noch ||| 👥 Signed up – mate still missing

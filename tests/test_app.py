@@ -4488,12 +4488,11 @@ def test_duo_tournament_registration_points_kills_and_prize_split(app_module, cl
     for o, m, tid in teams[1:]:
         login_as(client, o)
         assert client.post(f"/api/matches/{rid}/join", json={"teamId": tid}).status_code == 200
-    # Mitglieder sehen EINE Anfrage (nicht eine pro Spiel) und sagen zu -> gilt für alle Spiele
+    # Gratis-Turnier: Mitglieder (mit Epic) sind sofort dabei -- keine Anfrage, nur ein Hinweis
     for o, m, tid in teams:
         login_as(client, m)
-        reqs = client.get("/api/matches/requests").get_json()["requests"]
-        assert [r["roundId"] for r in reqs] == [rid]
-        assert client.post(f"/api/matches/requests/{rid}/accept").status_code == 200
+        assert client.get("/api/matches/requests").get_json()["requests"] == []
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id=? AND type='match_joined'", m)["c"] == 1
     for gid in ids:
         rows = db_one(app_module, "SELECT COUNT(*) AS c, SUM(status='accepted') AS a, COUNT(DISTINCT team_id) AS t FROM scrim_participants WHERE round_id=?", gid)
         assert (rows["c"], rows["a"], rows["t"]) == (6, 6, 3)
@@ -7217,17 +7216,17 @@ def test_duo_tournament_registration_and_withdraw_cover_all_games(app_module, cl
     login_as(client, "dt_mate")
     # Anfrage auch von der Seite von Spiel 2 aus: gilt für Spiel 1 (und damit alle Spiele).
     m = client.get(f"/api/matches/{g[1]}").get_json()["match"]
-    assert m["myTeam"]["firstRoundId"] == g[0]
-    assert client.post(f"/api/matches/requests/{g[0]}/accept").status_code == 200
+    assert m["myTeam"]["firstRoundId"] == g[0] and m["myTeam"]["complete"] is True
+    # Gratis-Turnier: der Teammate ist ohne Bestätigung dabei -- in allen Spielen
     assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='dt_mate'", g[2])["status"] == "accepted"
-    login_as(client, "dt_owner")
+    # ... und darf die Anmeldung selbst zurückziehen
     assert client.post(f"/api/matches/{g[2]}/team-withdraw").status_code == 200
     for rid in g:
         assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 0
 
 
 def test_pending_teammate_and_owner_get_reminders(app_module, client):
-    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(minutes=29)))
+    rid = make_round(app_module, team_size=2, entry_fee=2, starts_at=iso(timedelta(minutes=29)))
     _duo_registered(app_module, client, "dr2_owner", "dr2_mate", rid)
     app_module._last_reminder_check = None
     conn = app_module.get_db()
@@ -7996,3 +7995,213 @@ def test_admin_recent_users_can_be_paged(app_module, client):
     page = client.get("/api/admin/recent-users?offset=10&limit=25").get_json()
     assert len(page["users"]) == 5 and page["hasMore"] is False          # 15 Konten insgesamt
     assert len(stats["recent"]) + len(page["users"]) == stats["usersTotal"] == 15
+
+
+def test_winner_without_kills_is_recognised_when_the_last_opponent_dies_to_the_storm(app_module, client):
+    # Solo: a gewinnt ohne einen einzigen Kill -- b fällt Fallschaden zum Opfer, c stirbt zuletzt im Sturm.
+    rid = _lobby_round(app_module, {"a": 1, "b": 2, "c": 3})
+    parsed = {"ownPlacement": 3, "totalPlayers": 3, "eliminations": _elims([(2, None), (3, None)])}
+    assert _apply(app_module, rid, "b", parsed)[0] in ("applied", "nothing_written")
+    _roster(app_module, rid, [(_ep(1), "A"), (_ep(2), "B"), (_ep(3), "C")])
+    assert _ranks(app_module, rid) == {"a": 1, "c": 2, "b": 3}
+    # Leaderboard zeigt "Sturm/Fallschaden" statt "keine Daten"
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_participants SET placement = CASE user_id WHEN 'a' THEN 1 WHEN 'c' THEN 2 ELSE 3 END WHERE round_id = ?", (rid,))
+    conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (rid,))
+    conn.commit(); conn.close()
+    login_as(client, "a")
+    lb = {e["userId"]: e for e in client.get(f"/api/matches/{rid}").get_json()["leaderboard"]}
+    assert lb["c"]["eliminatedByEnvironment"] is True and lb["c"]["eliminatedBy"] is None
+    assert lb["a"]["eliminatedByEnvironment"] is False
+
+
+def test_duo_winner_is_recognised_when_the_final_elimination_is_a_storm_death(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"], qualifyPerGame=1)
+    teams = _duos(app_module, q, ["A", "B"])
+    g1 = q["rounds"][0]["id"]
+    for name, n in (("A", 10), ("B", 20)):
+        for k, u in enumerate(teams[name][1]):
+            link_epic(app_module, u, _ep(n + k))
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), g1))
+    conn.commit(); conn.close()
+    # A10 fällt früh durch B20, A11 überlebt allein ohne Kill; B20 und B21 sterben im Sturm -> Team A gewinnt
+    parsed = {"ownPlacement": 2, "totalPlayers": 4, "eliminations": _elims([(10, 20), (20, None), (21, None)])}
+    c = app_module.get_db()
+    c.execute("UPDATE scrim_rounds SET replay_complete = 1 WHERE id = ?", (g1,))
+    c.commit(); c.close()
+    _apply(app_module, g1, teams["B"][1][1], parsed)
+    _roster(app_module, g1, [(_ep(10), "a1"), (_ep(11), "a2"), (_ep(20), "b1"), (_ep(21), "b2")])
+    r = _ranks(app_module, g1)
+    assert r[teams["A"][1][0]] == 1 and r[teams["B"][1][0]] == 2
+
+
+
+def test_free_duo_teammate_without_epic_still_has_to_confirm(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(days=1)))
+    make_user(app_module, "fe_owner"); make_user(app_module, "fe_mate")
+    link_epic(app_module, "fe_owner", "fe" * 16)
+    team_id = _make_duo(app_module, "fe_owner", "fe_mate", "NoEpic")
+    login_as(client, "fe_owner")
+    assert client.post(f"/api/matches/{rid}/join", json={"teamId": team_id}).status_code == 200
+    assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='fe_mate'", rid)["status"] == "pending"
+
+
+def test_open_qualifier_overflow_lobby_replays_are_not_uploaded_once_enough_are_kept(app_module, client):
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    players = ["p1", "p2", "p3", "p4", "p5", "p6"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    h = {u: _client_headers(app_module, client, u) for u in players}
+    for u in ("p1", "p2"):
+        _report(client, h[u], ids[0], None, session=5, started_min=-39)
+    for u in ("p3", "p4", "p5", "p6"):
+        _report(client, h[u], ids[0], None, session=8, started_min=-37)
+    need = lambda u, ms: client.post(f"/api/client/matches/{ids[0]}/replay-needed", headers=h[u],
+                                     json={"lengthMs": ms}).get_json()["needed"]
+    assert need("p3", 600000) is True                      # noch nichts aus Lobby 8 aufgehoben
+    for k, u in enumerate(("p3", "p4", "p5")):
+        parsed = {"ownPlacement": 4, "totalPlayers": 4, "lengthMs": 600000 + k * 60000,
+                  "eliminations": _elims([(6, 3)]), "sessionId": _sid(8)}
+        _apply(app_module, ids[0], u, parsed)
+    assert need("p6", 600000) is False                     # nicht länger als die aufgehobenen -> sparen
+    assert need("p6", 1500000) is True                     # längeres Replay (Matchende) -> doch hochladen
+    assert need("p1", 600000) is True                      # Hauptlobby: immer
+
+
+# ---------------------------------------------------------------------------
+# Duo-Anmeldung ohne Team: allein anmelden, Mate in der Runde einladen
+# ---------------------------------------------------------------------------
+def _solo_into_duo(app_module, client, users, rid=None, **kw):
+    if rid is None:
+        rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(days=1)), **kw)
+    for i, u in enumerate(users):
+        make_user(app_module, u, username=u.capitalize())
+        link_epic(app_module, u, f"{i + 1:02d}" * 16)
+    return rid
+
+
+def _invite_id(app_module, invitee):
+    return db_one(app_module, "SELECT id FROM round_team_invites WHERE invitee_id=? AND status='pending'", invitee)["id"]
+
+
+def test_duo_signup_alone_then_invite_mate_who_accepts(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["anna", "ben"])
+    login_as(client, "anna")
+    res = client.post(f"/api/matches/{rid}/join", json={})
+    assert res.status_code == 200, res.get_json()
+    team_id = res.get_json()["teamId"]
+    assert client.get("/api/teams").get_json()["teams"] == []                 # Runden-Team nicht im Profil
+    m = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert m["myTeam"]["complete"] is False and m["teamInvites"]["roundTeam"] is True
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"}).status_code == 200
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"}).status_code == 400   # doppelt
+    login_as(client, "ben")
+    inv = client.get(f"/api/matches/{rid}").get_json()["match"]["teamInvites"]["incoming"]
+    assert len(inv) == 1 and inv[0]["from"] == "Anna"
+    assert client.post(f"/api/matches/{rid}/team-invites/{inv[0]['id']}/accept").status_code == 200
+    rows = {r: db_one(app_module, "SELECT team_id, status FROM scrim_participants WHERE round_id=? AND user_id=?", rid, r) for r in ("anna", "ben")}
+    assert rows["anna"]["team_id"] == rows["ben"]["team_id"] == team_id and rows["ben"]["status"] == "accepted"
+    assert db_one(app_module, "SELECT name FROM teams WHERE id=?", team_id)["name"] == "Anna & Ben"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='anna' AND type='match_joined'")["c"] == 1
+    login_as(client, "anna")
+    assert client.get(f"/api/matches/{rid}").get_json()["match"]["myTeam"]["complete"] is True
+
+
+def test_duo_mate_already_signed_up_alone_switches_into_the_inviting_team(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["anna", "ben", "cem"])
+    for u in ("anna", "ben"):
+        login_as(client, u)
+        assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    # Ben hatte seinerseits schon Cem eingeladen
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "cem"}).status_code == 200
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"}).status_code == 200
+    login_as(client, "ben")
+    res = client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
+    assert res.status_code == 200 and res.get_json()["switched"] is True
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 2
+    assert db_one(app_module, "SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 1
+    # Bens alte Einladung an Cem ist mit seinem Einzel-Team verfallen
+    assert db_one(app_module, "SELECT status FROM round_team_invites WHERE invitee_id='cem'")["status"] == "cancelled"
+
+
+def test_duo_invite_rules_full_team_other_team_epic_and_start(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["anna", "ben", "cem", "dora"])
+    make_user(app_module, "noepic", username="Noepic")
+    login_as(client, "anna"); client.post(f"/api/matches/{rid}/join", json={})
+    client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"})
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "cem"}).status_code == 400   # Platz schon "eingeladen"
+    login_as(client, "ben"); client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
+    # Cem + Dora bilden ein Team; Dora ist dann für Anna nicht mehr einladbar
+    login_as(client, "cem"); client.post(f"/api/matches/{rid}/join", json={})
+    client.post(f"/api/matches/{rid}/team-invite", json={"userId": "dora"})
+    login_as(client, "dora"); client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'dora')}/accept")
+    login_as(client, "cem")
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "anna"}).status_code == 400   # Team voll
+    # Ohne Epic-Konto: Einladung geht, Annehmen erst nach Verknüpfen
+    login_as(client, "dora"); client.post(f"/api/matches/{rid}/team-leave", json={})
+    login_as(client, "cem")
+    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "noepic"}).status_code == 200
+    login_as(client, "noepic")
+    res = client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'noepic')}/accept")
+    assert res.status_code == 400 and res.get_json()["code"] == "epic_not_linked"
+    # Nach dem Start: nichts mehr ändern
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), rid))
+    conn.commit(); conn.close()
+    link_epic(app_module, "noepic", "ee" * 16)
+    assert client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'noepic')}/accept").status_code == 400
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{rid}/team-leave", json={}).status_code == 400
+
+
+def test_duo_leave_kick_and_captain_handover(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["anna", "ben"])
+    login_as(client, "anna"); client.post(f"/api/matches/{rid}/join", json={})
+    client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"})
+    login_as(client, "ben"); client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
+    team_id = db_one(app_module, "SELECT team_id FROM scrim_participants WHERE round_id=? AND user_id='ben'", rid)["team_id"]
+    login_as(client, "ben")
+    assert client.post(f"/api/matches/{rid}/team-leave", json={"userId": "anna"}).status_code == 403    # nur Captain
+    # Captain Anna geht -> Ben wird Captain und bleibt angemeldet
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{rid}/team-leave", json={}).status_code == 200
+    assert db_one(app_module, "SELECT owner_id, name FROM teams WHERE id=?", team_id)["owner_id"] == "ben"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 1
+    # Letzter geht -> Runden-Team verschwindet
+    login_as(client, "ben")
+    assert client.post(f"/api/matches/{rid}/team-leave", json={}).status_code == 200
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM teams WHERE id=?", team_id)["c"] == 0
+
+
+def test_duo_round_team_counts_for_all_tournament_games_and_search_finds_epic_name(app_module, client):
+    q = _make_format_tournament(app_module, client, "qualifier", 3, qualifyPerGame=1)
+    ids = [r["id"] for r in sorted(q["rounds"], key=lambda r: r["gameNo"])]
+    _solo_into_duo(app_module, client, ["anna", "ben"], rid=ids[0])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET display_name = 'BenTheSniper' WHERE user_id = 'ben'")
+    conn.commit(); conn.close()
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{ids[0]}/join", json={}).status_code == 200
+    found = client.get("/api/players/search?q=sniper").get_json()["players"]
+    assert [p["id"] for p in found] == ["ben"] and found[0]["epicName"] == "BenTheSniper"
+    client.post(f"/api/matches/{ids[1]}/team-invite", json={"userId": "ben"})           # von Spiel 2 aus: gilt für Spiel 1
+    login_as(client, "ben")
+    assert client.post(f"/api/matches/{ids[2]}/team-invites/{_invite_id(app_module, 'ben')}/accept").status_code == 200
+    for g in ids:
+        assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND status='accepted'", g)["c"] == 2
+
+
+def test_duo_signed_up_alone_gets_a_mate_reminder(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(days=1)))
+    _solo_into_duo(app_module, client, ["anna"], rid=rid)
+    login_as(client, "anna")
+    assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=29)), rid))
+    conn.commit(); conn.close()
+    app_module._last_reminder_check = None
+    c = app_module.get_db(); app_module.send_round_reminders_if_needed(c); c.close()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='anna' AND title LIKE '%Mate fehlt noch'")["c"] == 1

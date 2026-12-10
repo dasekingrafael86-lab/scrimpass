@@ -861,6 +861,7 @@
   .qx-final:hover{filter:brightness(1.1);}
   .qx-banner{display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:14px; background:var(--bg-elev); border:1px solid var(--border-strong); color:var(--text); font:inherit; text-align:left; width:100%;}
   button.qx-banner{cursor:pointer;}
+  .qx-banner.warn{border-color:rgba(224,122,63,0.5); background:linear-gradient(180deg, rgba(224,122,63,0.12), transparent), var(--bg-elev);}
   .qx-rule{display:flex; gap:10px; align-items:flex-start; padding:10px 14px; border-radius:12px; background:rgba(124,108,255,0.08); border:1px solid rgba(124,108,255,0.25); color:var(--text-dim); font-size:12.5px; line-height:1.5;}
   .qx-banner > span{font-size:20px; width:28px; text-align:center;}
   .qx-banner > div{flex:1; min-width:0;}
@@ -1036,6 +1037,43 @@
     color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--border-strong);}
   .md-myteam-actions button.primary{color:#fff; background:var(--gold); border-color:var(--gold);}
   .md-myteam-actions button:hover{filter:brightness(1.1);}
+  /* Team-Plätze (Duo/Trio): Spieler, Eingeladene, freie ＋-Plätze */
+  .mt-slots{display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 170px)); gap:12px; margin:6px 0 4px;}
+  .mt-slot{position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 10px 14px; border-radius:14px;
+    border:1.5px solid rgba(124,92,255,0.45); background:rgba(255,255,255,0.03); min-height:150px; font:inherit; color:var(--text);}
+  .mt-slot.me{background:linear-gradient(180deg, rgba(124,92,255,0.14), rgba(255,255,255,0.02));}
+  .mt-slot.invited{border-style:dashed; border-color:rgba(224,122,63,0.6);}
+  .mt-slot.add{justify-content:center; cursor:pointer; border-style:dashed; transition:background .15s, border-color .15s;}
+  .mt-slot.add:hover:not([disabled]){background:rgba(124,92,255,0.12); border-color:var(--gold);}
+  .mt-slot.add[disabled]{opacity:.4; cursor:default;}
+  .mt-slot.add span{font-size:40px; line-height:1; color:#fff; font-weight:700;}
+  .mt-slot.add small{font-size:12px; color:var(--text-dim); font-weight:700;}
+  .mt-slot-top{display:flex; justify-content:space-between; width:100%; min-height:20px;}
+  .mt-x{border:0; background:rgba(255,255,255,0.06); color:var(--text-dim); width:22px; height:22px; border-radius:6px; cursor:pointer; font-size:11px;}
+  .mt-x:hover{color:#ff6b6b;}
+  .mt-avatar{width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px;
+    background:linear-gradient(135deg, var(--gold), #4f8cff); color:#fff;}
+  .mt-avatar.sm{width:30px; height:30px; font-size:13px; flex-shrink:0;}
+  .mt-slot.invited .mt-avatar{background:rgba(224,122,63,0.18);}
+  .mt-name{font-weight:700; font-size:14px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .mt-sub{font-size:11.5px; font-weight:700;} .mt-sub.ok{color:var(--green);} .mt-sub.wait{color:var(--orange);}
+  .mt-invite-panel{margin-top:12px; padding:12px; border-radius:12px; border:1px solid var(--border-strong); background:rgba(0,0,0,0.25);}
+  .mt-invite-panel[hidden]{display:none;}
+  .mt-search{width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04); color:var(--text); font:inherit; font-size:14px;}
+  .mt-results{display:flex; flex-direction:column; gap:4px; margin-top:8px; max-height:260px; overflow-y:auto;}
+  .mt-r-head{font-size:11.5px; color:var(--text-faint); padding:4px 2px;}
+  .mt-result{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; border:0; background:rgba(255,255,255,0.03); color:var(--text); cursor:pointer; font:inherit; text-align:left;}
+  .mt-result:hover{background:rgba(124,92,255,0.14);}
+  .mt-r-name{flex:1; min-width:0; font-weight:700; font-size:13.5px; display:flex; flex-direction:column;}
+  .mt-r-name small{font-weight:500; color:var(--text-faint); font-size:11.5px;}
+  .mt-r-cta{font-size:12px; font-weight:700; color:var(--gold);}
+  .mt-incoming{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 14px; margin-bottom:12px; border-radius:12px;
+    border:1px solid rgba(79,227,181,0.35); background:rgba(79,227,181,0.08);}
+  .mt-in-text{font-size:13.5px;} .mt-in-text small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
+  .mt-in-actions{display:flex; gap:8px;}
+  .mt-in-actions button{padding:8px 14px; border-radius:10px; cursor:pointer; font:inherit; font-size:13px; font-weight:700; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04); color:var(--text);}
+  .mt-in-actions button.primary{background:var(--green); border-color:var(--green); color:#0b1d16;}
+  @media (max-width: 520px){ .mt-slots{grid-template-columns:repeat(2, 1fr);} .mt-slot{min-height:132px;} }
   .mdc-party{display:flex; gap:8px; margin-top:12px; padding:10px 12px; border-radius:10px; font-size:12.8px; line-height:1.5;
     color:var(--text); background:rgba(124,92,255,0.10); border:1px solid rgba(124,92,255,0.35);}
   .mdc-party[hidden]{display:none;}
@@ -1080,7 +1118,9 @@
     border:1px solid rgba(79,227,181,0.35); box-shadow:0 0 0 1px rgba(255,255,255,0.02), 0 20px 50px rgba(0,0,0,0.35);
   }
   .md-code-card.locked{border-color:var(--border-strong); background:var(--bg-elev);}
-  .mdc-head{display:flex; align-items:center; gap:14px; margin-bottom:18px;}
+  .mdc-head{display:flex; align-items:center; gap:14px; margin-bottom:18px; flex-wrap:wrap;}
+  .mdc-head > div:nth-child(2){flex:1 1 160px; min-width:0;}
+  @media (max-width: 520px){ .mdc-title{font-size:15px;} .mdc-state{margin-left:0;} }
   .mdc-icon{width:46px; height:46px; border-radius:14px; display:grid; place-items:center; font-size:22px;
     background:rgba(79,227,181,0.14); border:1px solid rgba(79,227,181,0.35); flex-shrink:0;}
   .md-code-card.locked .mdc-icon{background:rgba(255,255,255,0.05); border-color:var(--border-strong);}
@@ -6033,7 +6073,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
 
 `}
-        <button class="mc-join" data-view-round="${opts.roundId || (m.tournament ? m.tournament.currentRoundId : m.id)}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? '⏳ Warten auf Teammate — ansehen' : '✓ Beigetreten — ansehen') : (m.registrationNotOpen && !opts.cta ? `🔒 ${t('Anmeldung ab {d}', {d: formatCardDate(m.registrationOpensAt)})}` : (opts.cta || 'Scrim-Runde anschauen →')))}</button>
+        <button class="mc-join" data-view-round="${opts.roundId || (m.tournament ? m.tournament.currentRoundId : m.id)}" data-view-tab="${m.tournament && isCompleted ? 'tournament' : ''}">${m.phase === 'cancelled' ? 'Runde ansehen →' : isCompleted ? '🏆 Ergebnisse ansehen →' : (m.joined ? (m.myStatus === 'pending' ? '⏳ Bitte Teilnahme bestätigen — ansehen' : m.myTeamPending ? t('👥 Angemeldet – Mate fehlt noch') : '✓ Beigetreten — ansehen') : (m.registrationNotOpen && !opts.cta ? `🔒 ${t('Anmeldung ab {d}', {d: formatCardDate(m.registrationOpensAt)})}` : (opts.cta || 'Scrim-Runde anschauen →')))}</button>
       </div>
     `;
   }
@@ -6345,32 +6385,138 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function renderTeamCard(m){
     const el = document.getElementById('matchdetail-team-card');
     const tm = m.myTeam;
-    if(!tm || m.status !== 'open'){ el.hidden = true; el.innerHTML = ''; return; }
+    const ti = m.teamInvites || {};
+    const incoming = ti.incoming || [];
+    if((!tm && !incoming.length) || m.status !== 'open'){ el.hidden = true; el.innerHTML = ''; return; }
     const started = m.hasStarted || (m.tournament && m.tournament.started);
     const imPending = m.myStatus === 'pending';
+    const size = ti.size || m.teamSize || 2;
+    const sent = (ti.sent || []);
+    const members = tm ? tm.members : [];
+    const me = members.find(x => x.username && m.joined && x.userId === currentUserId) || null;
+    const isCaptain = tm && tm.isOwner;
+    const free = Math.max(0, size - members.length - sent.length);
+    const missing = Math.max(0, size - members.filter(x => x.status === 'accepted').length);
     el.hidden = false;
-    el.classList.toggle('waiting', !tm.complete);
+    el.classList.toggle('waiting', !!tm && missing > 0);
+    const inviteCards = started ? '' : incoming.map(inv => `
+      <div class="mt-incoming">
+        <span class="mt-in-text">📩 <b data-i18n-skip>${escapeHtml(inv.from)}</b> ${t('will mit dir spielen.')}${tm ? ' <small>' + t('Beim Annehmen wechselst du in dieses Team.') + '</small>' : ''}</span>
+        <span class="mt-in-actions"><button type="button" class="primary" data-inv-accept="${inv.id}">✓ ${t('Annehmen')}</button><button type="button" data-inv-decline="${inv.id}">${t('Ablehnen')}</button></span>
+      </div>`).join('');
+    const slot = (x) => `
+      <div class="mt-slot filled ${x.userId === currentUserId ? 'me' : ''}">
+        <div class="mt-slot-top">${x.owner ? '<span title="Captain">👑</span>' : '<span></span>'}
+          ${isCaptain && !started && x.userId !== currentUserId ? `<button type="button" class="mt-x" data-kick="${escapeHtml(x.userId)}" title="${t('Aus dem Team entfernen')}">✕</button>` : ''}</div>
+        <div class="mt-avatar">${escapeHtml((x.username || '?').slice(0, 1).toUpperCase())}</div>
+        <div class="mt-name" data-i18n-skip>${escapeHtml(x.username || '')}</div>
+        <div class="mt-sub ${x.status === 'accepted' ? 'ok' : 'wait'}">${x.status === 'accepted' ? (x.userId === currentUserId ? t('Du') : t('✓ dabei')) : t('⏳ muss bestätigen')}</div>
+      </div>`;
+    const pendingSlot = inv => `
+      <div class="mt-slot invited">
+        <div class="mt-slot-top"><span></span>${!started ? `<button type="button" class="mt-x" data-inv-cancel="${inv.id}" title="${t('Einladung zurückziehen')}">✕</button>` : ''}</div>
+        <div class="mt-avatar">⏳</div>
+        <div class="mt-name" data-i18n-skip>${escapeHtml(inv.username)}</div>
+        <div class="mt-sub wait">${t('eingeladen')}</div>
+      </div>`;
+    const addSlot = () => `<button type="button" class="mt-slot add" data-slot-add ${started ? 'disabled' : ''} title="${t('Mitspieler einladen')}"><span>＋</span><small>${t('Mate einladen')}</small></button>`;
     el.innerHTML = `
+      ${inviteCards}
+      ${tm ? `
       <div class="md-myteam-head">
-        <div class="md-myteam-title">👥 ${escapeHtml(tm.name || t('Dein Team'))}</div>
-        <span class="md-myteam-state ${tm.complete ? 'ok' : 'wait'}">${tm.complete ? t('✓ Team vollständig angemeldet') : t('⏳ Wartet auf Bestätigung')}</span>
+        <div class="md-myteam-title">👥 ${t('Dein Team')}</div>
+        <span class="md-myteam-state ${missing ? 'wait' : 'ok'}">${missing ? (missing === 1 ? t('❌ Euer Team braucht noch 1 Spieler') : t('❌ Euer Team braucht noch {n} Spieler', {n: missing})) : t('✓ Team vollständig angemeldet')}</span>
       </div>
-      <div class="md-myteam-members">${tm.members.map(x => `
-        <div class="md-myteam-member"><span data-i18n-skip>${escapeHtml(x.username || '')}</span>${x.owner ? ' 👑' : ''}
-          <span class="st ${x.status === 'accepted' ? 'ok' : 'wait'}">${x.status === 'accepted' ? t('✓ bestätigt') : t('⏳ ausstehend')}</span></div>`).join('')}
+      <div class="mt-slots">${members.map(slot).join('')}${sent.map(pendingSlot).join('')}${Array.from({length: started ? 0 : free}, addSlot).join('')}</div>
+      <div class="mt-invite-panel" hidden>
+        <input type="search" class="mt-search" placeholder="${t('Spielername oder Epic-Name suchen …')}" autocomplete="off">
+        <div class="mt-results"></div>
       </div>
-      ${tm.complete ? '' : `<div class="md-myteam-note">${imPending
+      ${missing ? `<div class="md-myteam-note">${imPending
         ? t('Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.')
-        : started
-          ? t('Die Runde hat begonnen – wer nicht bestätigt hat, zählt nicht für euer Team.')
-          : t('Euer Team ist erst angemeldet, wenn alle bestätigt haben: {names} muss die Anfrage noch annehmen (Profil → Teams → Match requests oder direkt auf dieser Seite).', {names: tm.pending.join(', ')})}</div>`}
+        : started ? t('Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern.', {n: size - missing, s: size})
+        : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team.')}</div>` : ''}
       ${started ? '' : `<div class="md-myteam-actions">
         ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
-        ${tm.isOwner ? `<button type="button" data-team-withdraw>${t('Team-Anmeldung zurückziehen')}</button>` : ''}
-      </div>`}`;
+        ${!imPending && ti.roundTeam ? `<button type="button" data-team-leave>${members.length > 1 ? t('Team verlassen & abmelden') : t('Von der Runde abmelden')}</button>` : ''}
+        ${!ti.roundTeam && (tm.isOwner || (!m.entryFee && !imPending)) ? `<button type="button" data-team-withdraw>${t('Team-Anmeldung zurückziehen')}</button>` : ''}
+      </div>`}` : ''}`;
+    const rid = ti.firstRoundId || (tm && tm.firstRoundId) || m.id;
+    const post = async (url, body, okMsg) => {
+      try {
+        const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+        const data = await res.json().catch(() => ({}));
+        if(!res.ok){
+          if(data.code === 'epic_not_linked' && typeof handleJoinError === 'function') handleJoinError(data);
+          else toast(data.error || t('Das hat nicht geklappt.'), 6000);
+          refreshMatchDetail();
+          return null;
+        }
+        if(okMsg) toast(okMsg, 4500);
+        Object.keys(qGameCache).forEach(k => delete qGameCache[k]);
+        refreshMatchDetail();
+        if(typeof loadMatches === 'function') loadMatches();
+        return data;
+      } catch(e){ toast(t('Das hat nicht geklappt.')); return null; }
+    };
+    el.querySelectorAll('[data-inv-accept]').forEach(b => b.addEventListener('click', () =>
+      post(`/api/matches/${rid}/team-invites/${b.dataset.invAccept}/accept`, {}, t('Angenommen – ihr seid zusammen angemeldet!'))));
+    el.querySelectorAll('[data-inv-decline]').forEach(b => b.addEventListener('click', () =>
+      post(`/api/matches/${rid}/team-invites/${b.dataset.invDecline}/decline`, {}, t('Einladung abgelehnt'))));
+    el.querySelectorAll('[data-inv-cancel]').forEach(b => b.addEventListener('click', () =>
+      post(`/api/matches/${rid}/team-invites/${b.dataset.invCancel}/cancel`, {}, t('Einladung zurückgezogen'))));
+    el.querySelectorAll('[data-kick]').forEach(b => b.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () =>
+      post(`/api/matches/${rid}/team-leave`, {userId: b.dataset.kick}, t('Aus dem Team entfernt')))));
+    el.querySelector('[data-team-leave]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () =>
+      post(`/api/matches/${rid}/team-leave`, {}, t('Abgemeldet')).then(() => loadMatches && loadMatches())));
     el.querySelector('[data-team-accept]')?.addEventListener('click', () => answerTeamRequest(m, true));
     el.querySelector('[data-team-decline]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () => answerTeamRequest(m, false)));
     el.querySelector('[data-team-withdraw]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () => withdrawTeam(m)));
+    // ＋ : Suche (Spielername oder Epic-Name) + Vorschläge aus den eigenen Teams
+    const panel = el.querySelector('.mt-invite-panel');
+    const input = el.querySelector('.mt-search');
+    const results = el.querySelector('.mt-results');
+    if(!panel) return;
+    const taken = new Set([...members.map(x => x.userId), ...sent.map(x => x.userId)]);
+    const rows = list => list.filter(p => !taken.has(p.id)).map(p => `
+      <button type="button" class="mt-result" data-invite-user="${escapeHtml(p.id)}">
+        <span class="mt-avatar sm">${escapeHtml((p.username || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="mt-r-name" data-i18n-skip>${escapeHtml(p.username)}${p.epicName && p.epicName.toLowerCase() !== (p.username || '').toLowerCase() ? `<small>Epic: ${escapeHtml(p.epicName)}</small>` : ''}</span>
+        <span class="mt-r-cta">${t('Einladen')}</span>
+      </button>`).join('');
+    const mates = [];
+    (typeof myTeams !== 'undefined' ? myTeams : []).forEach(team => (team.members || []).forEach(x => {
+      if(x.id !== currentUserId && !mates.some(y => y.id === x.id)) mates.push({id: x.id, username: x.username});
+    }));
+    const showSuggestions = () => {
+      const html = rows(mates);
+      results.innerHTML = html ? `<div class="mt-r-head">${t('Deine Teammates')}</div>${html}` : `<div class="mt-r-head">${t('Tippe mindestens 2 Zeichen …')}</div>`;
+      bindResults();
+    };
+    const bindResults = () => results.querySelectorAll('[data-invite-user]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      const ok = await post(`/api/matches/${rid}/team-invite`, {userId: b.dataset.inviteUser}, t('Einladung gesendet – sobald sie angenommen wird, seid ihr zusammen angemeldet.'));
+      if(!ok) b.disabled = false;
+    }));
+    el.querySelectorAll('[data-slot-add]').forEach(b => b.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      if(!panel.hidden){ showSuggestions(); input.focus(); }
+    }));
+    let timer = null;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if(q.length < 2){ showSuggestions(); return; }
+      timer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/players/search?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          const html = rows(data.players || []);
+          results.innerHTML = html || `<div class="mt-r-head">${t('Keine Spieler gefunden – hat sich dein Mate schon auf ScrimPass registriert?')}</div>`;
+          bindResults();
+        } catch(e){ /* still */ }
+      }, 300);
+    });
   }
   async function answerTeamRequest(m, accept){
     const rid = (m.myTeam && m.myTeam.firstRoundId) || m.id;
@@ -6435,6 +6581,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const dayNo = card.series && card.series.dayNo;
     const statusBanner = mine
       ? `<div class="qx-banner gold"><span>🏆</span><div><b>${t('Fürs Finale qualifiziert!')}</b><small>${t('Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.', {g: mine.gameNo, p: mine.place})}${tn.openLobby ? ' ' + t('Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.') : ''}</small></div></div>`
+      : m.joined && m.myTeam && m.myTeam.members.filter(x => x.status === 'accepted').length < (m.teamSize || 2)
+      ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein zählst du nur mit dir selbst.')}</small></div><em>${t('Mate einladen')} →</em></button>`
       : m.joined
       ? `<div class="qx-banner green"><span>✓</span><div><b>${t('Du bist angemeldet')}</b><small>${t('Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.', {n: games.length})}</small></div></div>`
       : (m.status === 'open' && !(card.started) ? `<button type="button" class="qx-banner" data-qx-join><span>📝</span><div><b>${t('Noch nicht angemeldet')}</b><small>${t('Einmal anmelden = alle {n} Spiele dieses Tages.', {n: games.length})}</small></div><em>${t('Zur Anmeldung')} →</em></button>` : '');
@@ -7087,8 +7235,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           btn.onclick = () => answerTeamRequest(m, true);
         }
       } else if(tm && !tm.complete){
-        btn.textContent = t('⏳ Warten auf Teammate');
-        btn.disabled = true;
+        // Allein im Duo angemeldet: Knopf führt zur Team-Karte (＋ Mate einladen)
+        const invited = m.teamInvites && (m.teamInvites.sent || []).length;
+        btn.textContent = invited ? t('⏳ Mate eingeladen – wartet auf Annahme') : t('👥 Angemeldet – jetzt Mate einladen');
+        btn.disabled = false;
+        btn.onclick = () => document.getElementById('matchdetail-team-card')?.scrollIntoView({behavior: 'smooth', block: 'center'});
       } else if(canChangeFreeEntry(m)){
         // Gratis angemeldet: Klick öffnet ein kleines Menü (mit Tokens spielen / abmelden).
         btn.innerHTML = '✓ Du bist angemeldet<span class="md-join-caret">▾</span>';
@@ -7125,10 +7276,22 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       btn.textContent = 'Anmelden, um beizutreten';
       btn.onclick = () => requireLogin();
     } else if(m.teamSize > 1){
-      btn.textContent = isQualifier ? t('{w} für den Quali-Tag anmelden', {w: TEAM_SIZE_LABELS[m.teamSize] || 'Team'}) : 'Team-Runde beitreten';
-      btn.onclick = () => {
-        toast('📋 No Rules: alles erlaubt – nur Cheaten und Teamen sind verboten', 3800);
-        openTeamJoinModal(m.id, m.teamSize, m.entryFee);
+      btn.textContent = isQualifier ? t('Für den Quali-Tag anmelden') : (m.entryFee ? t('Anmelden – {n} Tokens', {n: m.entryFee}) : t('Anmelden – gratis'));
+      btn.onclick = async () => {
+        // Erst sich selbst anmelden, danach den Mate direkt in der Runde einladen (＋).
+        btn.disabled = true;
+        try {
+          const res = await fetch(`/api/matches/${m.id}/join`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+          const data = await res.json().catch(() => ({}));
+          if(!res.ok){ handleJoinError(data); return; }
+          if(typeof data.credits === 'number') applyCredits(data.credits);
+          if(typeof data.welcomeCredits === 'number') applyWelcome(data.welcomeCredits, data.welcomeFrozen);
+          toast(t('Angemeldet! Lade jetzt deinen Mate über ＋ ein.'), 5000, 'match-success');
+          loadMatches();
+          refreshMatchDetail();
+          setTimeout(() => document.getElementById('matchdetail-team-card')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 400);
+        } catch(e){ toast(t('Das hat nicht geklappt.')); }
+        finally { btn.disabled = false; }
       };
     } else {
       btn.textContent = m.entryFee ? `Runde beitreten — ${m.entryFee} Tokens` : t('Runde beitreten – gratis');
@@ -11002,7 +11165,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // 15s /api/notifications ab. Neue Einträge erscheinen genau einmal als
   // Pop-up oben rechts (der Server speichert popped_at), danach nur noch in
   // der Glocke.
-  const NOTIF_ICONS = {client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
+  const NOTIF_ICONS = {match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
   function showNotifPopup(n){
@@ -11264,6 +11427,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
     document.getElementById('elim-drawer-eliminated-by').innerHTML = entry.eliminatedBy
       ? `<div class="elim-drawer-value">💀 <span>${escapeHtml(entry.eliminatedBy)}</span></div>`
+      : entry.eliminatedByEnvironment
+      ? `<div class="elim-drawer-value">🌪️ <span>${t('Sturm, Fallschaden oder selbst ausgeschieden – zählt normal als Platzierung')}</span></div>`
       : `<div class="elim-drawer-empty">${entry.placement === 1 ? 'Wurde nicht eliminiert — Sieger der Runde.' : 'Keine Eliminierungsdaten für diese Platzierung verfügbar.'}</div>`;
 
     const kills = entry.kills || [];
