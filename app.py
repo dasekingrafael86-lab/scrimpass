@@ -10840,21 +10840,43 @@ def api_admin_stats():
         "plansSold": one("SELECT COUNT(*) FROM user_plans"),
         "welcomeGranted": one("SELECT COUNT(*) FROM users WHERE welcome_granted_at IS NOT NULL"),
     }
-    recent = conn.execute(
+    stats["recent"] = recent_users(conn, 0, 10)
+    stats["recentHasMore"] = stats["usersTotal"] > 10
+    conn.close()
+    return jsonify(stats)
+
+
+def recent_users(conn, offset, limit):
+    """Neueste Konten (ohne gelöschte Platzhalter), neueste zuerst."""
+    real = "users.id NOT LIKE 'deleted\\_%' ESCAPE '\\'"
+    rows = conn.execute(
         f"""SELECT users.id, users.username, users.created_at, users.referred_by IS NOT NULL AS referred,
                    EXISTS(SELECT 1 FROM epic_connections e WHERE e.user_id = users.id) AS epic
-            FROM users WHERE {real} ORDER BY users.created_at DESC LIMIT 10"""
-    ).fetchall()
-    stats["recent"] = [
+            FROM users WHERE {real} ORDER BY users.created_at DESC, users.rowid DESC LIMIT ? OFFSET ?""",
+        (limit, offset)).fetchall()
+    return [
         {
             "username": r["username"] or "–", "createdAt": r["created_at"],
             "provider": "Google" if r["id"].startswith("google_") else "Discord",
             "epic": bool(r["epic"]), "referred": bool(r["referred"]),
         }
-        for r in recent
+        for r in rows
     ]
+
+
+@app.route("/api/admin/recent-users")
+@admin_required
+def api_admin_recent_users():
+    """Weitere Konten für die Liste "Neueste Konten" (blättern)."""
+    try:
+        offset = max(0, int(request.args.get("offset", 0)))
+        limit = min(100, max(1, int(request.args.get("limit", 25))))
+    except ValueError:
+        return jsonify({"error": "Ungültige Angabe."}), 400
+    conn = get_db()
+    users = recent_users(conn, offset, limit + 1)
     conn.close()
-    return jsonify(stats)
+    return jsonify({"users": users[:limit], "hasMore": len(users) > limit})
 
 
 @app.route("/api/admin/welcome-offers")

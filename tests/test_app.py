@@ -7984,3 +7984,15 @@ def test_postponed_delete_tells_players_it_is_postponed_and_restore_brings_them_
     assert client.post(f"/api/admin/matches/{rid}/delete", json={"postponed": True}).status_code == 200
     assert db_one(app_module, "SELECT title FROM notifications WHERE user_id='pp1' AND type='round_cancelled'")["title"].endswith("wird verschoben")
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_rounds WHERE id=?", rid)["c"] == 0
+
+
+def test_admin_recent_users_can_be_paged(app_module, client):
+    make_user(app_module, "admin_test_user")
+    for i in range(14):
+        make_user(app_module, f"ru{i:02d}")
+    login_as(client, "admin_test_user")
+    stats = client.get("/api/admin/stats").get_json()
+    assert len(stats["recent"]) == 10 and stats["recentHasMore"] is True
+    page = client.get("/api/admin/recent-users?offset=10&limit=25").get_json()
+    assert len(page["users"]) == 5 and page["hasMore"] is False          # 15 Konten insgesamt
+    assert len(stats["recent"]) + len(page["users"]) == stats["usersTotal"] == 15

@@ -157,6 +157,8 @@
   .stat-tile .s{font-size:11.5px; color:var(--text-faint); margin-top:3px;}
   .stat-tile.hl{border-color:rgba(124,92,255,0.45); background:linear-gradient(140deg, rgba(124,92,255,0.12), transparent 70%), var(--bg-elev);}
   .stat-tile.hl .v{color:var(--gold);}
+  .stat-num{min-width:30px; font-size:11.5px; color:var(--text-faint);}
+  .stat-more{display:flex; gap:8px; align-items:center; margin-top:10px;}
   /* Match-Runden: Filterleiste + kompakte Karten (Details aufklappbar) */
   .mx-toolbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px;}
   .mx-toolbar input[type=search]{flex:1 1 260px; min-width:200px; padding:9px 12px; border-radius:10px; background:#000; border:1px solid var(--border-strong); color:var(--text); font:inherit; font-size:13px;}
@@ -2121,15 +2123,43 @@
     // Turniere: ein Knopf je Turnier bzw. Turnierserie, darunter alle Zahlen dazu
     const tr = await call('/api/admin/tournaments');
     if(tr.res.ok) renderTournamentOverview(tr.data.tournaments || []);
-    const fmt = t => t ? t.slice(0, 16).replace('T', ' ') + ' UTC' : '';
-    document.getElementById('stat-recent').innerHTML = d.recent.length ? d.recent.map(r => `
+    recentUsers = d.recent || [];
+    recentHasMore = !!d.recentHasMore;
+    renderRecentUsers();
+  }
+
+  // "Neueste Konten": erst 10, dann je 25 weitere nachladen; "Weniger anzeigen" klappt zurück.
+  let recentUsers = [], recentHasMore = false;
+  function renderRecentUsers(){
+    const el = document.getElementById('stat-recent');
+    const fmt = t => t ? utcToShow(t) : '';
+    el.innerHTML = (recentUsers.length ? recentUsers.map((r, i) => `
       <div class="stat-row">
+        <span class="stat-num">${i + 1}.</span>
         <span class="n">${escapeHtml(r.username)}</span>
         <span class="stat-chip">${r.provider}</span>
         <span class="stat-chip ${r.epic ? 'ok' : ''}">${r.epic ? 'Epic ✓' : 'kein Epic'}</span>
         ${r.referred ? '<span class="stat-chip">Einladung</span>' : ''}
         <span class="t">${fmt(r.createdAt)}</span>
-      </div>`).join('') : '<p class="empty">Noch keine Konten.</p>';
+      </div>`).join('') : '<p class="empty">Noch keine Konten.</p>')
+      + `<div class="stat-more">
+          ${recentHasMore ? '<button type="button" class="btn ghost small" id="recent-more">▾ Weitere 25 anzeigen</button>' : (recentUsers.length > 10 ? '<span class="empty" style="padding:0;">Alle Konten angezeigt.</span>' : '')}
+          ${recentUsers.length > 10 ? '<button type="button" class="btn ghost small" id="recent-less">▴ Weniger anzeigen</button>' : ''}
+        </div>`;
+    document.getElementById('recent-more')?.addEventListener('click', async ev => {
+      ev.currentTarget.disabled = true;
+      const {res, data} = await call(`/api/admin/recent-users?offset=${recentUsers.length}&limit=25`);
+      if(!res.ok){ alert(data.error || 'Konnte nicht geladen werden.'); return; }
+      recentUsers = recentUsers.concat(data.users || []);
+      recentHasMore = !!data.hasMore;
+      renderRecentUsers();
+    });
+    document.getElementById('recent-less')?.addEventListener('click', () => {
+      recentUsers = recentUsers.slice(0, 10);
+      recentHasMore = true;
+      renderRecentUsers();
+      document.getElementById('stat-recent').scrollIntoView({block: 'nearest'});
+    });
   }
   document.getElementById('stats-refresh').addEventListener('click', loadStats);
 
