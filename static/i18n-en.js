@@ -1704,7 +1704,11 @@ window.SP_I18N_EN = {
 "Spiel {n} wird noch ausgewertet – die Punkte sind vorläufig.": "Game {n} is still being evaluated – the points are provisional.",
 "Für dieses Spiel sind keine Ergebnisse erfasst.": "No results recorded for this game.",
 "Spiel {n} wurde noch nicht gespielt – die Ergebnisse erscheinen hier nach dem Spiel.": "Game {n} hasn't been played yet – results show up here after the game.",
-"Pro Spiel – die Punkte aller {n} Spiele werden zusammengezählt.": "Per game – the points of all {n} games are added up."
+"Pro Spiel – die Punkte aller {n} Spiele werden zusammengezählt.": "Per game – the points of all {n} games are added up.",
+"1 Kill": "1 Kill",
+"{n} Kills": "{n} Kills",
+"Kill": "Kill",
+"Kills": "Kills"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

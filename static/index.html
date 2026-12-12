@@ -903,12 +903,15 @@
   .qx-row + .qx-row{margin-top:2px;}
   .qx-row:nth-child(odd){background:rgba(255,255,255,0.02);}
   .qx-row.q{background:linear-gradient(90deg, rgba(240,180,41,0.12), transparent 75%); border:1px solid rgba(240,180,41,0.30);}
-  .qx-row.me{box-shadow:inset 3px 0 0 var(--gold);}
+  .qx-row.me{box-shadow:inset 3px 0 0 var(--gold); background:rgba(124,92,255,0.10) !important;}
   .qx-place{width:30px; height:30px; flex-shrink:0; border-radius:9px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13.5px; background:rgba(255,255,255,0.06);}
   .qx-place.p1{background:#f0b429; color:#1a1406;} .qx-place.p2{background:#d9def0; color:#141722;} .qx-place.p3{background:#d9874d; color:#1d1108;}
   .qx-name{flex:1; min-width:0;}
   .qx-name b{display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .qx-name small{display:block; font-size:12px; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .qx-kills{flex-shrink:0; text-align:right; font-size:12px; color:var(--text-dim); white-space:nowrap;}
+  .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
+  .qx-badge.inline{display:inline-block; margin-left:6px; padding:2px 7px; font-size:10.5px; vertical-align:2px;}
   .qx-badge{font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; color:#1a1406; background:#f0b429; white-space:nowrap;}
   .qx-empty{display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:34px 20px;}
   .qx-empty span{font-size:26px;} .qx-empty b{font-size:15px;} .qx-empty small{font-size:12.5px; color:var(--text-dim); max-width:420px; line-height:1.5;}
@@ -6626,13 +6629,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
         return;
       }
+      // Kills nur zeigen, wenn für das Spiel eine Aufzeichnung (Eliminierungen) vorliegt
+      const anyElim = lb.some(e => (e.kills || []).length || e.eliminatedBy || e.eliminatedByEnvironment);
       // Teams zusammenfassen (beste Platzierung), sonst je Spieler
       const rows = [];
       lb.forEach(e => {
         const key = isTeam && e.teamId ? 't' + e.teamId : 'u' + e.userId;
         let r = rows.find(x => x.key === key);
-        if(!r) rows.push(r = {key, name: isTeam && e.teamName ? e.teamName : e.username, members: [], place: e.placement, me: false, qualified: false, pending: !!e.pendingClaim});
-        r.members.push(e.username);
+        if(!r) rows.push(r = {key, name: isTeam && e.teamName ? e.teamName : e.username, members: [], place: e.placement, me: false, qualified: false, pending: !!e.pendingClaim, kills: 0, killsKnown: false});
+        const k = Array.isArray(e.kills) ? e.kills.length : 0;
+        if(anyElim && Array.isArray(e.kills)) r.killsKnown = true;
+        r.kills += k;
+        r.members.push(isTeam && anyElim ? `${e.username} (${k})` : e.username);
         if(e.placement != null && (r.place == null || e.placement < r.place)) r.place = e.placement;
         if(e.userId === me) r.me = true;
         if(qualUsers.has(e.userId)) r.qualified = true;
@@ -6647,7 +6655,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div style="flex:1; min-width:0;">
               <div class="md-my-placement-name">${escapeHtml(myRow.name || '')}</div>
               ${(myRow.place == null || (myE && myE.claimId)) && myE ? ownIssueHint(myE, data.match, true)
-                : `<div class="qx-mine-sub">${myRow.qualified ? t('Damit bist du fürs Finale qualifiziert!') : t('Platz {p} in Spiel {g}', {p: myRow.place, g: g.gameNo})}</div>`}
+                : `<div class="qx-mine-sub">${myRow.qualified ? t('Damit bist du fürs Finale qualifiziert!') : t('Platz {p} in Spiel {g}', {p: myRow.place, g: g.gameNo})}${myRow.killsKnown ? ' · ' + (myRow.kills === 1 ? t('1 Kill') : t('{n} Kills', {n: myRow.kills})) : ''}</div>`}
             </div>
             ${myRow.qualified ? `<span class="qx-badge">🎟️ ${t('Finale')}</span>` : ''}
           </div>
@@ -6656,8 +6664,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       box.innerHTML = mine + rows.map(r => `
         <div class="qx-row ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
-          <span class="qx-name"><b>${escapeHtml(r.name || '')}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : isTeam ? `<small>${r.members.map(escapeHtml).join(' · ')}</small>` : ''}</span>
-          ${r.qualified ? `<span class="qx-badge">🎟️ ${t('Finale')}</span>` : ''}
+          <span class="qx-name"><b>${escapeHtml(r.name || '')}${r.qualified ? ` <span class="qx-badge inline">🎟️ ${t('Finale')}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : isTeam ? `<small>${r.members.map(escapeHtml).join(' · ')}</small>` : ''}</span>
+          ${r.killsKnown ? `<span class="qx-kills"><b>${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (r.qualified ? `<span class="qx-badge">🎟️ ${t('Finale')}</span>` : '')}
         </div>`).join('');
     };
     const cached = qGameCache[g.id];
