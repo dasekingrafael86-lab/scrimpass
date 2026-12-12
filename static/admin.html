@@ -977,7 +977,11 @@
     const startInput = document.getElementById(`t-start-${id}`);
     if(startLooksWrong(startInput.value, startInput.defaultValue)) return;
     const codes = {};
-    document.querySelectorAll(`[data-t-code="${id}"]`).forEach(inp => { codes[inp.dataset.game] = inp.value.trim(); });
+    // Nur Codes schicken, die hier wirklich geändert wurden -- ein veraltetes, leeres Feld
+    // (Seite vor dem Eintragen geladen) darf einen schon gesetzten Code nicht löschen.
+    document.querySelectorAll(`[data-t-code="${id}"]`).forEach(inp => {
+      if(inp.value.trim() !== (inp.defaultValue || '').trim()) codes[inp.dataset.game] = inp.value.trim();
+    });
     const payload = {
       title: v('title').trim(), prizeBreakdown: v('prizes').trim(), killPoints: v('kill'),
       startsAt: localToUtc(v('start')), intervalMinutes: v('interval'), registrationClosesAt: localToUtc(v('closes')),
