@@ -8734,3 +8734,31 @@ def test_admin_sees_complete_duos_and_players_without_mate(app_module, client):
     login_as(client, "admin_test_user")
     m = next(x for x in client.get("/api/admin/matches").get_json()["matches"] if x["id"] == rid)
     assert (m["completeTeams"], m["completePlayers"], m["incompletePlayers"], m["playerCount"]) == (1, 2, 1, 3)
+
+
+def test_main_lobby_confirmation_publishes_the_game_a_few_minutes_later(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    players = ["p1", "p2", "p3", "p4"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    h = {u: _client_headers(app_module, client, u) for u in players}
+    for u in ("p1", "p2"):
+        _report(client, h[u], ids[0], None, session=5, started_min=-39)
+    for u in ("p3", "p4"):
+        _report(client, h[u], ids[0], None, session=8, started_min=-37)
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{ids[0]}/main-lobby", json={"sessionId": _sid(5)})
+    assert res.status_code == 200 and res.get_json()["publishInMinutes"] == 3
+    # Bestätigt mitten im Spiel: nichts wird vorzeitig abgeschlossen, aber das Live-Leaderboard ist da
+    assert db_one(app_module, "SELECT finished_at FROM scrim_rounds WHERE id=?", ids[0])["finished_at"] is None
+    _report(client, h["p1"], ids[0], 4, session=5, started_min=-39)
+    login_as(client, "p2")
+    d = client.get(f"/api/matches/{ids[0]}").get_json()
+    assert d["match"]["leaderboardLive"] is True and any(e["userId"] == "p1" and e["placement"] for e in d["leaderboard"])
+    # Spielende vor 4 Minuten -> nach 3 Minuten Puffer wird gewertet (nicht erst nach 15)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(minutes=-4)), ids[0]))
+    conn.commit(); conn.close()
+    client.get("/api/matches")
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", ids[0])["status"] == "completed"

@@ -1852,3 +1852,4 @@ Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (komme
 Ausgeschieden ||| Eliminated
 weiterer Spieler ||| more player
 weitere Spieler ||| more players
+Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende. ||| Provisional – updated continuously as new results come in. Final shortly after the game ends.

@@ -4303,7 +4303,10 @@ def _finish_work(conn, now):
         "SELECT * FROM scrim_rounds WHERE status = 'open' AND finished_at IS NOT NULL ORDER BY starts_at ASC, id ASC"
     ).fetchall() if parse_iso(r["finished_at"]) + (
         # Offener Namensvorschlag ("Ist das dein Account?"): etwas länger warten.
-        EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting else ROUND_AUTO_COMPLETE_DELAY) <= now]
+        EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting
+        # Hauptlobby vom Admin bestätigt: kurz nach dem Matchende veröffentlichen
+        else LOBBY_CONFIRM_PUBLISH_AFTER if r["lobby_session_id"]
+        else ROUND_AUTO_COMPLETE_DELAY) <= now]
     # Offener Qualifier mit mehreren Lobbys: erst abschließen, wenn der Admin die
     # Hauptlobby bestätigt hat -- eine falsch gewählte Lobby wäre nicht mehr gutzumachen.
     due = [r for r in due if not lobby_confirm_needed(conn, r)]
@@ -6649,7 +6652,8 @@ def api_match_detail_player(round_id):
         # Admin ihn schon früher eingetragen hat (damit er nicht weitergegeben wird).
         **match_code_view(conn, row, bool(participant) and participant["status"] == "accepted", user_id=user_id),
         "autoCompleteAt": (
-            (parse_iso(row["finished_at"]) + ROUND_AUTO_COMPLETE_DELAY).strftime("%Y-%m-%d %H:%M:%S")
+            (parse_iso(row["finished_at"]) + (LOBBY_CONFIRM_PUBLISH_AFTER if row["lobby_session_id"]
+                                              else ROUND_AUTO_COMPLETE_DELAY)).strftime("%Y-%m-%d %H:%M:%S")
             if row["status"] == "open" and row["finished_at"] else None
         ),
     }
@@ -6714,7 +6718,23 @@ def api_match_detail_player(round_id):
 
     leaderboard = []
     my_leaderboard_entry = None
-    if row["status"] == "completed":
+    # Turnierspiel läuft noch: vorläufiges Leaderboard aus dem aktuellen Stand (Client-Meldungen,
+    # Replays) -- nicht, solange bei mehreren möglichen Lobbys die Hauptlobby unbestätigt ist.
+    live = False
+    if (row["status"] == "open" and row["tournament_id"] and parse_iso(row["starts_at"]) <= datetime.now(timezone.utc)
+            and not lobby_confirm_needed(conn, row)):
+        cached = _live_lb_cache.get(round_id)
+        if cached and time.monotonic() - cached[0] < LIVE_LB_CACHE_SECONDS:
+            resolved = cached[1]
+        else:
+            live_parts, live_resolve = resolve_round_placements(conn, row)
+            resolved = {p["user_id"]: live_resolve(p)[0] for p in live_parts}
+            _live_lb_cache[round_id] = (time.monotonic(), resolved)
+        if any(resolved.values()):
+            live = True
+            entries = [dict(e, placement=resolved.get(e["user_id"]), credits_won=None) for e in entries]
+    match["leaderboardLive"] = live
+    if row["status"] == "completed" or live:
         # Alle Teilnehmer landen im Leaderboard, nicht nur die mit Preisgeld --
         # eine Platzierung ohne Gewinn (z.B. 45. von 50) zählt genauso als
         # "mitgespielt". Nur wenn für jemanden GAR KEINE Platzierung ermittelt
@@ -7870,6 +7890,12 @@ CLIENT_LATE_ACTIVATION_GRACE = timedelta(minutes=5)
 # kann die Platzierungen danach trotzdem jederzeit von Hand korrigieren
 # (siehe api_admin_match_results).
 ROUND_AUTO_COMPLETE_DELAY = timedelta(minutes=15)
+# Live-Leaderboard laufender Turnierspiele: so lange wird der berechnete Stand wiederverwendet
+# (viele Spieler fragen die Seite gleichzeitig alle paar Sekunden ab).
+LIVE_LB_CACHE_SECONDS = 10
+_live_lb_cache = {}
+# Offener Qualifier: nach der Hauptlobby-Bestätigung so schnell wird das Spiel gewertet.
+LOBBY_CONFIRM_PUBLISH_AFTER = timedelta(minutes=3)
 ROUND_STALE_FINISH = timedelta(minutes=90)
 
 
@@ -12158,7 +12184,7 @@ def api_admin_match_main_lobby(round_id):
         apply_event_sessions(conn, game)
         conn.commit()
         conn.close()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "publishInMinutes": int(LOBBY_CONFIRM_PUBLISH_AFTER.total_seconds() // 60) if sid else None})
 
 
 @app.route("/api/epic/claims/<int:claim_id>/decline", methods=["POST"])

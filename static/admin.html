@@ -948,11 +948,12 @@
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId}),
       });
       if(!r2.ok){ alert(d2.error || 'Speichern fehlgeschlagen.'); return; }
+      if(sessionId && d2.publishInMinutes) alert(`✓ Hauptlobby bestätigt – das Live-Leaderboard ist ab sofort für die Spieler sichtbar. Endgültig gewertet wird ${d2.publishInMinutes} Minuten nach Spielende (Puffer für die letzten Replays).`);
       await loadTournaments();
       toggleLobbies(gameId, true);
     };
     panel.querySelectorAll('[data-lobby-lock]').forEach(b => b.addEventListener('click', () => {
-      if(confirm('Diese Lobby als Hauptlobby werten? Platzierungen und Kills werden aus dieser Lobby neu übernommen, alle anderen Lobbys zählen nicht.')) send(b.dataset.session);
+      if(confirm('Diese Lobby als Hauptlobby werten? Platzierungen und Kills werden aus dieser Lobby übernommen, alle anderen Lobbys zählen nicht. Das Live-Leaderboard wird sofort sichtbar, endgültig gewertet wird 3 Minuten nach Spielende.')) send(b.dataset.session);
     }));
     panel.querySelectorAll('[data-lobby-unlock]').forEach(b => b.addEventListener('click', () => send(null)));
   }

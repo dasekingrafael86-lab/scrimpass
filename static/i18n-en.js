@@ -1722,7 +1722,8 @@ window.SP_I18N_EN = {
 "Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).": "The recording ends before they were eliminated – later kills are still missing (they're added with a longer replay).",
 "Ausgeschieden": "Eliminated",
 "weiterer Spieler": "more player",
-"weitere Spieler": "more players"
+"weitere Spieler": "more players",
+"Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende.": "Provisional – updated continuously as new results come in. Final shortly after the game ends."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

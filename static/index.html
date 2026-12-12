@@ -911,6 +911,8 @@
   .qx-name small{display:block; font-size:12px; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .qx-kills{flex-shrink:0; text-align:right; font-size:12px; color:var(--text-dim); white-space:nowrap;}
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
+  .qx-live-note{margin:0 0 12px; padding:9px 12px; border-radius:10px; font-size:12.5px; color:var(--text-dim);
+    background:rgba(79,139,255,0.08); border:1px solid rgba(79,139,255,0.25);}
   .qx-row.clickable{cursor:pointer; transition:background .12s;}
   .md-my-placement.clickable{cursor:pointer; transition:border-color .12s, background .12s;}
   .md-my-placement.clickable:hover{border-color:rgba(124,92,255,0.5); background:rgba(124,92,255,0.06);}
@@ -6738,7 +6740,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const render = data => {
       if(document.getElementById('qx-lb') !== box) return;
       const lb = (data && data.leaderboard) || [];
-      if(g.status !== 'completed' || !lb.length){
+      const live = g.status !== 'completed' && !!(data && data.match && data.match.leaderboardLive);
+      if((g.status !== 'completed' && !live) || !lb.length){
         box.innerHTML = `<div class="qx-empty"><span>${g.status === 'completed' ? '🏁' : '⏱️'}</span>
           <b>${g.status === 'completed' ? t('Keine Platzierungen erfasst') : t('Leaderboard folgt nach dem Spiel')}</b>
           <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
@@ -6760,7 +6763,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           </div>
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
-      box.innerHTML = mine + boardRowsHtml(rows, isTeam);
+      box.innerHTML = (live ? `<div class="qx-live-note">⏳ ${t('Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende.')}</div>` : '')
+        + mine + boardRowsHtml(rows, isTeam);
       bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
       const mineCard = box.querySelector('.qx-mine .md-my-placement');
