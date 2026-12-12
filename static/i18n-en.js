@@ -1669,7 +1669,13 @@ window.SP_I18N_EN = {
 "Bitte IBAN ausfüllen.": "Please enter your IBAN.",
 "10 €": "€10",
 "Mindestbetrag für eine Auszahlung sind 10 Euro.": "The minimum payout is €10.",
-"💶 Tokens umtauschen →": "💶 Convert tokens →"
+"💶 Tokens umtauschen →": "💶 Convert tokens →",
+"Noch anmelden – ab dem nächsten Spiel dabei": "Sign up now – play from the next game",
+"Das Turnier läuft – ohne vollständiges Team bekommst du keinen Code. Lade deinen Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.": "The tournament is running – without a full team you get no code. Invite your mate via ＋: once they accept, you're in from the next game.",
+"Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code – angemeldet bleibst du trotzdem.": "Invite your mate via ＋ – as soon as they accept, you're registered together. If they already signed up alone, accepting moves them into your team automatically. Without a full team there's no code – but you stay registered.",
+"Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code. Sobald er annimmt, erscheint hier der Code fürs nächste Spiel.": "Invite your mate via ＋ first – there's no code while you're alone. Once they accept, the code for the next game shows up here.",
+"Lade deinen Mate ein (＋ im Reiter Übersicht). Allein bekommst du keinen Code – das geht auch noch während des Turniers.": "Invite your mate (＋ in the Overview tab). Alone you get no code – you can still do this while the tournament is running.",
+"Euer Team wurde in diesem Spiel nicht gewertet: Laut Aufzeichnung war nicht eure angemeldete Besetzung in der Lobby (allein oder mit jemand anderem gespielt). Duos zählen nur, wenn beide angemeldeten Spieler zusammen spielen.": "Your team wasn't scored in this game: according to the recording, your registered line-up wasn't in the lobby (played alone or with someone else). Duos only count when both registered players play together."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

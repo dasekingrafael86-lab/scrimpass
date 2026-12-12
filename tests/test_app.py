@@ -8294,7 +8294,12 @@ def test_duo_proven_winners_fill_every_alive_slot_even_with_a_solo_playing_team(
     assert _apply(app_module, rid, "e", parsed)[0] == "applied"
     assert _replay_done(app_module, rid) == 1
     r = _ranks(app_module, rid)
-    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, 2, 2, 3, 3)
+    # T2 hat nicht mit der angemeldeten Besetzung gespielt -> nicht gewertet, T3 rückt auf
+    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, None, None, 2, 2)
+    c = app_module.get_db()
+    rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.placement_issues(c, rr, {"c", "d"}) == {"c": "mate_missing", "d": "mate_missing"}
+    c.close()
 
 
 # ---------------------------------------------------------------------------
@@ -8352,7 +8357,7 @@ def test_duo_player_whose_mate_left_gets_no_code_and_is_unregistered_at_start(ap
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='cem'", rid)["c"] == 1
 
 
-def test_duo_tournament_drops_incomplete_team_from_every_game_at_the_start(app_module, client):
+def test_duo_tournament_keeps_incomplete_team_registered_without_code(app_module, client):
     login_as(client, "admin_test_user")
     rid = client.post("/api/admin/matches", json=dict(
         startsAt=iso(timedelta(days=2)), teamSize=2, maxPlayers=100, minPlayers=1, entryFee=0, title="Duo Cup")).get_json()["id"]
@@ -8366,18 +8371,92 @@ def test_duo_tournament_drops_incomplete_team_from_every_game_at_the_start(app_m
     assert client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept").status_code == 200
     login_as(client, "cem")
     assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
-    for gid in ids:
-        assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", gid)["c"] == 3
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(seconds=-5)), ids[0]))
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (iso(timedelta(seconds=-5)), iso(timedelta(minutes=-3)), ids[0]))
     conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=30)), ids[1]))
     conn.commit()
     conn.close()
     client.get("/api/matches")
-    for gid in ids:
+    for gid in ids:                                    # niemand fliegt raus
         users = {r["user_id"] for r in all_rows(app_module, "SELECT user_id FROM scrim_participants WHERE round_id=?", gid)}
-        assert users == {"anna", "ben"}
+        assert users == {"anna", "ben", "cem"}
+    login_as(client, "cem")
+    m = client.get(f"/api/matches/{ids[0]}").get_json()["match"]
+    assert m["matchCodeTeamIncomplete"] is True and m["matchCode"] is None
+    login_as(client, "anna")
+    assert client.get(f"/api/matches/{ids[0]}").get_json()["match"]["matchCode"] == "K"
 
+
+def _running_open_qualifier(app_module, client, players):
+    """Offener Duo-Qualifier mit 3 Spielen: Spiel 1 ist gewertet, Spiel 2 läuft, Spiel 3 kommt."""
+    q = _make_format_tournament(app_module, client, "qualifier", 3, team_size=2, qualifyPerGame=1)
+    g = [r["id"] for r in q["rounds"]]
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/tournaments/{q['id']}", json={"openLobby": True}).status_code == 200
+    _solo_into_duo(app_module, client, players, rid=g[0])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET entry_fee = 0 WHERE tournament_id = ?", (q["id"],))
+    for gid, off in zip(g, (-80, -10, 25)):
+        conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = ?, match_code_set_at = ? WHERE id = ?",
+                     (iso(timedelta(minutes=off)), f"K{gid}", iso(timedelta(minutes=off - 2)), gid))
+    conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (g[0],))
+    conn.commit()
+    conn.close()
+    return q, g
+
+
+def test_open_qualifier_late_signup_and_mate_during_the_tournament(app_module, client):
+    q, g = _running_open_qualifier(app_module, client, ["lena", "mo"])
+    # Lena meldet sich an, während Spiel 2 läuft (Spiel 1 ist schon gewertet)
+    login_as(client, "lena")
+    card = client.get(f"/api/matches/{g[1]}").get_json()["match"]["tournament"]
+    assert card["started"] is True and card["lateEntry"] is True
+    res = client.post(f"/api/matches/{g[1]}/join", json={})
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='lena'", g[2])["c"] == 1
+    m = client.get(f"/api/matches/{g[2]}").get_json()["match"]
+    assert m["matchCodeTeamIncomplete"] is True                  # allein: kein Code
+    # Mate einladen und annehmen -- mitten im Turnier
+    assert client.post(f"/api/matches/{g[1]}/team-invite", json={"userId": "mo"}).status_code == 200
+    login_as(client, "mo")
+    res = client.post(f"/api/matches/{g[0]}/team-invites/{_invite_id(app_module, 'mo')}/accept")
+    assert res.status_code == 200, res.get_json()
+    for gid in g[1:]:
+        assert db_one(app_module, "SELECT COUNT(DISTINCT team_id) AS t, COUNT(*) AS c FROM scrim_participants WHERE round_id=?", gid)["c"] == 2
+    # jetzt vollständig: Code fürs nächste Spiel, das noch kommt
+    login_as(client, "lena")
+    m = client.get(f"/api/matches/{g[2]}").get_json()["match"]
+    assert not m.get("matchCodeTeamIncomplete")
+    # Abmelden/Team verlassen bleibt ab dem Start gesperrt
+    assert client.post(f"/api/matches/{g[0]}/team-leave", json={}).status_code == 400
+
+
+def test_late_signup_only_for_open_qualifiers_and_before_the_last_game(app_module, client):
+    q, g = _running_open_qualifier(app_module, client, ["lena"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), g[2]))
+    conn.commit(); conn.close()
+    login_as(client, "lena")
+    assert client.post(f"/api/matches/{g[2]}/join", json={}).status_code in (400, 404)    # letztes Spiel läuft schon
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/tournaments/{q['id']}", json={"openLobby": False}).status_code == 200
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=40)), g[2]))
+    conn.commit(); conn.close()
+    login_as(client, "lena")
+    assert client.post(f"/api/matches/{g[1]}/join", json={}).status_code == 400            # normales Turnier: nach Start zu
+
+
+def test_duo_that_lost_and_never_had_its_second_member_in_the_lobby_is_not_ranked(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # Vollständiges Replay (Sieger a lädt hoch): b und a gewinnen; T2 komplett; von T3 nur e (f nie da)
+    parsed = {"ownPlacement": 1, "totalPlayers": 5, "eliminations": [
+        _ev(5, 3, 50), _ev(3, 1, 200), _ev(4, 2, 210)]}
+    assert _apply(app_module, rid, "a", parsed)[0] == "applied"
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"], r["c"], r["d"]) == (1, 1, 2, 2)
+    assert (r["e"], r["f"]) == (None, None)
 
 def all_rows(app_module, query, *args):
     conn = sqlite3.connect(app_module.DB_PATH)

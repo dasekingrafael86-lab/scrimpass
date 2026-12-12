@@ -6347,6 +6347,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const incoming = ti.incoming || [];
     if((!tm && !incoming.length) || m.status !== 'open'){ el.hidden = true; el.innerHTML = ''; return; }
     const started = m.hasStarted || (m.tournament && m.tournament.started);
+    // Offener Qualifier: den Mate kann man auch während des Turniers noch hinzufügen
+    const late = !!(m.tournament && m.tournament.lateEntry);
+    const addLocked = started && !late;
+    const inTournament = !!m.tournament;
     const imPending = m.myStatus === 'pending';
     const size = ti.size || m.teamSize || 2;
     const sent = (ti.sent || []);
@@ -6357,7 +6361,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const missing = Math.max(0, size - members.filter(x => x.status === 'accepted').length);
     el.hidden = false;
     el.classList.toggle('waiting', !!tm && missing > 0);
-    const inviteCards = started ? '' : incoming.map(inv => `
+    const inviteCards = addLocked ? '' : incoming.map(inv => `
       <div class="mt-incoming">
         <span class="mt-in-text">📩 <b data-i18n-skip>${escapeHtml(inv.from)}</b> ${t('will mit dir spielen.')}${tm ? ' <small>' + t('Beim Annehmen wechselst du in dieses Team.') + '</small>' : ''}</span>
         <span class="mt-in-actions"><button type="button" class="primary" data-inv-accept="${inv.id}">✓ ${t('Annehmen')}</button><button type="button" data-inv-decline="${inv.id}">${t('Ablehnen')}</button></span>
@@ -6372,12 +6376,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       </div>`;
     const pendingSlot = inv => `
       <div class="mt-slot invited">
-        <div class="mt-slot-top"><span></span>${!started ? `<button type="button" class="mt-x" data-inv-cancel="${inv.id}" title="${t('Einladung zurückziehen')}">✕</button>` : ''}</div>
+        <div class="mt-slot-top"><span></span>${!addLocked ? `<button type="button" class="mt-x" data-inv-cancel="${inv.id}" title="${t('Einladung zurückziehen')}">✕</button>` : ''}</div>
         <div class="mt-avatar">⏳</div>
         <div class="mt-name" data-i18n-skip>${escapeHtml(inv.username)}</div>
         <div class="mt-sub wait">${t('eingeladen')}</div>
       </div>`;
-    const addSlot = () => `<button type="button" class="mt-slot add" data-slot-add ${started ? 'disabled' : ''} title="${t('Mitspieler einladen')}"><span>＋</span><small>${t('Mate einladen')}</small></button>`;
+    const addSlot = () => `<button type="button" class="mt-slot add" data-slot-add ${addLocked ? 'disabled' : ''} title="${t('Mitspieler einladen')}"><span>＋</span><small>${t('Mate einladen')}</small></button>`;
     el.innerHTML = `
       ${inviteCards}
       ${tm ? `
@@ -6385,14 +6389,16 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="md-myteam-title">👥 ${t('Dein Team')}</div>
         <span class="md-myteam-state ${missing ? 'wait' : 'ok'}">${missing ? (missing === 1 ? t('❌ Euer Team braucht noch 1 Spieler') : t('❌ Euer Team braucht noch {n} Spieler', {n: missing})) : t('✓ Team vollständig angemeldet')}</span>
       </div>
-      <div class="mt-slots">${members.map(slot).join('')}${sent.map(pendingSlot).join('')}${Array.from({length: started ? 0 : free}, addSlot).join('')}</div>
+      <div class="mt-slots">${members.map(slot).join('')}${sent.map(pendingSlot).join('')}${Array.from({length: addLocked ? 0 : free}, addSlot).join('')}</div>
       <div class="mt-invite-panel" hidden>
         <input type="search" class="mt-search" placeholder="${t('Spielername oder Epic-Name suchen …')}" autocomplete="off">
         <div class="mt-results"></div>
       </div>
       ${missing ? `<div class="md-myteam-note">${imPending
         ? t('Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.')
+        : started && late ? t('Das Turnier läuft – ohne vollständiges Team bekommst du keinen Code. Lade deinen Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.')
         : started ? t('Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern.', {n: size - missing, s: size})
+        : inTournament ? t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code – angemeldet bleibst du trotzdem.')
         : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code, und beim Start wirst du abgemeldet.')}</div>` : ''}
       ${started ? '' : `<div class="md-myteam-actions">
         ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
@@ -6541,7 +6547,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const statusBanner = mine
       ? `<div class="qx-banner gold"><span>🏆</span><div><b>${t('Fürs Finale qualifiziert!')}</b><small>${t('Spiel {g} · Platz {p} – du bist automatisch im Finale angemeldet.', {g: mine.gameNo, p: mine.place})}${tn.openLobby ? ' ' + t('Die restlichen Spiele spielst du nicht mehr mit – du bekommst keinen Code, damit dein Lobby-Platz frei bleibt.') : ''}</small></div></div>`
       : m.joined && m.myTeam && m.myTeam.members.filter(x => x.status === 'accepted').length < (m.teamSize || 2)
-      ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein kannst du nicht mitspielen – ohne vollständiges Team wirst du beim Start abgemeldet.')}</small></div><em>${t('Mate einladen')} →</em></button>`
+      ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein bekommst du keinen Code – das geht auch noch während des Turniers.')}</small></div><em>${t('Mate einladen')} →</em></button>`
       : m.joined
       ? `<div class="qx-banner green"><span>✓</span><div><b>${t('Du bist angemeldet')}</b><small>${t('Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.', {n: games.length})}</small></div></div>`
       : (m.status === 'open' && !(card.started) ? `<button type="button" class="qx-banner" data-qx-join><span>📝</span><div><b>${t('Noch nicht angemeldet')}</b><small>${t('Einmal anmelden = alle {n} Spiele dieses Tages.', {n: games.length})}</small></div><em>${t('Zur Anmeldung')} →</em></button>` : '');
@@ -7176,10 +7182,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     btn.onclick = null;
     btn.classList.remove('free-joined');
     if(!canChangeFreeEntry(m)) closeEntryMenu();
+    // Offener Qualifier läuft schon: Anmelden geht noch bis zum letzten Spiel
+    const lateJoin = !!(m.tournament && m.tournament.lateEntry && !m.joined);
     if(m.status === 'cancelled'){
       btn.textContent = 'Runde storniert';
       btn.disabled = true;
-    } else if(m.status === 'completed'){
+    } else if(m.status === 'completed' && !lateJoin){
       btn.textContent = m.tournament ? 'Spiel ausgewertet' : 'Runde abgeschlossen';
       btn.disabled = true;
     } else if(m.joined){
@@ -7213,13 +7221,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       // Ins Finale kommt man nur über die Qualifier.
       btn.textContent = t('🎟️ Nur über die Qualifier');
       btn.disabled = true;
-    } else if(m.tournament && m.tournament.started){
+    } else if(m.tournament && m.tournament.started && !lateJoin){
       btn.textContent = 'Turnier läuft bereits';
       btn.disabled = true;
-    } else if(m.tournament && m.tournament.gameNo > 1){
+    } else if(m.tournament && m.tournament.gameNo > 1 && !lateJoin){
       btn.textContent = 'Zur Anmeldung (Spiel 1)';
       btn.onclick = () => openMatchDetail(m.tournament.firstRoundId);
-    } else if(m.hasStarted){
+    } else if(m.hasStarted && !lateJoin){
       btn.textContent = 'Runde läuft bereits';
       btn.disabled = true;
     } else if(m.registrationClosed){
@@ -7235,7 +7243,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       btn.textContent = 'Anmelden, um beizutreten';
       btn.onclick = () => requireLogin();
     } else if(m.teamSize > 1){
-      btn.textContent = isQualifier ? t('Für den Quali-Tag anmelden') : (m.entryFee ? t('Anmelden – {n} Tokens', {n: m.entryFee}) : t('Anmelden – gratis'));
+      btn.textContent = lateJoin ? t('Noch anmelden – ab dem nächsten Spiel dabei')
+        : isQualifier ? t('Für den Quali-Tag anmelden') : (m.entryFee ? t('Anmelden – {n} Tokens', {n: m.entryFee}) : t('Anmelden – gratis'));
       btn.onclick = async () => {
         // Erst sich selbst anmelden, danach den Mate direkt in der Runde einladen (＋).
         btn.disabled = true;
@@ -7294,7 +7303,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       copy.classList.remove('done');
     } else if(m.matchCodeTeamIncomplete){
       state.textContent = 'Mate fehlt';
-      value.textContent = 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet.';
+      value.textContent = m.tournament
+        ? 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code. Sobald er annimmt, erscheint hier der Code fürs nächste Spiel.'
+        : 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet.';
     } else if(m.matchCodeExpired){
       state.textContent = 'Abgelaufen';
       value.textContent = 'Das Spiel läuft bereits – der Code ist nicht mehr verfügbar';
