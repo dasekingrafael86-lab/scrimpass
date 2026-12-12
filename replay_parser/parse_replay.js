@@ -94,8 +94,12 @@ async function main() {
   const teamStats = result.events.find(
     (e) => e.group === 'AthenaReplayBrowserEvents' && e.metadata === 'AthenaMatchTeamStats',
   );
-  if (!teamStats || typeof teamStats.position !== 'number' || !teamStats.totalPlayers) {
-    console.error('Keine AthenaMatchTeamStats im Replay gefunden -- Format evtl. nicht unterstuetzt (anderer Spielmodus?).');
+  // Ab Fortnite 44.00 fehlt AthenaMatchTeamStats (eigene Platzierung + Spielerzahl) in den
+  // Replays. Die Eliminierungen sind weiter vollständig drin -- dann ohne diese beiden Werte
+  // weiter; der Server leitet die Spielerzahl aus den Eliminierungen ab.
+  const hasTeamStats = !!(teamStats && typeof teamStats.position === 'number' && teamStats.totalPlayers);
+  if (!hasTeamStats && !result.events.some((e) => e.group === 'playerElim')) {
+    console.error('Weder AthenaMatchTeamStats noch Eliminierungen im Replay -- nicht auswertbar.');
     process.exit(1);
   }
 
@@ -128,8 +132,8 @@ async function main() {
   } catch (err) { startedAt = null; }
 
   process.stdout.write(JSON.stringify({
-    ownPlacement: teamStats.position,
-    totalPlayers: teamStats.totalPlayers,
+    ownPlacement: hasTeamStats ? teamStats.position : null,
+    totalPlayers: hasTeamStats ? teamStats.totalPlayers : null,
     eliminations,
     startedAt,
     lengthMs: typeof info.LengthInMs === 'number' ? info.LengthInMs : null,

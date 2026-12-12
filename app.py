@@ -10550,7 +10550,8 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if foreign:
             app.logger.warning("Replay für Runde #%s nicht übernommen: %s", round_id, foreign)
             return "no_match_found", foreign
-    if by_session is None and round_row and overflow_possible(conn, round_row) \
+    trusted = uploader_user_id in ADMIN_USER_IDS     # Admin-Upload (z. B. eigenes Zuschauer-Replay)
+    if by_session is None and round_row and not trusted and overflow_possible(conn, round_row) \
             and isinstance(parsed.get("eliminations"), list):
         # Offener Qualifier: Ein Replay ohne Lobby-Kennung kann genauso gut aus einer
         # Überlauf-Lobby stammen. Es zählt nur, wenn es dasselbe Match zeigt wie das
@@ -10598,7 +10599,19 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     total_players = parsed.get("totalPlayers")
     own_placement = parsed.get("ownPlacement")
     eliminations = parsed.get("eliminations") or []
-    if not isinstance(total_players, int) or total_players < 1 or not isinstance(own_placement, int):
+    # Ab Fortnite 44.00 fehlen eigene Platzierung und Spielerzahl im Replay. Dann zählt die
+    # Spielerzahl aus den Eliminierungen (jeder, der ausschied oder eliminierte) -- eine
+    # Untergrenze -- und die Rangfolge kommt allein aus der Reihenfolge des Ausscheidens.
+    total_estimated = False
+    if not isinstance(own_placement, int) or isinstance(own_placement, bool):
+        own_placement = None
+    if not isinstance(total_players, int) or isinstance(total_players, bool) or total_players < 1:
+        seen = {str(e.get("eliminated") or "").lower() for e in eliminations if e.get("eliminated")}
+        seen |= {str(e.get("eliminator") or "").lower() for e in eliminations
+                 if e.get("eliminator") and str(e.get("eliminator")).lower() != "bot"}
+        total_players = len(seen)
+        total_estimated = True
+    if total_players < 1 or (own_placement is None and not eliminations):
         return "invalid_data", "Replay-Datei enthielt keine auswertbaren Platzierungsdaten."
 
     # Rang JEDER im Replay eliminierten Entität (auch fremde Spieler/Bots
@@ -10779,8 +10792,17 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     up_epics = [(epic_by_user.get(u) or "").lower() for u in up_team]
     out_now = {(r[1] or "").lower() for r in new_rows}
     up_team_out = all(e in out_now for e in up_epics if EPIC_ID_RE.match(e))
-    complete = own_placement == 1 or (own_placement == 2 and (team_size <= 1 or up_team_out)) or (
-        team_size <= 1 and not is_reload(round_row) and distinct_out >= total_players - 1)
+    if total_estimated:
+        # Spielerzahl nur geschätzt: "fast alle raus" beweist hier nichts (wer nie eliminierte
+        # und noch lebt, fehlt in der Zählung). Vollständig nur ein Admin-Upload, in dem am
+        # Ende höchstens ein Team übrig ist (z. B. das Replay des Hosts, der bis zum Schluss zusah).
+        alive_ids = {str(e.get("eliminator") or "").lower() for e in eliminations if e.get("eliminator")}
+        alive_ids -= {str(e.get("eliminated") or "").lower() for e in eliminations}
+        alive_ids = {i for i in alive_ids if EPIC_ID_RE.match(i)}
+        complete = trusted and not is_reload(round_row) and distinct_out >= 10 and len(alive_ids) <= (team_size or 1)
+    else:
+        complete = own_placement == 1 or (own_placement == 2 and (team_size <= 1 or up_team_out)) or (
+            team_size <= 1 and not is_reload(round_row) and distinct_out >= total_players - 1)
     if len(new_rows) >= stored_count:
         conn.execute("DELETE FROM round_eliminations WHERE round_id = ?", (round_id,))
         conn.executemany(
@@ -10794,7 +10816,10 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             "UPDATE scrim_rounds SET replay_total_players = ?, replay_complete = MAX(replay_complete, ?), "
             "replay_length_ms = MAX(COALESCE(replay_length_ms, 0), ?), "
             "replay_session_id = COALESCE(?, replay_session_id) WHERE id = ?",
-            (total_players, 1 if complete else 0, int(length_ms), replay_sid, round_id))
+            # Geschätzte Spielerzahl (Fortnite 44+) nur von einem Admin-Upload übernehmen -- aus einem
+            # kurzen Spieler-Replay ist sie zu niedrig und würde ein Matchende vortäuschen.
+            (None if total_estimated and not trusted else total_players, 1 if complete else 0, int(length_ms),
+             replay_sid, round_id))
         if not complete and team_size > 1 and team_replay_complete(conn, round_id):
             # Duo/Trio: Hochlader hat bis zum Matchende zugeschaut -> deckt alle Teams ab.
             conn.execute("UPDATE scrim_rounds SET replay_complete = 1 WHERE id = ?", (round_id,))
@@ -10806,7 +10831,7 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     applied_count = 0
     for members in groups.values():
         member_user_ids = [m["user_id"] for m in members]
-        own = uploader_user_id in member_user_ids
+        own = uploader_user_id in member_user_ids and own_placement is not None
         provisional = False
         if own:
             # Die eigene Platzierung zählt nur, wenn das mit ScrimPass verknüpfte
@@ -11925,6 +11950,32 @@ def api_admin_tournament_actual_times(tid):
         out = [{"gameNo": g["game_no"], "startsAt": g["starts_at"], "code": g["match_code"]} for g in tournament_games(conn, tid)]
         conn.close()
     return jsonify({"ok": True, "games": out})
+
+
+@app.route("/api/admin/matches/<int:round_id>/parsed-replay", methods=["POST"])
+@admin_required
+def api_admin_parsed_replay(round_id):
+    """Admin: ein lokal ausgelesenes Replay (Ausgabe von parse_replay.js) direkt einem Spiel
+    zuordnen und auswerten -- für große Dateien bzw. wenn die Startzeit im Replay nicht stimmt.
+    {"parsed": {...}, "startedAt": "YYYY-MM-DD HH:MM:SS" (UTC, optional)}"""
+    data = request.get_json(silent=True) or {}
+    parsed = data.get("parsed")
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("eliminations"), list):
+        return jsonify({"error": "parsed fehlt"}), 400
+    parsed = dict(parsed, startedAt=None)
+    started = parse_iso(data["startedAt"]) if data.get("startedAt") else None
+    with _write_lock:
+        conn = get_db()
+        try:
+            status, detail = _apply_replay_placements(conn, round_id, session["user_id"], parsed, manual=True,
+                                                      received_at=datetime.now(timezone.utc), started_at=started)
+            _live_lb_cache.pop(round_id, None)
+            row = conn.execute("SELECT replay_complete, replay_total_players FROM scrim_rounds WHERE id = ?",
+                               (round_id,)).fetchone()
+        finally:
+            conn.close()
+    return jsonify({"status": status, "detail": detail, "complete": bool(row and row["replay_complete"]),
+                    "totalPlayers": row["replay_total_players"] if row else None})
 
 
 @app.route("/api/admin/client-stats")

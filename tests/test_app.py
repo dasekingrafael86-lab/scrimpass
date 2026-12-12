@@ -8814,3 +8814,23 @@ def test_player_without_complete_team_never_gets_a_placement_even_with_own_repla
     assert _apply(app_module, rid, "solo", {"ownPlacement": 4, "totalPlayers": 7,
                                             "eliminations": [_ev(5, 1, 40), _ev(6, 1, 50), _ev(9, 3, 60)]})[0] in ("applied", "nothing_written")
     assert _ranks(app_module, rid)["solo"] is None
+
+
+def test_replay_without_team_stats_is_evaluated_and_admin_spectator_replay_is_complete(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    # Fortnite 44.00: keine eigene Platzierung, keine Spielerzahl -- nur Eliminierungen bis zum Ende
+    parsed = {"ownPlacement": None, "totalPlayers": None, "eliminations": [
+        _ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 2, 310)] + [_ev(100 + i, 1, 400 + i) for i in range(8)]}
+    c = app_module.get_db()
+    st, _detail = app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert st in ("applied", "nothing_written")
+    assert db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid)["replay_complete"] == 1
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["c"], r["e"]) == (1, 2, 3)
+    # Spieler-Upload ohne Platzierung: wird angenommen, gilt aber nicht als vollständig
+    rid2, _ = _duo_lobby(app_module, {"U1": ("g", 11, "h", 12), "U2": ("i", 13, "j", 14)})
+    st2 = _apply(app_module, rid2, "g", {"ownPlacement": None, "totalPlayers": None, "eliminations": [_ev(11, 13, 50), _ev(12, 14, 60)]})[0]
+    assert st2 in ("applied", "nothing_written")
+    assert db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid2)["replay_complete"] == 0
