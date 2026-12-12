@@ -1118,6 +1118,7 @@
     .md-join-wrap .btn-primary{width:100%;}
     .md-entry-menu{left:0; right:0; width:auto;}
   }
+  .md-code-card.qualified .mdc-steps, .md-code-card.qualified .mdc-party, .md-code-card.qualified .mdc-note{display:none !important;}
   .md-code-card{
     position:relative; overflow:hidden; margin-bottom:20px; padding:24px 26px; border-radius:18px;
     background:linear-gradient(160deg, rgba(79,227,181,0.10), rgba(124,92,255,0.08) 55%, var(--bg-elev));
@@ -3031,6 +3032,10 @@
   .support-to{display:flex; gap:8px; align-items:flex-start; font-size:12.5px; color:var(--text-dim); line-height:1.5;
     background:var(--gold-soft); border:1px solid rgba(124,92,255,0.3); border-radius:10px; padding:10px 12px; margin-bottom:16px;}
   .md-lb-mismatch{font-size:12px; color:var(--orange); line-height:1.4;}
+  /* Hinweis mit Symbol vorn: Symbol links, Text daneben (mehrzeilig sauber eingerückt) */
+  .md-lb-mismatch:has(> span), .md-lb-pending:has(> span){display:flex; align-items:flex-start; gap:6px;}
+  .md-lb-mismatch:has(> span) > span, .md-lb-pending:has(> span) > span{flex:1; min-width:0;}
+  .md-issue-btn .ib{display:inline-block; margin-right:6px;}
   .md-lb-mismatch a{color:var(--orange); text-decoration:underline;}
   .conn-change-btn{
     flex-shrink:0; padding:7px 12px; border-radius:9px; cursor:pointer; font-family:inherit;
@@ -3849,7 +3854,7 @@
               <span><b>2</b>Fortnite → Lobby → Benutzerdefiniertes Matchmaking</span>
               <span><b>3</b>Einfügen &amp; beitreten</span>
             </div>
-            <div class="mdc-party" id="matchdetail-code-party" hidden>👥 <span>Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut bis zum Ende eures Teams zu und geht nicht vorher zurück in die Lobby.</span></div>
+            <div class="mdc-party" id="matchdetail-code-party" hidden>👥 <span>Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut weiter zu – am besten bis zum Matchende – und geht nicht vorher zurück in die Lobby: Dann wird das ganze Spiel auf einmal ausgewertet.</span></div>
             <div class="mdc-note">Nur für angemeldete Teilnehmer · erscheint 2 Minuten vor Start · bitte nicht weitergeben</div>
           </div>
 
@@ -5838,7 +5843,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   // Stand der zuletzt gezeichneten Detailansicht (gesetzt in renderMatchDetail).
   let lastRenderedDetailKey = null;
   function matchDetailKey(data){
-    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeTeamIncomplete ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}`;
+    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeTeamIncomplete ? 1 : 0}|${data.match.matchCodeQualified ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}`;
   }
   async function pollLivePlayerCounts(){
     if(document.hidden || livePollBusy) return;
@@ -5890,6 +5895,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
     }
   }
   setInterval(pollLivePlayerCounts, 8000);
+  setInterval(() => { if(!document.hidden) refreshTournamentTabSilently(); }, 5000);
 
   document.querySelectorAll('[data-matches-status]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -6642,12 +6648,59 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     };
     const cached = qGameCache[g.id];
     if(cached && Date.now() - cached.at < 20000){ render(cached.data); return; }
+    // Bis die frischen Daten da sind, den letzten Stand zeigen (kein leeres Leaderboard).
+    if(cached && cached.data) render(cached.data);
     try {
       const res = await fetch(`/api/matches/${g.id}`);
-      const data = res.ok ? await res.json() : null;
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
       qGameCache[g.id] = {at: Date.now(), data};
       render(data);
-    } catch(e){ render(null); }
+    } catch(e){
+      // Fehlgeschlagen (Verbindung, Server startet neu): nichts zwischenspeichern, alten Stand
+      // stehen lassen bzw. kurz Bescheid geben und gleich noch einmal versuchen.
+      if(document.getElementById('qx-lb') !== box) return;
+      if(!(cached && cached.data)){
+        box.innerHTML = `<div class="qx-empty"><span>⏳</span><b>${t('Leaderboard wird geladen …')}</b><small>${t('Verbindung kurz unterbrochen – neuer Versuch läuft.')}</small></div>`;
+      }
+      setTimeout(() => { if(document.getElementById('qx-lb') === box) loadQualifierGame(g, tn, me, quals, q); }, 4000);
+    }
+  }
+
+  // Turnier-Reiter offen: Gesamtwertung bzw. Spiel-Leaderboards still aktuell halten
+  // (z. B. wird ein Spiel gewertet, während man zuschaut) -- nur neu zeichnen, wenn sich
+  // wirklich etwas geändert hat, die gewählte Spiel-Ansicht bleibt erhalten.
+  let tnLiveBusy = false, tnLiveAt = 0;
+  async function refreshTournamentTabSilently(){
+    const tabBtn = document.getElementById('matchdetail-tournament-tab');
+    const m = lastMatchDetail;
+    if(tnLiveBusy || !m || !m.tournament || !tabBtn || !tabBtn.classList.contains('active')) return;
+    if(Date.now() - tnLiveAt < 15000) return;
+    tnLiveBusy = true; tnLiveAt = Date.now();
+    try {
+      const tid = m.tournament.id;
+      const res = await fetch(`/api/tournaments/${tid}`);
+      if(!res.ok) return;
+      const data = await res.json();
+      let changed = !(tournamentCache.id === tid && tournamentCache.data
+                      && JSON.stringify(tournamentCache.data) === JSON.stringify(data));
+      tournamentCache = {id: tid, at: Date.now(), data};
+      if(data.tournament && data.tournament.format === 'qualifier' && tnQGame && tnQGame.tid === tid){
+        const r2 = await fetch(`/api/matches/${tnQGame.id}`);
+        if(r2.ok){
+          const gd = await r2.json();
+          const old = qGameCache[tnQGame.id];
+          const sig = x => JSON.stringify([x && x.leaderboard, x && x.myLeaderboardEntry, x && x.match && x.match.status]);
+          if(!old || sig(old.data) !== sig(gd)) changed = true;
+          qGameCache[tnQGame.id] = {at: Date.now(), data: gd};
+        }
+      }
+      if(changed && currentMatchDetailId === m.id && tabBtn.classList.contains('active')) drawTournament(data, m);
+    } catch(e){
+      // nächster Durchlauf versucht es erneut
+    } finally {
+      tnLiveBusy = false;
+    }
   }
 
   function drawTournament(data, m){
@@ -7292,20 +7345,24 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const state = document.getElementById('matchdetail-code-state');
     clearInterval(matchCodeTimer);
     currentMatchCode = m.matchCode || null;
-    card.hidden = !m.matchCode && !m.matchCodePending && !m.matchCodeWaiting && !m.matchCodeExpired && !m.matchCodeTeamIncomplete;
+    card.hidden = !m.matchCode && !m.matchCodePending && !m.matchCodeWaiting && !m.matchCodeExpired && !m.matchCodeTeamIncomplete && !m.matchCodeQualified;
     card.classList.toggle('locked', !m.matchCode);
     copy.hidden = !m.matchCode;
-    document.getElementById('matchdetail-code-wait').hidden = !!m.matchCode || !!m.matchCodeExpired || !!m.matchCodeTeamIncomplete;
+    document.getElementById('matchdetail-code-wait').hidden = !!m.matchCode || !!m.matchCodeExpired || !!m.matchCodeTeamIncomplete || !!m.matchCodeQualified;
     document.getElementById('matchdetail-code-title').textContent = m.matchCodeGame
       ? `Spiel ${m.matchCodeGame} · Benutzerdefiniertes Matchmaking` : 'Benutzerdefiniertes Matchmaking';
     const startLabel = m.matchCodeStart
       ? new Date(m.matchCodeStart.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : '';
-    document.getElementById('matchdetail-code-icon').textContent = m.matchCode ? '🔑' : '🔒';
+    card.classList.toggle('qualified', !!m.matchCodeQualified);
+    document.getElementById('matchdetail-code-icon').textContent = m.matchCode ? '🔑' : m.matchCodeQualified ? '🏆' : '🔒';
     if(m.matchCode){
       state.textContent = '● Freigegeben';
       value.textContent = '•'.repeat(Math.min(14, Math.max(8, m.matchCode.length)));
       copy.textContent = '📋 Code kopieren';
       copy.classList.remove('done');
+    } else if(m.matchCodeQualified){
+      state.textContent = t('Qualifiziert');
+      value.textContent = t('Du bist schon fürs Finale qualifiziert 🎉 – die restlichen Spiele spielst du nicht mehr mit, deshalb gibt es hier keinen Code mehr.');
     } else if(m.matchCodeTeamIncomplete){
       state.textContent = 'Mate fehlt';
       value.textContent = m.tournament
@@ -7361,6 +7418,29 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(pct != null) statusEl.querySelector('.bar span').style.width = pct + '%';
   }
 
+  // Nach dem Upload: Ergebnis der Auswertung abfragen und anzeigen (übernommen / warum nicht).
+  function followReplayUpload(roundId, uploadId){
+    const started = Date.now();
+    const tick = async () => {
+      if(currentMatchDetailId !== roundId) return;
+      try {
+        const res = await fetch(`/api/matches/${roundId}/replay-uploads/${uploadId}`);
+        const r = res.ok ? await res.json() : null;
+        if(r && r.done){
+          setReplayStatus(r.ok ? 'ok' : 'err', (r.ok ? '✓ ' : '✕ ') + t(r.text));
+          if(r.ok){ Object.keys(qGameCache).forEach(k => delete qGameCache[k]); refreshMatchDetail(); }
+          return;
+        }
+      } catch(e){}
+      if(Date.now() - started > 10 * 60 * 1000){
+        setReplayStatus('', '⏳ ' + t('Die Auswertung dauert gerade länger (viele Uploads) – das Ergebnis erscheint automatisch in der Runde.'));
+        return;
+      }
+      setTimeout(tick, 4000);
+    };
+    setTimeout(tick, 3000);
+  }
+
   function uploadReplayFile(file){
     if(currentMatchDetailId == null || !file) return;
     if(!/\.replay$/i.test(file.name)){
@@ -7393,6 +7473,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       try { data = JSON.parse(xhr.responseText); } catch(e){}
       if(xhr.status >= 200 && xhr.status < 300){
         setReplayStatus('ok', '✓ Hochgeladen — wird im Hintergrund ausgewertet.');
+        if(data.uploadId) followReplayUpload(currentMatchDetailId, data.uploadId);
       } else {
         setReplayStatus('err', `✕ ${data.error || 'Upload fehlgeschlagen.'}`);
       }
@@ -11348,7 +11429,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function claimActions(m, e){
     const roundName = m.title || ('Runde #' + m.id);
     return `<div class="md-issue-actions">
-      <button type="button" class="md-issue-btn" data-open-support data-round-id="${m.id}" data-topic="epic_claim" data-subject="${escapeHtml(t('Epic-Konto bestätigen – {n}', {n: e.claimName || ''}) + ' – ' + roundName)}">💬 ${t('Ja, das war ich – Support kontaktieren')}</button>
+      <button type="button" class="md-issue-btn" data-open-support data-round-id="${m.id}" data-topic="epic_claim" data-subject="${escapeHtml(t('Epic-Konto bestätigen – {n}', {n: e.claimName || ''}) + ' – ' + roundName)}"><span class="ib">💬</span>${t('Ja, das war ich – Support kontaktieren')}</button>
       <button type="button" class="md-issue-btn ghost" data-claim-decline="${e.claimId}">${t('Nein, war ich nicht')}</button>
     </div>`;
   }
@@ -11366,9 +11447,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const roundName = m.title || ('Runde #' + m.id);
     const subject = (topic === 'name_ambiguous' ? 'Epic-Name bestätigen – ' : topic === 'epic_mismatch' || topic === 'not_in_recording' ? 'Spieler-ID – ' : 'Keine Platzierung – ') + roundName;
     return `<div class="md-issue-actions">
-      ${opts.replay ? '<button type="button" class="md-issue-btn" data-issue-upload>📤 Replay jetzt hochladen</button>' : ''}
+      ${opts.replay ? '<button type="button" class="md-issue-btn" data-issue-upload><span class="ib">📤</span>Replay jetzt hochladen</button>' : ''}
       ${opts.profile ? '<button type="button" class="md-issue-btn" data-issue-profile>Epic-Konto prüfen</button>' : ''}
-      <button type="button" class="md-issue-btn ghost" data-open-support data-round-id="${m.id}" data-topic="${escapeHtml(topic)}" data-subject="${escapeHtml(subject)}">💬 Support kontaktieren</button>
+      <button type="button" class="md-issue-btn ghost" data-open-support data-round-id="${m.id}" data-topic="${escapeHtml(topic)}" data-subject="${escapeHtml(subject)}"><span class="ib">💬</span>Support kontaktieren</button>
     </div>`;
   }
 

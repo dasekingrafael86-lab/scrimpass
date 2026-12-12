@@ -8608,3 +8608,30 @@ def test_duo_with_a_name_only_member_is_not_excluded_for_a_missing_mate(app_modu
     c.close()
     r = _ranks(app_module, rid)
     assert (r["a"], r["c"], r["e"]) == (1, 2, 3)
+
+
+def test_manual_upload_result_is_shown_to_the_uploader(app_module, client):
+    make_user(app_module, "mu1")
+    make_user(app_module, "mu2")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    rid = make_round(app_module)
+    cur = conn.execute("INSERT INTO manual_replay_uploads (round_id, user_id, original_filename, stored_path, status, detail) "
+                       "VALUES (?, 'mu1', 'a.replay', 'x/a.replay', 'no_match_found', 'Keiner der anderen angemeldeten Teilnehmer ...')", (rid,))
+    uid = cur.lastrowid
+    conn.commit(); conn.close()
+    login_as(client, "mu1")
+    r = client.get(f"/api/matches/{rid}/replay-uploads/{uid}").get_json()
+    assert r["done"] is True and r["ok"] is False and r["text"].startswith("Nicht übernommen: Keiner der anderen")
+    login_as(client, "mu2")                                   # fremder Upload: nicht sichtbar
+    assert client.get(f"/api/matches/{rid}/replay-uploads/{uid}").status_code == 404
+
+
+def test_incomplete_team_sees_why_it_was_not_scored(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(days=1)))
+    _solo_into_duo(app_module, client, ["sola"], rid=rid)
+    login_as(client, "sola")
+    assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    c = app_module.get_db()
+    rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.placement_issues(c, rr, {"sola"}) == {"sola": "team_incomplete"}
+    c.close()

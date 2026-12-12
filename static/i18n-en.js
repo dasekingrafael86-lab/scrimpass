@@ -1676,7 +1676,20 @@ window.SP_I18N_EN = {
 "Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code. Sobald er annimmt, erscheint hier der Code fürs nächste Spiel.": "Invite your mate via ＋ first – there's no code while you're alone. Once they accept, the code for the next game shows up here.",
 "Lade deinen Mate ein (＋ im Reiter Übersicht). Allein bekommst du keinen Code – das geht auch noch während des Turniers.": "Invite your mate (＋ in the Overview tab). Alone you get no code – you can still do this while the tournament is running.",
 "Euer Team wurde in diesem Spiel nicht gewertet: Laut Aufzeichnung war nicht eure angemeldete Besetzung in der Lobby (allein oder mit jemand anderem gespielt). Duos zählen nur, wenn beide angemeldeten Spieler zusammen spielen.": "Your team wasn't scored in this game: according to the recording, your registered line-up wasn't in the lobby (played alone or with someone else). Duos only count when both registered players play together.",
-"Nicht gewertet": "Not scored"
+"Nicht gewertet": "Not scored",
+"Leaderboard wird geladen …": "Loading leaderboard …",
+"Verbindung kurz unterbrochen – neuer Versuch läuft.": "Connection briefly interrupted – retrying.",
+"Ausgewertet – deine Platzierung wurde übernommen.": "Evaluated – your placement has been recorded.",
+"Ausgewertet – das Replay brachte nichts Neues (die Platzierungen standen schon fest).": "Evaluated – the replay added nothing new (placements were already set).",
+"Nicht übernommen: Das Spiel ist schon abgeschlossen.": "Not used: the game is already closed.",
+"Nicht übernommen: Die Datei enthält keine auswertbaren Platzierungsdaten.": "Not used: the file has no usable placement data.",
+"Nicht übernommen: Die Datei konnte nicht ausgewertet werden (beschädigt oder anderes Format).": "Not used: the file couldn't be evaluated (damaged or a different format).",
+"Die Auswertung dauert gerade länger (viele Uploads) – das Ergebnis erscheint automatisch in der Runde.": "Evaluation is taking longer right now (many uploads) – the result will show up in the round automatically.",
+"Dein Team war nicht vollständig – ohne Mate gibt es keinen Code und keine Wertung. Lade deinen Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.": "Your team wasn't complete – without a mate there's no code and no score. Invite your mate via ＋: once they accept, you're in from the next game.",
+"Qualifiziert": "Qualified",
+"Du bist schon fürs Finale qualifiziert 🎉 – die restlichen Spiele spielst du nicht mehr mit, deshalb gibt es hier keinen Code mehr.": "You're already qualified for the final 🎉 – you don't play the remaining games, so there's no code here anymore.",
+"Replay jetzt hochladen": "Upload replay now",
+"Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut weiter zu – am besten bis zum Matchende – und geht nicht vorher zurück in die Lobby: Dann wird das ganze Spiel auf einmal ausgewertet.": "Duo/Trio: form a party in Fortnite first – only the party leader enters the key, otherwise you end up on different teams. Whoever is eliminated first keeps watching – ideally until the match ends – and doesn't go back to the lobby early: then the whole game is evaluated at once."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

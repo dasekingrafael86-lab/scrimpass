@@ -4236,8 +4236,8 @@ def notify_missing_placements(conn, round_row, participants, resolve):
     if not missing:
         return
     for uid, issue in placement_issues(conn, round_row, missing).items():
-        if issue == "epic_mismatch" or not issue_visible(conn, round_row, issue):
-            continue
+        if issue in ("epic_mismatch", "team_incomplete") or not issue_visible(conn, round_row, issue):
+            continue                      # team_incomplete: steht schon auf der Code-Karte, keine Extra-Glocke
         text = PLACEMENT_ISSUE_TEXT.get(issue, "")
         if issue in PLACEMENT_ISSUE_REPLAY_HELPS:
             text += " Schreib dem Support über die Runde (Knopf „Support kontaktieren“), dann tragen wir deine Platzierung nach."
@@ -6673,7 +6673,8 @@ def api_match_detail_player(round_id):
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
             if issue_visible(conn, row, issue) and (row["finished_at"] or row["replay_complete"]
-                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby", "mate_missing")):
+                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby", "mate_missing",
+                                  "team_incomplete")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
                 if issue == "epic_claim":
@@ -7974,6 +7975,8 @@ def placement_issues(conn, round_row, user_ids):
     open_lobby = bool(round_row["tournament_id"]) and round_open_lobby(conn, round_row)
     claimants = {r["user_id"] for r in conn.execute(
         "SELECT user_id FROM epic_claims WHERE round_id = ? AND status = 'open'", (round_row["id"],)).fetchall()}
+    incomplete = (incomplete_team_users(conn, first_game(conn, round_row))
+                  if (round_row["team_size"] or 1) > 1 else {})
     lineup_out = (lineup_excluded_teams(conn, round_row) if has_recording else set())
     if (round_row["team_size"] or 1) > 1:
         lineup_out = lineup_out | split_lineup_teams(conn, round_row)
@@ -7985,6 +7988,9 @@ def placement_issues(conn, round_row, user_ids):
             continue
         if r["user_id"] in claimants:
             out[r["user_id"]] = "epic_claim"
+            continue
+        if r["user_id"] in incomplete:
+            out[r["user_id"]] = "team_incomplete"
             continue
         if lineup_out and team_of.get(r["user_id"]) in lineup_out:
             out[r["user_id"]] = "mate_missing"
@@ -8022,7 +8028,8 @@ def placement_issues(conn, round_row, user_ids):
 # Offener Qualifier: Wer keine Platzierung hat, war fast immer in einer Überlauf-Lobby --
 # dem zeigen wir gar nichts (kein Hinweis, keine Benachrichtigung). Nur echte
 # Konto-Probleme, die der Spieler selbst lösen muss, werden weiter angezeigt.
-OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated", "epic_claim", "mate_missing"}
+OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated", "epic_claim", "mate_missing",
+                             "team_incomplete"}
 
 
 def open_claim_of(conn, round_id, user_id):
@@ -8098,6 +8105,8 @@ PLACEMENT_ISSUE_TEXT = {
     "client_outdated": "Dein SP-Client ist veraltet – seine Meldung konnte nicht gewertet werden. Lade ihn neu herunter.",
     "no_recording_client": "Dein SP-Client lief, aber es kam kein Replay an. Ist in Fortnite „Wiederholungen aufzeichnen“ eingeschaltet?",
     "no_recording": "Für dich gab es weder eine Meldung vom SP-Client noch ein Replay.",
+    "team_incomplete": "Dein Team war nicht vollständig – ohne Mate gibt es keinen Code und keine Wertung. Lade deinen "
+                       "Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.",
     "mate_missing": "Euer Team wurde in diesem Spiel nicht gewertet: Laut Aufzeichnung war nicht eure angemeldete "
                     "Besetzung in der Lobby (allein oder mit jemand anderem gespielt). Duos zählen nur, wenn beide "
                     "angemeldeten Spieler zusammen spielen.",
@@ -9598,7 +9607,37 @@ def api_manual_upload_replay(round_id):
         original_filename, request.form.get("tzOffset"), request.form.get("clientNow"),
         request.form.get("fileModified"), replay_header_length_ms(dest_path), arrived_at)
     enqueue_replay(round_id, dest_path, user_id, manual_upload_id=manual_upload_id, started_at=hint)
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "uploadId": manual_upload_id})
+
+
+# Was der Spieler nach seinem Upload sieht (Status der Auswertung -> kurzer Text).
+MANUAL_UPLOAD_RESULT_TEXT = {
+    "pending": "Wird ausgewertet …",
+    "applied": "Ausgewertet – deine Platzierung wurde übernommen.",
+    "nothing_written": "Ausgewertet – das Replay brachte nichts Neues (die Platzierungen standen schon fest).",
+    "round_not_open": "Nicht übernommen: Das Spiel ist schon abgeschlossen.",
+    "invalid_data": "Nicht übernommen: Die Datei enthält keine auswertbaren Platzierungsdaten.",
+    "parse_failed": "Nicht übernommen: Die Datei konnte nicht ausgewertet werden (beschädigt oder anderes Format).",
+}
+
+
+@app.route("/api/matches/<int:round_id>/replay-uploads/<int:upload_id>")
+@login_required
+def api_manual_upload_result(round_id, upload_id):
+    """Stand der Auswertung eines eigenen Web-Uploads (für die Rückmeldung im Upload-Feld)."""
+    conn = get_db()
+    row = conn.execute("SELECT status, detail FROM manual_replay_uploads WHERE id = ? AND user_id = ?",
+                       (upload_id, session["user_id"])).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"error": "Upload nicht gefunden."}), 404
+    status = row["status"] or "pending"
+    ok = status in ("applied", "nothing_written")
+    text = MANUAL_UPLOAD_RESULT_TEXT.get(status)
+    if status in ("no_match_found", "better_round_found") or (text is None and row["detail"]):
+        text = "Nicht übernommen: " + (row["detail"] or "Das Replay passt zu keinem Spiel dieser Runde.")
+    return jsonify({"status": status, "done": status != "pending", "ok": ok,
+                    "text": text or "Nicht übernommen.", "detail": row["detail"]})
 
 
 @app.route("/api/matches/<int:round_id>/problem-report", methods=["POST"])
