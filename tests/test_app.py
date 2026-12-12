@@ -8591,3 +8591,20 @@ def test_duo_whose_registered_mate_was_in_another_match_does_not_count(app_modul
     login_as(client, "a")
     res = client.get(f"/api/matches/{rid}").get_json()["match"]["myResult"]
     assert res["issue"] == "mate_missing" and "beide angemeldeten Spieler" in res["issueText"]
+
+
+def test_duo_with_a_name_only_member_is_not_excluded_for_a_missing_mate(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-f', verified_at = NULL WHERE user_id = 'f'")
+    conn.commit(); conn.close()
+    # Vollständiges Replay: f kommt mit seiner (noch unbekannten) ID nicht vor -- das darf T3 nicht kosten
+    parsed = {"ownPlacement": 1, "totalPlayers": 6, "eliminations": [
+        _ev(5, 3, 50), _ev(77, 4, 55), _ev(3, 1, 200), _ev(4, 2, 210)]}
+    assert _apply(app_module, rid, "a", parsed)[0] == "applied"
+    c = app_module.get_db()
+    rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.lineup_excluded_teams(c, rr) == set()
+    c.close()
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["c"], r["e"]) == (1, 2, 3)

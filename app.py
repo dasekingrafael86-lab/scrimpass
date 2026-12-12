@@ -3511,7 +3511,9 @@ def replay_ranking(conn, round_row, participants):
     if team_size > 1:
         if not complete:
             return None
-        excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present)
+        counts, unverifiable = lineup_context(conn, round_row["id"])
+        excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present,
+                                                   counts, unverifiable)
         excluded |= split_lineup_teams(conn, round_row)
         if excluded:
             accepted = [p for p in accepted if p["team_id"] not in excluded]
@@ -3525,7 +3527,8 @@ def replay_ranking(conn, round_row, participants):
     return _solo_replay_ranks(accepted, epic, last_elim, kill_times, total, complete, present)
 
 
-def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present=frozenset()):
+def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present=frozenset(),
+                                    team_counts=None, unverifiable=frozenset()):
     """Duo/Trio, nur bei einem Replay bis zum Matchende: Teams, die NICHT mit ihrer
     angemeldeten Besetzung gespielt haben -> werden nicht gewertet (die anderen rücken auf).
     In einer vollständigen Aufzeichnung scheidet jeder aus, der nicht im Siegerteam ist.
@@ -3533,10 +3536,14 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
     nicht per Lobby-Liste oder SP-Client in dieser Lobby), war also nicht dabei -- der
     andere hat allein oder mit jemand anderem gespielt. Beim Team, das am Ende noch lebt,
     gilt das nur, wenn für das fehlende Mitglied kein Platz unter den Überlebenden bleibt.
-    Teams ohne vollständige Anmeldung, die trotzdem in der Lobby waren, zählen auch nicht."""
+    Teams ohne vollständige Anmeldung, die trotzdem in der Lobby waren, zählen auch nicht.
+    team_counts: {team_id: angemeldete Mitglieder} inkl. solcher ohne prüfbares Epic-Konto;
+    unverifiable: Teams mit einem Mitglied, dessen Epic-Konto (noch) nicht feststeht --
+    nur Name eingetragen, falsche ID --, werden nie wegen "nicht dabei" ausgeschlossen."""
     team_size = round_row["team_size"] or 1
     if team_size <= 1:
         return set()
+    team_counts = team_counts or {}
     sid = round_row["replay_session_id"] if "replay_session_id" in round_row.keys() else None
     revived = {e for e, t in last_elim.items()
                if any(k > t + REBOOT_KILL_MARGIN_MS for k in kill_times.get(e, []))}
@@ -3561,9 +3568,11 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
         there = [m for m in members if seen(m)]
         if not there:
             continue                      # Team gar nicht in dieser Lobby
-        if len(members) < team_size:
+        if team_counts.get(tid, len(members)) < team_size:
             out.add(tid)                  # ohne vollständige Anmeldung gespielt
             continue
+        if tid in unverifiable or any(not EPIC_ID_RE.match(epic.get(m["user_id"]) or "") for m in members):
+            continue                      # ein Konto steht nicht fest -> nicht beurteilbar
         if len(there) == len(members):
             continue                      # alle Angemeldeten waren dabei
         alive_there = [m for m in there if alive(m)]
@@ -3572,6 +3581,19 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
         elif alive_total is not None and alive_total <= len(alive_there):
             out.add(tid)                  # Überlebende sind schon alle belegt -> Mate fehlte
     return out
+
+
+def lineup_context(conn, round_id):
+    """(team_counts, unverifiable_teams) aus allen bestätigten Teilnehmern einer Runde."""
+    counts, unverifiable = {}, set()
+    for r in conn.execute(
+            "SELECT sp.team_id, sp.epic_mismatch, ec.epic_account_id FROM scrim_participants sp "
+            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.team_id IS NOT NULL", (round_id,)).fetchall():
+        counts[r["team_id"]] = counts.get(r["team_id"], 0) + 1
+        if r["epic_mismatch"] or not EPIC_ID_RE.match((r["epic_account_id"] or "").lower()):
+            unverifiable.add(r["team_id"])
+    return counts, unverifiable
 
 
 def split_lineup_teams(conn, round_row):
@@ -3638,8 +3660,9 @@ def lineup_excluded_teams(conn, round_row):
             kill_times.setdefault(k, []).append(t)
     present = {(r["epic_id"] or "").lower() for r in conn.execute(
         "SELECT epic_id FROM round_lobby_players WHERE round_id = ?", (round_row["id"],)).fetchall()}
+    counts, unverifiable = lineup_context(conn, round_row["id"])
     return teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times,
-                                           round_row["replay_total_players"], present)
+                                           round_row["replay_total_players"], present, counts, unverifiable)
 
 
 def team_match_over(round_row, accepted, epic, rows, total):

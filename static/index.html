@@ -7122,13 +7122,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } else if(m.status === 'open' && m.myResult && m.myResult.placement == null && m.myResult.issue){
       const r = m.myResult;
       const idIssue = r.issue === 'epic_mismatch' || r.issue === 'not_in_recording';
+      const warn = idIssue || r.issue === 'mate_missing';
       myPlacementWrap.innerHTML = `
         <div class="md-lb-subhead">Deine Platzierung</div>
         <div class="md-my-placement md-issue-card">
           <div class="md-lb-place">?</div>
           <div style="flex:1;">
-            <div class="md-my-placement-name">Noch nicht gefunden</div>
-            <div class="${idIssue ? 'md-lb-mismatch' : 'md-lb-pending'}">${idIssue ? '⚠️' : '❔'} <span>${escapeHtml(r.issue === 'epic_mismatch' ? 'Deine Spieler-ID konnte nicht zugeordnet werden.' : (r.issueText || ''))}</span></div>
+            <div class="md-my-placement-name">${r.issue === 'mate_missing' ? t('Nicht gewertet') : 'Noch nicht gefunden'}</div>
+            <div class="${warn ? 'md-lb-mismatch' : 'md-lb-pending'}">${warn ? '⚠️' : '❔'} <span>${escapeHtml(r.issue === 'epic_mismatch' ? 'Deine Spieler-ID konnte nicht zugeordnet werden.' : (r.issueText || ''))}</span></div>
             ${issueActions(m, r.issue, {replay: r.replayHelps, profile: idIssue})}
           </div>
         </div>`;
@@ -7256,8 +7257,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           if(typeof data.welcomeCredits === 'number') applyWelcome(data.welcomeCredits, data.welcomeFrozen);
           toast(t('Angemeldet! Lade jetzt deinen Mate über ＋ ein.'), 5000, 'match-success');
           loadMatches();
-          refreshMatchDetail();
-          setTimeout(() => document.getElementById('matchdetail-team-card')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 400);
+          // Späte Anmeldung von einem schon gewerteten Spiel aus: zum Spiel, um das es gerade geht
+          // (dort steht die Team-Karte mit ＋).
+          const cur = m.tournament && m.tournament.currentRoundId;
+          if(lateJoin && cur && cur !== m.id) await openMatchDetail(cur);
+          else refreshMatchDetail();
+          setTimeout(() => document.getElementById('matchdetail-team-card')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 500);
         } catch(e){ toast(t('Das hat nicht geklappt.')); }
         finally { btn.disabled = false; }
       };
@@ -11328,11 +11333,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
     if(e.placement != null) return '';
     const idIssue = e.epicMismatch || e.issue === 'epic_mismatch' || e.issue === 'not_in_recording' || e.issue === 'name_ambiguous';
+    const warn = idIssue || e.issue === 'mate_missing';
     let text;
     if(e.epicMismatch || e.issue === 'epic_mismatch') text = 'Spieler-ID konnte nicht zugeordnet werden – Platzierung wird vorerst nicht gewertet.';
     else if(e.issueText) text = e.issueText;
     else text = 'Keine Platzierung gefunden.';
-    const line = `<div class="${idIssue ? 'md-lb-mismatch' : 'md-lb-pending'}">${idIssue ? '⚠️' : '❔'} <span>${escapeHtml(text)}</span></div>`;
+    const line = `<div class="${warn ? 'md-lb-mismatch' : 'md-lb-pending'}">${warn ? '⚠️' : '❔'} <span>${escapeHtml(text)}</span></div>`;
     if(!withActions || !m) return line;
     // Runde ist abgerechnet: selbst hochladen geht nicht mehr -- das Replay an den Support schicken.
     const replayHelps = ['partial_recording', 'client_outdated', 'no_recording_client', 'no_recording'].includes(e.issue);
