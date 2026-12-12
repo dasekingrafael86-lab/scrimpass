@@ -792,11 +792,12 @@
               <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde #${g.id} in der Liste (Ergebnisse, Teilnehmer, Bearbeiten) – #${g.id} ist die interne Rundennummer">Zum Spiel → <span style="opacity:.55; font-weight:500; font-size:11px;">#${g.id}</span></button>
               <span>🔑</span>
               <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:150px; font-family:monospace;">
+              ${g.status === 'open' && g.matchCode ? `<button type="button" class="btn ghost small" data-t-restart="${g.id}" data-game-no="${g.gameNo}" style="border-color:#ff6b6b; color:#ff8a8a;" title="Falsche Lobby, Absturz …: Ergebnisse dieses Spiels verwerfen, Code entfernen – dann neuen Code eintragen">🔄 Spiel neu starten</button>` : ''}
               ${t.openLobby && g.status !== 'cancelled' ? `<button class="btn ghost small" data-lobbies="${g.id}" style="${g.lobbyConfirmNeeded ? 'border-color:#f0b429; color:#f0b429;' : ''}">${g.lobbyConfirmNeeded ? '⚠ Hauptlobby bestätigen' : g.lobbyLocked ? '✓ Hauptlobby bestätigt' : 'Lobbys'}</button>` : ''}
             </div>
             <div data-lobby-panel="${g.id}" hidden></div>`).join('')}
           ${t.openLobby ? `<div style="margin-top:6px;"><b style="color:var(--gold);">Unbegrenzte Anmeldung:</b> Gewertet wird pro Spiel nur die Hauptlobby (die ersten 100 im Code). Laufen mehrere Lobbys mit Angemeldeten, wartet das Spiel mit dem Abschluss, bis du unter „Hauptlobby bestätigen“ die richtige wählst (z. B. anhand des Siegers im Stream).</div>` : ''}
-          <div style="margin-top:6px;">Spieler sehen den Schlüssel eines Spiels frühestens 2 Minuten vor dessen Start.</div>
+          <div style="margin-top:6px;"><b style="color:var(--text);">Ablauf:</b> Sobald du einen Code einträgst und speicherst, beginnt das Spiel: Die Spieler bekommen eine Benachrichtigung mit Ton, der Code ist 15 Minuten sichtbar und verschwindet dann wieder – bis du den Code fürs nächste Spiel einträgst. Muss ein Spiel neu gestartet werden: „🔄 Spiel neu starten“, dann den neuen Code eintragen.</div>
           <div><b style="color:#46e08a;">✓ Replay vollständig</b> = ein Replay zeigt das Matchende, Platzierungen und Kills stehen fest. <b style="color:#f0b429;">⚠ unvollständig</b> = bisher nur der Anfang (Wertung vorsichtig, niemand rückt zu weit nach vorn) – es fehlt das Replay des Siegers oder Zweiten. <b>kein Replay</b> = nur Client-Meldungen, ohne Kills.</div>
           ${t.inviteLink ? `<div>Einladungslink: <input readonly value="${escapeHtml(t.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"></div>` : ''}
           ${t.reservedSlots ? (() => {
@@ -885,6 +886,17 @@
     el.querySelectorAll('[data-t-restore]').forEach(btn => btn.addEventListener('click', () => restoreTournament(btn.dataset.tRestore)));
     el.querySelectorAll('[data-lobbies]').forEach(btn => btn.addEventListener('click', () => toggleLobbies(btn.dataset.lobbies)));
     el.querySelectorAll('[data-goto-match]').forEach(btn => btn.addEventListener('click', () => focusMatch(parseInt(btn.dataset.gotoMatch, 10))));
+    el.querySelectorAll('[data-t-restart]').forEach(btn => btn.addEventListener('click', async () => {
+      const code = prompt(`Spiel ${btn.dataset.gameNo} neu starten?\n\nAlle Ergebnisse, Replays und Client-Meldungen dieses Spiels werden verworfen, die Spieler werden benachrichtigt. Gewertet wird nur das neue Match.\n\nNeuer Code (leer lassen = Code wird entfernt, du trägst ihn danach ein):`, '');
+      if(code === null) return;
+      const {res, data} = await call(`/api/admin/matches/${btn.dataset.tRestart}/restart-game`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: code.trim()}),
+      });
+      if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+      alert(code.trim() ? 'Spiel neu gestartet – der neue Code ist jetzt 15 Minuten sichtbar.' : 'Spiel zurückgesetzt – trag jetzt den neuen Code ein und speichere.');
+      loadMatches();
+      loadTournaments();
+    }));
     // Moduswechsel: passende Platzierungspunkte vorschlagen (Battle Royale: 50 Plätze,
     // Reload: 40 Plätze, beide 60/53/49/47, danach je 1 Punkt weniger)
     el.querySelectorAll('[data-t-mode]').forEach(sel => sel.addEventListener('change', () => {

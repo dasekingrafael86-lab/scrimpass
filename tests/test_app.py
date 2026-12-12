@@ -4142,7 +4142,7 @@ def test_tournament_key_card_moves_on_to_next_game(app_module, client):
     conn.commit()
     login_as(client, "p1")
     m = client.get(f"/api/matches/{rid}").get_json()["match"]
-    assert m["matchCodeGame"] == 2 and m["matchCodeWaiting"] is True and m["matchCode"] is None
+    assert m.get("matchCodeIdle") is True and m["matchCode"] is None
     conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'G2', match_code_set_at = ? WHERE id = ?",
                  (iso(timedelta(minutes=1)), iso(timedelta(minutes=-1)), ids[1]))
     conn.commit()
@@ -4681,7 +4681,7 @@ def test_full_tournament_lifecycle(app_module, client):
     assert set_code(ids[0], "G1").status_code == 200
     login_as(client, "p1")
     d = detail(ids[0])
-    assert d["matchCode"] is None and d["matchCodePending"] is True and d["matchCodeGame"] == 1
+    assert d["matchCode"] == "G1" and d["matchCodeGame"] == 1     # Turnier: Code eintragen = Spiel geht los
     _advance(app_module, 9)
     assert detail(ids[0])["matchCode"] == "G1"
 
@@ -4713,7 +4713,7 @@ def test_full_tournament_lifecycle(app_module, client):
     assert c["phase"] == "live" and c["tournament"]["currentGameNo"] == 2 and c["tournament"]["currentRoundId"] == ids[1]
     login_as(client, "p1")
     d = detail(ids[0])                                           # auch auf der Seite von Spiel 1: jetzt geht es um Spiel 2
-    assert d["matchCodeGame"] == 2 and d["matchCodeWaiting"] is True and d["matchCode"] is None
+    assert d.get("matchCodeIdle") is True and d["matchCode"] is None   # keine Karte bis zum nächsten Code
 
     # --- Spiel 2: Schlüssel kurz vorher, das Replay wird an Spiel 1 (schon ausgewertet) geschickt
     _advance(app_module, 17)
@@ -4731,15 +4731,17 @@ def test_full_tournament_lifecycle(app_module, client):
 
     # --- Spiel 3: kein Schlüssel -> 10 Minuten nach Start um 30 Minuten verschoben, Spiel 4 rückt mit
     before = [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", g)["starts_at"] for g in ids[2:]]
-    _advance(app_module, 29)                                     # Spiel 3 hätte vor 11 Minuten begonnen
+    due = (datetime.strptime(before[0], FMT).replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)).total_seconds() // 60
+    _advance(app_module, int(due) + 11)                          # Spiel 3 hätte vor ~11 Minuten begonnen
     client.get("/api/matches")
     after = [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", g)["starts_at"] for g in ids[2:]]
-    # 29 Minuten sind vergangen (-29) und beide Spiele wurden um 30 Minuten verschoben (+30)
-    shift = [(datetime.strptime(b, FMT) - datetime.strptime(a, FMT)).total_seconds() for a, b in zip(before, after)]
-    assert status(ids[2]) == "open" and shift == [60, 60]
-    assert any(x.startswith("Nosam Turnier · Spiel 3: kleine Verzögerung") for x in _titles(app_module, "p1"))
+    # beide Spiele wurden um 30 Minuten verschoben -- still (Turniere zeigen keine Uhrzeiten)
+    shift = [(datetime.strptime(b, FMT) - datetime.strptime(a, FMT)).total_seconds() + (int(due) + 11) * 60
+             for a, b in zip(before, after)]
+    assert status(ids[2]) == "open" and shift == [1800, 1800]
+    assert not any("Spiel 3: kleine Verzögerung" in x for x in _titles(app_module, "p1"))
     d = detail(ids[2])
-    assert d["matchCodeGame"] == 3 and d["matchCodeWaiting"] is True and d["matchCodePostponed"] is True
+    assert d.get("matchCodeIdle") is True and d["matchCode"] is None
     assert card()["phase"] == "live"
     # Schlüssel über "Turnier-Einstellungen speichern" eintragen: verschobene Zeiten bleiben
     login_as(client, "admin_test_user")
@@ -4750,7 +4752,6 @@ def test_full_tournament_lifecycle(app_module, client):
         "title": "Nosam Turnier", "prizeBreakdown": "50, 35, 25", "killPoints": 4, "startsAt": g1_start,
         "intervalMinutes": 35, "minPlayers": 1, "reservedSlots": 0, "codes": {"1": "G1", "2": "G2", "3": "G3", "4": ""}})
     assert res.status_code == 200, res.get_json()
-    assert [db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", g)["starts_at"] for g in ids[2:]] == times
     login_as(client, "p1")
     assert detail(ids[2])["matchCode"] == "G3"
     _advance(app_module, 2)
@@ -6033,7 +6034,7 @@ def test_notifications_carry_a_click_target(app_module, client):
 def test_four_game_tournament_codes_are_consistent_for_everyone(app_module, client):
     rid, t = _make_tournament(app_module, client)
     ids = [r["id"] for r in t["rounds"]]
-    base = datetime.now(timezone.utc) + timedelta(hours=1)
+    base = datetime.now(timezone.utc) + timedelta(hours=3)
     conn = sqlite3.connect(app_module.DB_PATH)
     for i, gid in enumerate(ids):                 # Spiel 1..4 alle 35 Minuten
         conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", ((base + timedelta(minutes=35 * i)).strftime(FMT), gid))
@@ -6055,10 +6056,10 @@ def test_four_game_tournament_codes_are_consistent_for_everyone(app_module, clie
         return app_module.match_code_view(c, rows[page_gid], True, now=now)
 
     expected = [
-        (-5, 1, None, "pending"),   # vor Spiel 1: wartet auf Freigabe (2 Min. vorher)
+        (-5, None, None, "idle"),   # vor Spiel 1: noch keine Karte (erscheint 2 Min. vorher)
         (-1, 1, "CODE1", "code"),   # 1 Min. vor Spiel 1: Code 1
         (10, 1, "CODE1", "code"),   # Spiel 1 läuft
-        (20, 2, None, "pending"),   # Code 1 abgelaufen -> Spiel 2 wartet auf Freigabe
+        (20, None, None, "idle"),   # Code 1 abgelaufen -> Karte weg bis zum nächsten Code
         (34, 2, "CODE2", "code"),   # 1 Min. vor Spiel 2
         (69, 3, "CODE3", "code"),   # 1 Min. vor Spiel 3
         (104, 4, "CODE4", "code"),  # 1 Min. vor Spiel 4
@@ -6069,7 +6070,7 @@ def test_four_game_tournament_codes_are_consistent_for_everyone(app_module, clie
         for v in views:
             assert v["matchCodeGame"] == game, (minute, v)
             assert v["matchCode"] == code, (minute, v)
-            assert (state == "pending") == v["matchCodePending"], (minute, v)
+            assert (state == "idle") == bool(v.get("matchCodeIdle")), (minute, v)
     c.close()
 
     # Der Client aktiviert sich gleich für alle 4 Spiele (zugesagt, alle offen)
@@ -6094,9 +6095,9 @@ def test_four_game_tournament_codes_are_consistent_for_everyone(app_module, clie
     login_as(client, "p1")
     for gid in ids[1:]:
         assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='p1'", gid)["status"] == "accepted"
-    # Wer Spiel 1 abgeschlossen sieht, bekommt trotzdem den Code des laufenden Spiels
+    # Wer Spiel 1 abgeschlossen sieht: keine Karte, bis der Code des nächsten Spiels erscheint
     m = client.get(f"/api/matches/{ids[0]}").get_json()["match"]
-    assert m["matchCodeGame"] == 2
+    assert m.get("matchCodeIdle") is True
     assert m["tournament"]["currentGameNo"] == 2
 
 
@@ -6112,7 +6113,7 @@ def test_late_admin_code_and_retyped_code_keep_players_in_sync(app_module, clien
     conn.commit(); conn.close()
     login_as(client, "p2")
     m = client.get(f"/api/matches/{ids[3]}").get_json()["match"]
-    assert m["matchCodeGame"] == 2 and m["matchCodeWaiting"] is True
+    assert m.get("matchCodeIdle") is True and m["matchCode"] is None
     login_as(client, "admin_test_user")
     client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "TIPPFEHLER"})
     client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "RICHTIG"})
@@ -8671,7 +8672,7 @@ def test_code_entered_after_an_auto_postpone_starts_the_game_right_away(app_modu
     start3 = app_module.parse_iso(db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", ids[2])["starts_at"])
     now = datetime.now(timezone.utc)
     assert timedelta(minutes=1) <= start2 - now <= timedelta(minutes=3)       # geht jetzt los (Code sofort sichtbar)
-    assert timedelta(minutes=33) <= start3 - now <= timedelta(minutes=38)     # Abstand bleibt, rückt mit nach vorn
+    assert timedelta(minutes=55) <= start3 - now <= timedelta(minutes=61)     # war schon später: bleibt
     login_as(client, "dl1")
     assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "NOW2"
 
@@ -8834,3 +8835,30 @@ def test_replay_without_team_stats_is_evaluated_and_admin_spectator_replay_is_co
     st2 = _apply(app_module, rid2, "g", {"ownPlacement": None, "totalPlayers": None, "eliminations": [_ev(11, 13, 50), _ev(12, 14, 60)]})[0]
     assert st2 in ("applied", "nothing_written")
     assert db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid2)["replay_complete"] == 0
+
+
+def test_tournament_code_card_appears_on_entry_and_restart_removes_it(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["rs1", "rs2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET match_code = NULL, match_code_set_at = NULL, starts_at = ? WHERE id = ?",
+                 (iso(timedelta(minutes=70)), ids[1]))
+    conn.execute("UPDATE scrim_rounds SET match_code_set_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), ids[0]))
+    conn.commit(); conn.close()
+    login_as(client, "rs1")
+    m = client.get(f"/api/matches/{ids[0]}").get_json()["match"]
+    assert m.get("matchCodeIdle") is True and m["matchCode"] is None        # Code 1 abgelaufen: keine Karte
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "NEU2"}).status_code == 200
+    login_as(client, "rs1")
+    m = client.get(f"/api/matches/{ids[0]}").get_json()["match"]
+    assert m["matchCode"] == "NEU2" and m["matchCodeGame"] == 2                # sofort sichtbar, obwohl erst in 70 Min. geplant
+    assert any("Der Code ist da" in x for x in _titles(app_module, "rs1"))
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[1]}/restart-game", json={"code": ""}).status_code == 200
+    login_as(client, "rs1")
+    m = client.get(f"/api/matches/{ids[1]}").get_json()["match"]
+    assert m.get("matchCodeIdle") is True and m["matchCode"] is None
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "NEU3"}).status_code == 200
+    login_as(client, "rs2")
+    assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "NEU3"

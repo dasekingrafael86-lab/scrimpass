@@ -1729,7 +1729,13 @@ window.SP_I18N_EN = {
 "„Nicht auffüllen“": "\"Don't fill\"",
 "– nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams oder mit Fremden (dann wird euer Team nicht gewertet). Wer zuerst ausscheidet, schaut weiter zu – am besten bis zum Matchende – und geht nicht vorher zurück in die Lobby: Dann wird das ganze Spiel auf einmal ausgewertet.": "– only the party leader enters the key, otherwise you end up on different teams or with strangers (then your team isn't scored). Whoever is eliminated first keeps watching – ideally until the match ends – and doesn't go back to the lobby early: then the whole game is evaluated at once.",
 "Das Leaderboard für Spiel 1 wird in Kürze nachgetragen – das Spiel musste neu gestartet werden. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.": "The leaderboard for game 1 will be added shortly – the game had to be restarted. Don't worry, your placements and kills will still be recorded.",
-"Das Leaderboard für Spiel 2 wird in Kürze nachgetragen. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.": "The leaderboard for game 2 will be added shortly. Don't worry, your placements and kills will still be recorded."
+"Das Leaderboard für Spiel 2 wird in Kürze nachgetragen. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.": "The leaderboard for game 2 will be added shortly. Don't worry, your placements and kills will still be recorded.",
+"🔑 Der Code für Spiel {n} ist da!": "🔑 The code for game {n} is here!",
+"🔑 Der Code ist da!": "🔑 The code is here!",
+"danach": "after",
+"Gleich": "Soon",
+"Nach Spiel {n}": "After game {n}",
+"Spiel {n} startet, sobald das Spiel davor vorbei ist – der Code erscheint dann oben mit Ton.": "Game {n} starts as soon as the previous game is over – the code then appears above with a sound."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

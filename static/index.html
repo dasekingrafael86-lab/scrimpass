@@ -5878,7 +5878,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   // Stand der zuletzt gezeichneten Detailansicht (gesetzt in renderMatchDetail).
   let lastRenderedDetailKey = null;
   function matchDetailKey(data){
-    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeTeamIncomplete ? 1 : 0}|${data.match.matchCodeQualified ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}`;
+    return `${data.match.id}|${data.match.status}|${data.match.playerCount}|${(data.participants || []).length}|${data.match.matchCode ? 1 : 0}|${data.match.matchCodePending ? 1 : 0}|${data.match.matchCodeWaiting ? 1 : 0}|${data.match.matchCodeExpired ? 1 : 0}|${data.match.matchCodeTeamIncomplete ? 1 : 0}|${data.match.matchCodeQualified ? 1 : 0}|${data.match.matchCodeGame || 0}|${data.match.matchCodeStart || ''}|${data.match.matchCodeAt || ''}`;
   }
   async function pollLivePlayerCounts(){
     if(document.hidden || livePollBusy) return;
@@ -6603,7 +6603,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const q = qOf(g);
       return `<button type="button" class="qx-tab ${g.id === sel.id ? 'active' : ''} ${st}" data-qx-game="${g.id}">
         <b>${t('Spiel {n}', {n: g.gameNo})}</b>
-        <small>${st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : tzClock(g.startsAt) + UI_CLOCK_SUFFIX}</small>
+        <small>${st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : g.gameNo === 1 ? tzClock(g.startsAt) + UI_CLOCK_SUFFIX : t('danach')}</small>
         ${q !== (tn.qualifyPerGame || 2) ? `<i>${t('Top {n}', {n: q})}</i>` : ''}
       </button>`;
     };
@@ -6623,8 +6623,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="qx-tabs" role="tablist">${games.map(tabBtn).join('')}</div>
         <div class="qx-game">
           <div class="qx-game-head">
-            <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b><span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span></div>
-            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Kurz verzögert') : t('Startet in {d}', {d: formatStartsIn(sel.startsAt)})}</span>
+            <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b>${sel.gameNo === 1 && st === 'next' ? `<span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span>` : ''}</div>
+            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
             <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
@@ -6869,7 +6869,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const gameBtn = g => {
       const cls = g.id === m.id ? 'current' : (g.status === 'completed' ? 'done' : g.status === 'cancelled' ? 'off' : '');
       const time = new Date(g.startsAt.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'});
-      return `<div class="tn-game ${cls}" data-tn-round="${g.id}">Spiel ${g.gameNo} · ${g.status === 'cancelled' ? 'entfällt' : time + (g.status === 'completed' ? ' ✓' : '')}</div>`;
+      return `<div class="tn-game ${cls}" data-tn-round="${g.id}">Spiel ${g.gameNo} · ${g.status === 'cancelled' ? 'entfällt' : g.status === 'completed' ? '✓' : g.gameNo === 1 && tzTime(g.startsAt).getTime() > Date.now() ? time : 'danach'}</div>`;
     };
     let rows = t.standings || [];
     if(dayIdx !== 'all'){
@@ -7189,7 +7189,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             : 'Dieses Spiel ist ausgewertet — den Gesamtstand findest du im Reiter „Turnier“.')
         : 'Diese Runde ist bereits abgeschlossen.')
       : isLive ? (m.tournament ? 'Dieses Spiel läuft gerade.' : 'Die Runde läuft gerade.')
-      : (m.tournament && m.tournament.started) ? `Spiel ${m.tournament.gameNo} startet um ${startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'})}${UI_CLOCK_SUFFIX}.`
+      : (m.tournament && m.tournament.started) ? t('Spiel {n} startet, sobald das Spiel davor vorbei ist – der Code erscheint dann oben mit Ton.', {n: m.tournament.gameNo})
       : m.registrationClosed ? 'Die Anmeldung ist geschlossen.'
       : m.registrationNotOpen ? t('Die Anmeldung öffnet {d} – 48 Stunden vor dem Start, damit jeder eine faire Chance auf einen Platz hat.', {d: formatCardDate(m.registrationOpensAt)})
       : isQualifier ? t('Eine Anmeldung gilt für alle {n} Spiele dieses Quali-Tags.', {n: m.tournament.games})
@@ -7523,7 +7523,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let currentMatchCode = null;
   let matchCodeTimer = null;
   let lastCodeRefresh = 0;
+  // Signal, wenn ein NEUER Code erscheint (Ton + Hinweis) -- nicht beim bloßen Neuzeichnen.
+  let lastSignalledCode = null;
   function renderMatchCode(m){
+    const codeKey = m.matchCode ? `${m.id}|${m.matchCodeGame || 0}|${m.matchCode}` : null;
+    if(codeKey && codeKey !== lastSignalledCode){
+      if(lastSignalledCode !== null || m.tournament){
+        playMatchSound(true);
+        setTimeout(() => playMatchSound(true), 260);
+        toast(m.matchCodeGame ? t('🔑 Der Code für Spiel {n} ist da!', {n: m.matchCodeGame}) : t('🔑 Der Code ist da!'));
+      }
+    }
+    lastSignalledCode = codeKey || (m.matchCodeIdle ? '' : lastSignalledCode);
     const card = document.getElementById('matchdetail-code-card');
     const value = document.getElementById('matchdetail-code-value');
     const copy = document.getElementById('matchdetail-code-copy');

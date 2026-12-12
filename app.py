@@ -1291,19 +1291,28 @@ def match_code_view(conn, row, accepted, now=None, user_id=None):
 
     target = row
     if row["tournament_id"]:
-        target = None
+        # Turnier: allein der eingetragene Code steuert die Karte. Sie erscheint, sobald der
+        # Admin einen Code einträgt, bleibt MATCH_CODE_SHOW_FOR lang und verschwindet dann
+        # wieder -- bis zum nächsten Code (keine Uhrzeiten, kein "kommt noch"-Dauerzustand).
+        live = []
         for g in tournament_games(conn, row["tournament_id"]):
-            if g["status"] != "open":
+            if g["status"] != "open" or not g["match_code"]:
                 continue
-            if g["match_code"] and now > window(g)[1]:
-                continue
-            target = g
-            break
-        if target is None:
-            out["matchCodeExpired"] = row["status"] == "open" or any(
-                g["status"] == "open" for g in tournament_games(conn, row["tournament_id"]))
+            # frühestens kurz vor dem (geplanten) Start -- ein lange vorher eingetragener Code
+            # bleibt bis dahin verborgen
+            set_at = window(g)[1] - MATCH_CODE_SHOW_FOR
+            if set_at <= now <= set_at + MATCH_CODE_SHOW_FOR:
+                live.append((set_at, g))
+        if not live:
+            out["matchCodeIdle"] = True
             return out
+        set_at, target = max(live, key=lambda x: x[0])
         out["matchCodeGame"] = target["game_no"]
+        out["matchCode"] = target["match_code"]
+        out["matchCodeAt"] = set_at.strftime("%Y-%m-%d %H:%M:%S")
+        out["matchCodeUntil"] = (set_at + MATCH_CODE_SHOW_FOR).strftime("%Y-%m-%d %H:%M:%S")
+        out["matchCodeStart"] = target["starts_at"]
+        return out
     if target["status"] != "open":
         return out
     reveal, until = window(target)
@@ -3285,6 +3294,8 @@ def postpone_round_for_missing_code(conn, round_row):
             "INSERT OR IGNORE INTO round_reminders_sent (round_id, user_id, minutes) "
             "SELECT round_id, user_id, ? FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
             (max(ROUND_REMINDER_MINUTES), g["id"]))
+    if round_row["tournament_id"]:
+        return      # Turniere: keine Uhrzeiten mehr -- die Karte erscheint einfach, sobald der Code da ist
     name = round_display_name(round_row)
     for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                           (round_row["id"],)).fetchall():
@@ -12536,7 +12547,7 @@ def api_admin_match_restart_game(round_id):
         r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
         if not r or r["status"] != "open":
             return jsonify({"error": "Nur ein offenes (noch nicht abgerechnetes) Spiel kann neu gestartet werden."}), 400
-        if parse_iso(r["starts_at"]) > datetime.now(timezone.utc):
+        if not r["tournament_id"] and parse_iso(r["starts_at"]) > datetime.now(timezone.utc):
             return jsonify({"error": "Das Spiel hat noch nicht begonnen."}), 400
         conn.execute("DELETE FROM round_eliminations WHERE round_id = ?", (round_id,))
         conn.execute("DELETE FROM round_lobby_players WHERE round_id = ?", (round_id,))
@@ -12548,8 +12559,13 @@ def api_admin_match_restart_game(round_id):
             (round_id,))
         conn.execute(
             "UPDATE scrim_rounds SET finished_at = NULL, replay_complete = 0, replay_total_players = NULL, "
-            "replay_session_id = NULL, lobby_roster_replays = 0, match_code = COALESCE(?, match_code), match_code_set_at = ? WHERE id = ?",
-            (code, now_iso(), round_id))
+            "replay_session_id = NULL, lobby_roster_replays = 0, lobby_session_id = NULL, "
+            "match_code = ?, match_code_set_at = ? WHERE id = ?",
+            # Turnier ohne neuen Code: Code weg, die Karte verschwindet bis zum neuen Code.
+            (code if (code or r["tournament_id"]) else r["match_code"],
+             now_iso() if (code or not r["tournament_id"]) else None, round_id))
+        if code and r["tournament_id"]:
+            tournament_code_entered(conn, [round_id], notify=False)
         name = round_display_name(r)
         for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                               (round_id,)).fetchall():
@@ -13279,7 +13295,7 @@ def api_admin_tournament_update(tid):
             if codes[g["game_no"] or 1]:
                 new_codes.append(g["id"])
         conn.execute(f"UPDATE scrim_rounds SET {', '.join(sets)} WHERE id = ?", (*args, g["id"]))
-    start_postponed_games_now(conn, new_codes)
+    tournament_code_entered(conn, new_codes)
     # schon ausgewertet? dann Preisgeld-Differenzen nachbuchen
     settle_tournament_if_done(conn, tid)
     conn.commit()
@@ -13299,6 +13315,54 @@ def api_tournament(tid):
     out = tournament_public(conn, trow, include_standings=True)
     conn.close()
     return jsonify({"tournament": out, "me": session.get("user_id")})
+
+
+TOURNAMENT_NEXT_GAME_GAP = timedelta(minutes=40)
+
+
+def tournament_code_entered(conn, round_ids, notify=True):
+    """Turnier: Ein Code wurde eingetragen -- das Spiel beginnt JETZT. Seine Startzeit wird
+    auf jetzt gesetzt (die Zeitfenster für Replays/Client richten sich danach), spätere
+    Spiele ohne Code rücken still nach hinten, damit sie diesem Spiel nicht die Lobby
+    wegnehmen. Die Teilnehmer bekommen eine Benachrichtigung (mit Ton). Committet nicht."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    for rid in round_ids:
+        g = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+        if not g or not g["tournament_id"] or g["status"] != "open" or not g["match_code"]:
+            continue
+        prev = [x for x in tournament_games(conn, g["tournament_id"]) if (x["game_no"] or 1) < (g["game_no"] or 1)
+                and x["status"] != "cancelled"]
+        if prev:
+            under_way = parse_iso(prev[-1]["starts_at"]) <= now      # Spiel davor hat schon begonnen
+        else:
+            under_way = parse_iso(g["starts_at"]) - now <= timedelta(hours=1)
+        if not under_way:
+            continue        # im Voraus eingetragen: der Plan bleibt, der Code erscheint kurz vor dem Start
+        start = now + MATCH_CODE_REVEAL_BEFORE
+        conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code_set_at = ?, postponed_count = 0, "
+                     "held_reason = NULL, held_at = NULL WHERE id = ?",
+                     (start.strftime("%Y-%m-%d %H:%M:%S"), now.strftime("%Y-%m-%d %H:%M:%S"), rid))
+        earliest = start + TOURNAMENT_NEXT_GAME_GAP
+        for later in tournament_games(conn, g["tournament_id"]):
+            if later["status"] != "open" or (later["game_no"] or 1) <= (g["game_no"] or 1) or later["match_code"]:
+                continue
+            if parse_iso(later["starts_at"]) < earliest:
+                conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?",
+                             (earliest.strftime("%Y-%m-%d %H:%M:%S"), later["id"]))
+                reset_after_reschedule(conn, later["id"])
+            earliest = max(earliest, parse_iso(later["starts_at"])) + timedelta(minutes=5)
+        if notify:
+            full = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+            skip = incomplete_team_users(conn, first_game(conn, full)) if (full["team_size"] or 1) > 1 else {}
+            quals = qualified_users(conn, full["tournament_id"]) if round_open_lobby(conn, full) else set()
+            name = round_display_name(full)
+            for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                  (rid,)).fetchall():
+                if p["user_id"] in skip or p["user_id"] in quals:
+                    continue
+                create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",
+                                    "Jetzt auf der Rundenseite kopieren und in Fortnite eingeben – er ist 15 Minuten sichtbar.",
+                                    link=f"round:{rid}")
 
 
 def start_postponed_games_now(conn, round_ids):
@@ -13334,7 +13398,9 @@ def api_admin_matches_set_code(round_id):
     if (code or None) != round_row["match_code"]:
         conn.execute("UPDATE scrim_rounds SET match_code = ?, match_code_set_at = ? WHERE id = ?",
                      (code or None, now_iso() if code else None, round_id))
-        if code:
+        if code and round_row["tournament_id"]:
+            tournament_code_entered(conn, [round_id])
+        elif code:
             start_postponed_games_now(conn, [round_id])
     # Jedes Spiel eines Turniers hat seinen eigenen Schlüssel (wird pro Spiel
     # neu eingetragen) -- nichts wird auf andere Spiele übertragen.
