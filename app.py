@@ -11999,6 +11999,37 @@ def api_admin_reprocess_upload(upload_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/admin/matches/<int:round_id>/epic-overlap", methods=["POST"])
+@admin_required
+def api_admin_epic_overlap(round_id):
+    """Diagnose: welche angemeldeten Spieler kommen mit ihrer hinterlegten Epic-ID in einer
+    Liste von Replay-IDs vor? {"ids": [...]}"""
+    ids = {str(i).lower() for i in ((request.get_json(silent=True) or {}).get("ids") or [])}
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT sp.user_id, sp.team_id, u.username, ec.epic_account_id, ec.display_name, ec.source, ec.verified_at "
+        "FROM scrim_participants sp LEFT JOIN users u ON u.id = sp.user_id "
+        "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+        "WHERE sp.round_id = ? AND sp.status = 'accepted'", (round_id,)).fetchall()
+    conn.close()
+    out = {"participants": len(rows), "withId": 0, "validFormat": 0, "matched": [], "bySource": {}}
+    for r in rows:
+        eid = (r["epic_account_id"] or "").lower()
+        if not eid:
+            continue
+        out["withId"] += 1
+        ok = bool(EPIC_ID_RE.match(eid))
+        out["validFormat"] += ok
+        src = r["source"] or "?"
+        b = out["bySource"].setdefault(src, {"n": 0, "matched": 0, "verified": 0})
+        b["n"] += 1
+        b["verified"] += bool(r["verified_at"])
+        if eid in ids:
+            b["matched"] += 1
+            out["matched"].append({"user": r["username"], "epic": r["display_name"], "source": src})
+    return jsonify(out)
+
+
 @app.route("/api/admin/client-stats")
 @admin_required
 def api_admin_client_stats():
