@@ -11880,6 +11880,44 @@ def recent_users(conn, offset, limit):
     ]
 
 
+@app.route("/api/admin/client-stats")
+@admin_required
+def api_admin_client_stats():
+    """SP-Client-Nutzung: wie viele Clients verbunden sind, wie viele gerade laufen
+    (der Client meldet sich jede Minute), Versionen -- und je offener Runde, wie viele
+    Angemeldete den Client für die Runde aktiviert haben bzw. eine Lobby gemeldet haben."""
+    conn = get_db()
+    now = datetime.now(timezone.utc)
+    ts = lambda d: (now - d).strftime("%Y-%m-%d %H:%M:%S")
+    count = lambda q, *a: conn.execute(q, a).fetchone()["c"]
+    out = {
+        "connected": count("SELECT COUNT(*) AS c FROM client_tokens"),
+        "runningNow": count("SELECT COUNT(*) AS c FROM client_tokens WHERE last_used_at >= ?", ts(timedelta(minutes=5))),
+        "activeToday": count("SELECT COUNT(*) AS c FROM client_tokens WHERE last_used_at >= ?", ts(timedelta(hours=24))),
+        "active7Days": count("SELECT COUNT(*) AS c FROM client_tokens WHERE last_used_at >= ?", ts(timedelta(days=7))),
+        "versions": {r["v"] or "?": r["c"] for r in conn.execute(
+            "SELECT client_version AS v, COUNT(*) AS c FROM client_tokens WHERE last_used_at >= ? GROUP BY client_version",
+            (ts(timedelta(days=7)),)).fetchall()},
+        "rounds": [],
+    }
+    for r in conn.execute("SELECT * FROM scrim_rounds WHERE status = 'open' AND starts_at <= ? ORDER BY starts_at",
+                          ((now + timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),)).fetchall():
+        out["rounds"].append({
+            "id": r["id"], "title": round_display_name(r), "startsAt": r["starts_at"],
+            "players": count("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", r["id"]),
+            "clientActivated": count("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted' "
+                                     "AND checked_in_at IS NOT NULL", r["id"]),
+            "clientRunningNow": count("SELECT COUNT(DISTINCT sp.user_id) AS c FROM scrim_participants sp JOIN client_tokens ct "
+                                      "ON ct.user_id = sp.user_id WHERE sp.round_id = ? AND sp.status = 'accepted' "
+                                      "AND ct.last_used_at >= ?", r["id"], ts(timedelta(minutes=5))),
+            "lobbyReports": count("SELECT COUNT(DISTINCT user_id) AS c FROM client_match_sessions WHERE event_key = ? "
+                                  "AND session_id = COALESCE(?, session_id)", event_key_of(r), r["lobby_session_id"]),
+            "replays": count("SELECT COUNT(*) AS c FROM round_eliminations WHERE round_id = ?", r["id"]),
+        })
+    conn.close()
+    return jsonify(out)
+
+
 @app.route("/api/admin/recent-users")
 @admin_required
 def api_admin_recent_users():
