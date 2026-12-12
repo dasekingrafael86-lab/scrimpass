@@ -6670,7 +6670,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function boardRowsHtml(rows, isTeam){
     return rows.map((r, i) => {
       const badge = boardRowBadge(r);
-      const members = isTeam ? r.entries.map(e => escapeHtml(e.username) + (r.killsKnown ? ` (${e.killsPartial ? '≥' : ''}${(e.kills || []).length})` : '')).join(' · ') : '';
+      const members = isTeam ? r.entries.map(e => {
+        const k = (e.kills || []).length;
+        // "≥0" sagt nichts -- bei unvollständiger Aufzeichnung ohne bisherigen Kill nur den Namen
+        return escapeHtml(e.username) + (r.killsKnown && !(e.killsPartial && !k) ? ` (${e.killsPartial ? '≥' : ''}${k})` : '');
+      }).join(' · ') : '';
       return `
         <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
