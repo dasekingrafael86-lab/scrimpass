@@ -7150,7 +7150,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     renderMatchCode(m);
 
     const replayCard = document.getElementById('matchdetail-replay-card');
-    replayCard.hidden = !(m.joined && m.myStatus === 'accepted' && m.status === 'open' && m.hasStarted);
+    replayCard.hidden = !(((m.joined && m.myStatus === 'accepted') || isAdmin) && m.status === 'open' && m.hasStarted);
     if(replayCard.hidden){
       const st = document.getElementById('matchdetail-replay-status');
       st.hidden = true;
