@@ -911,6 +911,18 @@
   .qx-name small{display:block; font-size:12px; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .qx-kills{flex-shrink:0; text-align:right; font-size:12px; color:var(--text-dim); white-space:nowrap;}
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
+  .qx-row.clickable{cursor:pointer; transition:background .12s;}
+  .qx-row.clickable:hover{background:rgba(124,92,255,0.08);}
+  .qx-badge.prize{color:#fff; background:linear-gradient(135deg,#7c5cff,#4f8bff);}
+  .lbd-modal{position:relative; background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:18px;
+    padding:22px; width:min(460px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow-y:auto; box-shadow:0 24px 60px rgba(0,0,0,0.55);}
+  .lbd-member{padding:12px 14px; border-radius:12px; background:rgba(255,255,255,0.03); border:1px solid var(--border); margin-bottom:10px;}
+  .lbd-member-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;}
+  .lbd-member-head b{font-size:14.5px;}
+  .lbd-member-head span{font-size:12.5px; color:var(--text-dim); white-space:nowrap;}
+  .lbd-line{font-size:13px; color:var(--text-dim); line-height:1.5; display:flex; gap:6px;}
+  .lbd-kills{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
+  .lbd-kills span{font-size:12px; padding:3px 9px; border-radius:999px; background:rgba(124,92,255,0.12); color:var(--text);}
   .qx-badge.inline{display:inline-block; margin-left:6px; padding:2px 7px; font-size:10.5px; vertical-align:2px;}
   .qx-badge{font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; color:#1a1406; background:#f0b429; white-space:nowrap;}
   .qx-empty{display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:34px 20px;}
@@ -5404,6 +5416,13 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="lbd-overlay">
+  <div class="lbd-modal" role="dialog" aria-modal="true" aria-labelledby="lbd-name">
+    <button class="modal-close-x" id="lbd-close" aria-label="Schließen">✕</button>
+    <div id="lbd-body"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="stats-modal-overlay">
   <div class="stats-modal sm-modal" role="dialog" aria-modal="true" aria-labelledby="stats-player-name">
     <button class="modal-close-x" id="stats-modal-close" aria-label="Schließen">✕</button>
@@ -6615,6 +6634,91 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     loadQualifierGame(sel, tn, me, quals, qOf(sel));
   }
 
+  // ---------- Gemeinsames Spiel-Leaderboard (Quali, Runden, Finalspiele) ----------
+  // Teams zusammenfassen (beste Platzierung), Kills je Team und Spieler; ein Klick auf eine
+  // Zeile öffnet das Detail-Fenster (Platzierung, Kills, von wem eliminiert, wen eliminiert).
+  function buildBoardRows(lb, {isTeam, me, qualUsers}){
+    const anyElim = lb.some(e => (e.kills || []).length || e.eliminatedBy || e.eliminatedByEnvironment);
+    const rows = [];
+    lb.forEach(e => {
+      const key = isTeam && e.teamId ? 't' + e.teamId : 'u' + e.userId;
+      let r = rows.find(x => x.key === key);
+      if(!r) rows.push(r = {key, name: isTeam && e.teamName ? e.teamName : e.username, entries: [], place: e.placement,
+                            me: false, qualified: false, pending: !!e.pendingClaim, kills: 0, killsKnown: anyElim, prize: 0});
+      r.entries.push(e);
+      r.kills += Array.isArray(e.kills) ? e.kills.length : 0;
+      r.prize += e.creditsWon || 0;
+      if(e.placement != null && (r.place == null || e.placement < r.place)) r.place = e.placement;
+      if(e.userId === me) r.me = true;
+      if(qualUsers && qualUsers.has(e.userId)) r.qualified = true;
+    });
+    rows.sort((a, b) => (a.place == null) - (b.place == null) || (a.place || 0) - (b.place || 0));
+    return rows;
+  }
+  function boardRowBadge(r){
+    if(r.pointsBadge != null) return `${r.pointsBadge} ${t('Pkt.')}`;
+    if(r.qualified) return `🎟️ ${t('Finale')}`;
+    if(r.prize) return `🪙 ${r.prize} ${t('Tokens')}`;
+    return '';
+  }
+  function boardRowsHtml(rows, isTeam){
+    return rows.map((r, i) => {
+      const badge = boardRowBadge(r);
+      const members = isTeam ? r.entries.map(e => escapeHtml(e.username) + (r.killsKnown ? ` (${(e.kills || []).length})` : '')).join(' · ') : '';
+      return `
+        <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
+          <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
+          <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge && r.killsKnown ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members ? `<small>${members}</small>` : ''}</span>
+          ${r.killsKnown ? `<span class="qx-kills"><b>${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (badge ? `<span class="qx-badge ${r.qualified ? '' : 'prize'}">${badge}</span>` : '')}
+        </div>`;
+    }).join('');
+  }
+  function bindBoardRows(container, rows, ctx){
+    container.querySelectorAll('[data-brow]').forEach(el => el.addEventListener('click', () => openBoardDetail(rows[parseInt(el.dataset.brow, 10)], ctx)));
+  }
+  function openBoardDetail(r, ctx){
+    if(!r) return;
+    const placeLabel = r.place == null ? t('Keine Platzierung') : (PLACE_LABELS[r.place] || t('{n}. Platz', {n: r.place}));
+    const extra = ctx && ctx.extra ? ctx.extra(r) : null;
+    const tiles = [
+      [t('Platzierung'), r.place == null ? '–' : r.place],
+      [t('Kills'), r.killsKnown ? r.kills : '–'],
+    ];
+    if(extra) tiles.push(extra);
+    else if(r.pointsBadge != null) tiles.push([t('Punkte'), r.pointsBadge]);
+    else if(r.qualified) tiles.push([t('Finale'), '🎟️']);
+    else if(r.prize) tiles.push([t('Tokens'), r.prize]);
+    const member = e => {
+      const kills = e.kills || [];
+      const out = e.eliminatedBy ? `💀 <span>${t('Eliminiert von')} <b>${escapeHtml(e.eliminatedBy)}</b></span>`
+        : e.eliminatedByEnvironment ? `🌪️ <span>${t('Sturm, Fallschaden oder selbst ausgeschieden')}</span>`
+        : r.place === 1 ? `🏆 <span>${t('Nicht eliminiert – Sieger')}</span>`
+        : r.killsKnown ? `❔ <span>${t('Kein Ausscheiden in der Aufzeichnung')}</span>` : '';
+      return `<div class="lbd-member">
+          <div class="lbd-member-head"><b>${escapeHtml(e.username || '')}</b><span>${r.killsKnown ? (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
+          ${out ? `<div class="lbd-line">${out}</div>` : ''}
+          ${kills.length ? `<div class="lbd-kills">${kills.map(k => `<span>🎯 ${escapeHtml(k)}</span>`).join('')}</div>` : ''}
+        </div>`;
+    };
+    document.getElementById('lbd-body').innerHTML = `
+      <div class="elim-drawer-head">
+        <div class="md-lb-place">${placeBadgeContent(r.place)}</div>
+        <div><div class="elim-drawer-name" id="lbd-name">${escapeHtml(r.name || '')}</div>
+          <div class="elim-drawer-sub">${escapeHtml(placeLabel)}${ctx && ctx.gameLabel ? ' · ' + escapeHtml(ctx.gameLabel) : ''}</div></div>
+      </div>
+      <div class="elim-drawer-stats" style="grid-template-columns:repeat(${tiles.length}, 1fr);">
+        ${tiles.map(([l, v]) => `<div class="elim-drawer-stat"><div class="elim-drawer-stat-label">${l}</div><div class="elim-drawer-stat-value">${v}</div></div>`).join('')}
+      </div>
+      <div class="elim-drawer-label">${(r.entries || []).length > 1 ? t('Spieler') : t('Details')}</div>
+      ${(r.entries || []).map(member).join('') || `<div class="elim-drawer-empty">${t('Keine Eliminierungsdaten verfügbar.')}</div>`}
+      ${r.killsKnown ? '' : `<div class="elim-drawer-empty">${t('Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.')}</div>`}`;
+    document.getElementById('lbd-overlay').classList.add('open');
+  }
+  function closeBoardDetail(){ document.getElementById('lbd-overlay').classList.remove('open'); }
+  document.getElementById('lbd-close').addEventListener('click', closeBoardDetail);
+  document.getElementById('lbd-overlay').addEventListener('click', e => { if(e.target.id === 'lbd-overlay') closeBoardDetail(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeBoardDetail(); });
+
   async function loadQualifierGame(g, tn, me, quals, q){
     const box = document.getElementById('qx-lb');
     const isTeam = (tn.teamSize || 1) > 1;
@@ -6629,23 +6733,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
         return;
       }
-      // Kills nur zeigen, wenn für das Spiel eine Aufzeichnung (Eliminierungen) vorliegt
-      const anyElim = lb.some(e => (e.kills || []).length || e.eliminatedBy || e.eliminatedByEnvironment);
-      // Teams zusammenfassen (beste Platzierung), sonst je Spieler
-      const rows = [];
-      lb.forEach(e => {
-        const key = isTeam && e.teamId ? 't' + e.teamId : 'u' + e.userId;
-        let r = rows.find(x => x.key === key);
-        if(!r) rows.push(r = {key, name: isTeam && e.teamName ? e.teamName : e.username, members: [], place: e.placement, me: false, qualified: false, pending: !!e.pendingClaim, kills: 0, killsKnown: false});
-        const k = Array.isArray(e.kills) ? e.kills.length : 0;
-        if(anyElim && Array.isArray(e.kills)) r.killsKnown = true;
-        r.kills += k;
-        r.members.push(isTeam && anyElim ? `${e.username} (${k})` : e.username);
-        if(e.placement != null && (r.place == null || e.placement < r.place)) r.place = e.placement;
-        if(e.userId === me) r.me = true;
-        if(qualUsers.has(e.userId)) r.qualified = true;
-      });
-      rows.sort((a, b) => (a.place == null) - (b.place == null) || (a.place || 0) - (b.place || 0));
+      const rows = buildBoardRows(lb, {isTeam, me, qualUsers});
       const myRow = rows.find(r => r.me);
       const myE = data && data.myLeaderboardEntry;
       const mine = myRow ? `<div class="qx-mine">
@@ -6661,12 +6749,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           </div>
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
-      box.innerHTML = mine + rows.map(r => `
-        <div class="qx-row ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}">
-          <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
-          <span class="qx-name"><b>${escapeHtml(r.name || '')}${r.qualified ? ` <span class="qx-badge inline">🎟️ ${t('Finale')}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : isTeam ? `<small>${r.members.map(escapeHtml).join(' · ')}</small>` : ''}</span>
-          ${r.killsKnown ? `<span class="qx-kills"><b>${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (r.qualified ? `<span class="qx-badge">🎟️ ${t('Finale')}</span>` : '')}
-        </div>`).join('');
+      box.innerHTML = mine + boardRowsHtml(rows, isTeam);
+      bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
     };
     const cached = qGameCache[g.id];
     if(cached && Date.now() - cached.at < 20000){ render(cached.data); return; }
@@ -6776,7 +6860,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const g = games.find(x => x.gameNo === gv);
       const res = rows.map(r => ({r, x: (r.games || {})[gv]})).filter(o => o.x && (o.x.placement || o.x.kills));
       res.sort((a, b) => (a.x.placement == null) - (b.x.placement == null) || (a.x.placement || 0) - (b.x.placement || 0) || (b.x.points || 0) - (a.x.points || 0));
-      gameTable = res.length ? `<div class="tn-table-wrap"><table class="tn-table">
+      gameTable = res.length ? `<div id="tn-game-board" data-game-id="${g ? g.id : ''}" data-game-no="${gv}"></div>
+          ${g && g.status === 'open' ? `<p class="tn-sub" style="margin-top:12px;">⏳ ${window.t('Spiel {n} wird noch ausgewertet – die Punkte sind vorläufig.', {n: gv})}</p>` : ''}
+          <template data-old-table><div class="tn-table-wrap"><table class="tn-table">
           <thead><tr><th>${window.t('PLATZ')}</th><th>${isTeam ? window.t('TEAM') : window.t('SPIELER')}</th><th class="num">${window.t('KILLS')}</th><th class="num">${window.t('PUNKTE')}</th></tr></thead>
           <tbody>${res.map(({r, x}) => `
             <tr class="${(r.userId ? r.userId === me : (r.members || []).some(mm => mm.userId === me)) ? 'me' : ''}">
@@ -6784,8 +6870,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
               <td>${escapeHtml(r.username || (isTeam ? 'Team' : 'Spieler'))}${isTeam ? `<small class="tn-members">${(r.members || []).map(mm => escapeHtml(mm.username || 'Spieler')).join(' · ')}</small>` : ''}</td>
               <td class="num">${x.kills || 0}</td>
               <td class="num tn-total">${x.points || 0}</td>
-            </tr>`).join('')}</tbody></table></div>
-          ${g && g.status === 'open' ? `<p class="tn-sub" style="margin-top:12px;">⏳ ${window.t('Spiel {n} wird noch ausgewertet – die Punkte sind vorläufig.', {n: gv})}</p>` : ''}`
+            </tr>`).join('')}</tbody></table></div></template>`
         : `<div class="tn-game-empty">${g && g.status === 'completed' ? window.t('Für dieses Spiel sind keine Ergebnisse erfasst.') : window.t('Spiel {n} wurde noch nicht gespielt – die Ergebnisse erscheinen hier nach dem Spiel.', {n: gv})}</div>`;
     }
     // Spiele, die schon Ergebnisse zeigen, aber noch nicht ausgewertet sind: Stand dort vorläufig
@@ -6858,6 +6943,25 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
         ${Object.keys(pp).length > 21 ? `<button class="tn-more-btn" data-tn-more>${tnShowAllPoints ? 'Weniger anzeigen' : 'Alle Plätze anzeigen'}</button>` : ''}
       </div>`;
+    const gb = document.getElementById('tn-game-board');
+    if(gb){
+      // Einzelnes Finalspiel: Leaderboard wie im Quali (Kills je Spieler, Klick = Details), Punkte als Abzeichen
+      const ptsOf = {};
+      rows.forEach(r => { const x = (r.games || {})[gv]; if(x) (r.members || [{userId: r.userId}]).forEach(mm => { ptsOf[mm.userId] = x.points || 0; }); });
+      const fill = d => {
+        if(document.getElementById('tn-game-board') !== gb) return;
+        const brows = buildBoardRows((d && d.leaderboard) || [], {isTeam, me});
+        brows.forEach(br => { const u = br.entries.find(e => ptsOf[e.userId] != null); if(u) br.pointsBadge = ptsOf[u.userId]; br.prize = 0; });
+        if(!brows.length){ gb.innerHTML = gb.parentElement.querySelector('template[data-old-table]').innerHTML; return; }
+        gb.innerHTML = boardRowsHtml(brows, isTeam);
+        bindBoardRows(gb, brows, {gameLabel: window.t('Spiel {n}', {n: gv})});
+      };
+      const gid = gb.dataset.gameId;
+      const cachedG = qGameCache[gid];
+      if(cachedG && cachedG.data) fill(cachedG.data);
+      else gb.innerHTML = `<div class="qx-empty"><span>⏳</span><b>${window.t('Leaderboard wird geladen …')}</b></div>`;
+      fetch(`/api/matches/${gid}`).then(r => r.ok ? r.json() : null).then(d => { if(d){ qGameCache[gid] = {at: Date.now(), data: d}; fill(d); } }).catch(() => {});
+    }
     document.querySelectorAll('[data-tn-gameview]').forEach(el => el.addEventListener('click', () => {
       tnGameView = el.dataset.tnGameview ? {tid: t.id, gameNo: parseInt(el.dataset.tnGameview, 10)} : null;
       drawTournament(data, m);
@@ -7183,7 +7287,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       `;
       myPlacementWrap.querySelector('.md-my-placement').addEventListener('click', ev => {
         if(ev.target.closest('.md-issue-actions')) return;
-        openElimDrawer(e);
+        const own = buildBoardRows(currentLeaderboard || [], {isTeam: (m.teamSize || 1) > 1, me: currentUserId}).find(r => r.me);
+        if(own) openBoardDetail(own, {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || '')});
+        else openElimDrawer(e);
       });
       myPlacementWrap.querySelector('[data-issue-profile]')?.addEventListener('click', () => {
         showView('profile');
@@ -7269,21 +7375,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } else if(leaderboard.length === 0){
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
-      lbWrap.innerHTML = leaderboard.map(e => `
-        <div class="md-lb-row clickable ${e.placement===1?'top1':''}" data-lb-user-id="${escapeHtml(e.userId)}">
-          <div class="md-lb-place">${placeBadgeContent(e.placement)}</div>
-          <div class="md-lb-name">${escapeHtml(e.username)}</div>
-          ${e.userId === (myLeaderboardEntry && myLeaderboardEntry.userId) ? ownIssueHint(e, m, false) : (e.pendingClaim ? `<div class="md-lb-pending">⏳ <span>${t('Epic-Konto – Zuordnung ausstehend')}</span></div>` : e.epicMismatch ? `<div class="md-lb-mismatch">⚠️ <span>Spieler-ID nicht zugeordnet</span></div>` : (e.placement == null ? `<div class="md-lb-pending">Keine Platzierung gefunden</div>` : ''))}
-          ${e.creditsWon ? `<div class="md-lb-credits"><span class="credit-icon"></span> ${e.creditsWon}</div>` : ''}
-          <span class="md-lb-chevron">→</span>
-        </div>
-      `).join('');
-      lbWrap.querySelectorAll('.md-lb-row').forEach(rowEl => {
-        rowEl.addEventListener('click', () => {
-          const entry = currentLeaderboard.find(x => String(x.userId) === rowEl.dataset.lbUserId);
-          if(entry) openElimDrawer(entry);
-        });
-      });
+      const boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
+      lbWrap.innerHTML = boardRowsHtml(boardRows, (m.teamSize || 1) > 1);
+      bindBoardRows(lbWrap, boardRows, {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || '')});
     }
 
     const btn = document.getElementById('matchdetail-join-btn');

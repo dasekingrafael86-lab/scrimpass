@@ -1708,7 +1708,15 @@ window.SP_I18N_EN = {
 "1 Kill": "1 Kill",
 "{n} Kills": "{n} Kills",
 "Kill": "Kill",
-"Kills": "Kills"
+"Kills": "Kills",
+"Details ansehen": "View details",
+"Pkt.": "pts",
+"{n}. Platz": "{n}. place",
+"Keine Platzierung": "No placement",
+"Sturm, Fallschaden oder selbst ausgeschieden": "Storm, fall damage or self-eliminated",
+"Nicht eliminiert – Sieger": "Not eliminated – winner",
+"Kein Ausscheiden in der Aufzeichnung": "No elimination in the recording",
+"Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.": "There's no recording for this game – kills are unknown."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
