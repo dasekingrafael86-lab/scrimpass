@@ -1817,3 +1817,8 @@ Du bist schon fürs Finale qualifiziert 🎉 – die restlichen Spiele spielst d
 Replay jetzt hochladen ||| Upload replay now
 
 Duo/Trio: Bildet zuerst in Fortnite eine Party – nur der Party-Leader gibt den Schlüssel ein, sonst landet ihr in verschiedenen Teams. Wer zuerst ausscheidet, schaut weiter zu – am besten bis zum Matchende – und geht nicht vorher zurück in die Lobby: Dann wird das ganze Spiel auf einmal ausgewertet. ||| Duo/Trio: form a party in Fortnite first – only the party leader enters the key, otherwise you end up on different teams. Whoever is eliminated first keeps watching – ideally until the match ends – and doesn't go back to the lobby early: then the whole game is evaluated at once.
+Kurz verzögert ||| Slightly delayed
+Das Spiel davor dauert etwas länger – Start spätestens {s}. Der Code erscheint genau hier, sobald es losgeht. ||| The previous game is running a bit longer – starts by {s} at the latest. The code shows up right here as soon as it begins.
+Kleine Verzögerung – das Spiel davor läuft noch. Der Code erscheint genau hier, sobald es losgeht. ||| Short delay – the previous game is still running. The code shows up right here as soon as it begins.
+Kleine Verzögerung – der Code erscheint genau hier, sobald es losgeht. ||| Short delay – the code shows up right here as soon as it begins.
+gleich ||| soon

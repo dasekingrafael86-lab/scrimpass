@@ -6547,7 +6547,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
     const sel = games.find(g => g.id === tnQGame.id) || games[0];
     const now = Date.now();
-    const stateOf = g => g.status === 'completed' ? 'done' : tzTime(g.startsAt).getTime() <= now ? 'live' : 'next';
+    // Startzeit vorbei, aber noch kein Code (Spiel davor dauert länger): "gleich" statt "läuft"
+    const stateOf = g => g.status === 'completed' ? 'done' : tzTime(g.startsAt).getTime() <= now ? (g.hasCode === false ? 'soon' : 'live') : 'next';
     const word = isTeam ? t('Duos') : t('Spieler');
     const dayNo = card.series && card.series.dayNo;
     const statusBanner = mine
@@ -6562,7 +6563,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const q = qOf(g);
       return `<button type="button" class="qx-tab ${g.id === sel.id ? 'active' : ''} ${st}" data-qx-game="${g.id}">
         <b>${t('Spiel {n}', {n: g.gameNo})}</b>
-        <small>${st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : tzClock(g.startsAt) + UI_CLOCK_SUFFIX}</small>
+        <small>${st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : tzClock(g.startsAt) + UI_CLOCK_SUFFIX}</small>
         ${q !== (tn.qualifyPerGame || 2) ? `<i>${t('Top {n}', {n: q})}</i>` : ''}
       </button>`;
     };
@@ -6583,7 +6584,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="qx-game">
           <div class="qx-game-head">
             <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b><span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span></div>
-            <span class="qx-state ${st}">${st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : t('Startet in {d}', {d: formatStartsIn(sel.startsAt)})}</span>
+            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Kurz verzögert') : t('Startet in {d}', {d: formatStartsIn(sel.startsAt)})}</span>
             <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
@@ -7372,9 +7373,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       state.textContent = 'Abgelaufen';
       value.textContent = 'Das Spiel läuft bereits – der Code ist nicht mehr verfügbar';
     } else if(m.matchCodeWaiting){
-      state.textContent = m.matchCodePostponed ? 'Verschoben' : 'Kommt noch';
+      const overdue = m.matchCodeStart && new Date(m.matchCodeStart.replace(' ', 'T') + 'Z') <= new Date();
+      const laterGame = m.matchCodeGame && m.matchCodeGame > 1;
+      state.textContent = m.matchCodePostponed || overdue ? t('Kurz verzögert') : 'Kommt noch';
       value.textContent = m.matchCodePostponed
-        ? `Verschoben – neuer Start ${startLabel}. Der Code erscheint genau hier.`
+        ? (laterGame ? t('Das Spiel davor dauert etwas länger – Start spätestens {s}. Der Code erscheint genau hier, sobald es losgeht.', {s: startLabel})
+                     : `Verschoben – neuer Start ${startLabel}. Der Code erscheint genau hier.`)
+        : overdue
+        ? (laterGame ? t('Kleine Verzögerung – das Spiel davor läuft noch. Der Code erscheint genau hier, sobald es losgeht.')
+                     : t('Kleine Verzögerung – der Code erscheint genau hier, sobald es losgeht.'))
         : 'Der Code erscheint genau hier – kurz vor Start';
     } else if(m.matchCodePending){
       state.textContent = 'Gesperrt';

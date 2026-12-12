@@ -4737,7 +4737,7 @@ def test_full_tournament_lifecycle(app_module, client):
     # 29 Minuten sind vergangen (-29) und beide Spiele wurden um 30 Minuten verschoben (+30)
     shift = [(datetime.strptime(b, FMT) - datetime.strptime(a, FMT)).total_seconds() for a, b in zip(before, after)]
     assert status(ids[2]) == "open" and shift == [60, 60]
-    assert any(x.startswith("Nosam Turnier · Spiel 3 verschoben") for x in _titles(app_module, "p1"))
+    assert any(x.startswith("Nosam Turnier · Spiel 3: kleine Verzögerung") for x in _titles(app_module, "p1"))
     d = detail(ids[2])
     assert d["matchCodeGame"] == 3 and d["matchCodeWaiting"] is True and d["matchCodePostponed"] is True
     assert card()["phase"] == "live"
@@ -8655,3 +8655,22 @@ def test_admin_can_make_a_round_free_after_signups_and_refunds_the_fee(app_modul
     rows = all_rows(app_module, "SELECT user_id, entry_paid FROM scrim_participants WHERE round_id=?", rid)
     assert {r["user_id"]: r["entry_paid"] for r in rows} == {"fr_paid": 1, "fr_free": 1}
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE title LIKE '%ist jetzt gratis'")["c"] == 2
+
+
+def test_code_entered_after_an_auto_postpone_starts_the_game_right_away(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["dl1", "dl2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    # Spiel 2 wurde mangels Code um 30 Min verschoben (jetzt in 25 Min), Spiel 3 entsprechend
+    conn.execute("UPDATE scrim_rounds SET match_code = NULL, match_code_set_at = NULL, postponed_count = 1, starts_at = ? WHERE id = ?",
+                 (iso(timedelta(minutes=25)), ids[1]))
+    conn.execute("UPDATE scrim_rounds SET match_code = NULL, starts_at = ? WHERE id = ?", (iso(timedelta(minutes=60)), ids[2]))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "NOW2"}).status_code == 200
+    start2 = app_module.parse_iso(db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", ids[1])["starts_at"])
+    start3 = app_module.parse_iso(db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", ids[2])["starts_at"])
+    now = datetime.now(timezone.utc)
+    assert timedelta(minutes=1) <= start2 - now <= timedelta(minutes=3)       # geht jetzt los (Code sofort sichtbar)
+    assert timedelta(minutes=33) <= start3 - now <= timedelta(minutes=38)     # Abstand bleibt, rückt mit nach vorn
+    login_as(client, "dl1")
+    assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "NOW2"

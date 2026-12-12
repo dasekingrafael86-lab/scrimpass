@@ -1183,7 +1183,8 @@ def tournament_public(conn, trow, include_standings=False):
         "prizes": tournament_prizes(trow), "prizePool": tournament_prize_pool(conn, trow),
         "gameWinPrize": game_win_prize(trow),
         "settled": bool(trow["settled_at"]),
-        "rounds": [{"id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"]} for g in games],
+        "rounds": [{"id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"],
+                    "hasCode": bool(g["match_code"]), "postponed": bool(g["postponed_count"])} for g in games],
         "teamSize": (games[0]["team_size"] or 1) if games else 1,
         "reload": is_reload(games[0]) if games else False,
         **tournament_format_fields(conn, trow),
@@ -3269,9 +3270,13 @@ def postpone_round_for_missing_code(conn, round_row):
     name = round_display_name(round_row)
     for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                           (round_row["id"],)).fetchall():
-        create_notification(conn, p["user_id"], "match_postponed", f"{name} verschoben",
-                            "Der Match-Schlüssel ist noch nicht da – der Start verschiebt sich um 30 Minuten. "
-                            "Der Schlüssel erscheint auf der Rundenseite.", link=f"round:{round_row['id']}")
+        later_game = bool(round_row["tournament_id"]) and (round_row["game_no"] or 1) > 1
+        create_notification(conn, p["user_id"], "match_postponed", f"{name}: kleine Verzögerung" if later_game else f"{name} verschoben",
+                            ("Das Spiel davor dauert etwas länger – dieses Spiel startet später. Sobald es losgeht, "
+                             "erscheint der Code auf der Rundenseite (spätestens in 30 Minuten)."
+                             if later_game else
+                             "Der Match-Schlüssel ist noch nicht da – der Start verschiebt sich um bis zu 30 Minuten. "
+                             "Der Schlüssel erscheint auf der Rundenseite, sobald es losgeht."), link=f"round:{round_row['id']}")
 
 
 def refund_round_entries(conn, round_id, user_ids=None):
@@ -13016,6 +13021,13 @@ def api_admin_matches_set_code(round_id):
     if (code or None) != round_row["match_code"]:
         conn.execute("UPDATE scrim_rounds SET match_code = ?, match_code_set_at = ? WHERE id = ?",
                      (code or None, now_iso() if code else None, round_id))
+        full = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        go = datetime.now(timezone.utc) + MATCH_CODE_REVEAL_BEFORE
+        if code and full["status"] == "open" and (full["postponed_count"] or 0) > 0 and parse_iso(full["starts_at"]) > go:
+            # Wegen fehlendem Code automatisch verschoben, jetzt ist er da: sofort los statt bis
+            # zum verschobenen Termin zu warten (Folgespiele rücken mit wieder nach vorn).
+            reschedule_from(conn, full, go.replace(microsecond=0), notify=False)
+            conn.execute("UPDATE scrim_rounds SET match_code_set_at = ? WHERE id = ?", (now_iso(), round_id))
     # Jedes Spiel eines Turniers hat seinen eigenen Schlüssel (wird pro Spiel
     # neu eingetragen) -- nichts wird auf andere Spiele übertragen.
     conn.commit()
