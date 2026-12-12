@@ -10820,6 +10820,9 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             # kurzen Spieler-Replay ist sie zu niedrig und würde ein Matchende vortäuschen.
             (None if total_estimated and not trusted else total_players, 1 if complete else 0, int(length_ms),
              replay_sid, round_id))
+        if complete and trusted and not round_row["lobby_session_id"] and overflow_possible(conn, round_row):
+            # Admin-Replay bis zum Matchende (z. B. vom Host): das IST die Hauptlobby.
+            conn.execute("UPDATE scrim_rounds SET lobby_session_id = ? WHERE id = ?", ("admin-replay", round_id))
         if not complete and team_size > 1 and team_replay_complete(conn, round_id):
             # Duo/Trio: Hochlader hat bis zum Matchende zugeschaut -> deckt alle Teams ab.
             conn.execute("UPDATE scrim_rounds SET replay_complete = 1 WHERE id = ?", (round_id,))
@@ -11976,6 +11979,24 @@ def api_admin_parsed_replay(round_id):
             conn.close()
     return jsonify({"status": status, "detail": detail, "complete": bool(row and row["replay_complete"]),
                     "totalPlayers": row["replay_total_players"] if row else None})
+
+
+@app.route("/api/admin/replay-uploads/<int:upload_id>/reprocess", methods=["POST"])
+@admin_required
+def api_admin_reprocess_upload(upload_id):
+    """Gespeicherten Web-Upload erneut auswerten (z. B. nach einem Parser-Update)."""
+    conn = get_db()
+    row = conn.execute("SELECT * FROM manual_replay_uploads WHERE id = ?", (upload_id,)).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"error": "Upload nicht gefunden."}), 404
+    path = MANUAL_REPLAYS_DIR / row["stored_path"]
+    if not path.exists():
+        return jsonify({"error": "Datei nicht mehr vorhanden."}), 404
+    _set_manual_upload_status(upload_id, "pending", None)
+    enqueue_replay(row["round_id"], path, row["user_id"], manual_upload_id=upload_id,
+                   received_at=parse_iso(row["uploaded_at"]) if row["uploaded_at"] else None)
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/client-stats")
