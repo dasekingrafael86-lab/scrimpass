@@ -11882,6 +11882,46 @@ def recent_users(conn, offset, limit):
     ]
 
 
+@app.route("/api/admin/tournaments/<int:tid>/actual-times", methods=["POST"])
+@admin_required
+def api_admin_tournament_actual_times(tid):
+    """Korrektur während/nach dem Turnier: tatsächliche Startzeiten (auch in der
+    Vergangenheit) und Codes je Spiel eintragen, z. B. nach Neustarts und
+    Verzögerungen. Setzt automatische Verschiebungen zurück, benachrichtigt niemanden.
+    {"games": {"1": {"startsAt": "YYYY-MM-DD HH:MM:SS" (UTC), "code": "..."}, ...}}"""
+    data = request.get_json(silent=True) or {}
+    games_in = data.get("games") or {}
+    with _write_lock:
+        conn = get_db()
+        games = {g["game_no"]: g for g in tournament_games(conn, tid)}
+        if not games:
+            conn.close()
+            return jsonify({"error": "Turnier nicht gefunden."}), 404
+        try:
+            for no, spec in games_in.items():
+                g = games.get(int(no))
+                if not g or g["status"] != "open":
+                    continue
+                start = parse_iso(spec["startsAt"]) if spec.get("startsAt") else parse_iso(g["starts_at"])
+                sets = ["starts_at = ?", "postponed_count = 0", "held_reason = NULL", "held_at = NULL"]
+                args = [start.strftime("%Y-%m-%d %H:%M:%S")]
+                if "code" in spec:
+                    code = (spec.get("code") or "").strip() or None
+                    sets += ["match_code = ?", "match_code_set_at = ?"]
+                    args += [code, (start - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S") if code else None]
+                conn.execute(f"UPDATE scrim_rounds SET {', '.join(sets)} WHERE id = ?", (*args, g["id"]))
+                _live_lb_cache.pop(g["id"], None)
+        except (ValueError, TypeError, KeyError):
+            conn.close()
+            return jsonify({"error": "Ungültige Zeit."}), 400
+        g1 = tournament_games(conn, tid)[0]
+        apply_event_sessions(conn, g1)
+        conn.commit()
+        out = [{"gameNo": g["game_no"], "startsAt": g["starts_at"], "code": g["match_code"]} for g in tournament_games(conn, tid)]
+        conn.close()
+    return jsonify({"ok": True, "games": out})
+
+
 @app.route("/api/admin/client-stats")
 @admin_required
 def api_admin_client_stats():

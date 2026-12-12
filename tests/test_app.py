@@ -8787,3 +8787,16 @@ def test_live_leaderboard_only_lists_teams_that_are_out(app_module, client):
     c.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), rid)); c.commit()
     assert out() == {"a", "b", "c", "d", "e", "f"}
     c.close()
+
+
+def test_admin_can_set_actual_past_start_times_and_codes(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["at1", "at2"])
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/tournaments/{t['id']}/actual-times", json={"games": {
+        "1": {"startsAt": iso(timedelta(minutes=-60)), "code": "AAA1"},
+        "2": {"startsAt": iso(timedelta(minutes=-25)), "code": "BBB2"},
+        "3": {"startsAt": iso(timedelta(minutes=10))}}})
+    assert res.status_code == 200, res.get_json()
+    g = {r["game_no"]: r for r in all_rows(app_module, "SELECT * FROM scrim_rounds WHERE tournament_id=?", t["id"])}
+    assert g[1]["match_code"] == "AAA1" and g[2]["match_code"] == "BBB2" and g[1]["postponed_count"] == 0
+    assert app_module.parse_iso(g[2]["starts_at"]) < datetime.now(timezone.utc)
