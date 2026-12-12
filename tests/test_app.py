@@ -8704,3 +8704,18 @@ def test_tournament_code_reaches_exactly_the_complete_duos_of_that_tournament(ap
     login_as(client, "dee")                                                       # nicht angemeldet
     assert client.get(f"/api/matches/{g1}").get_json()["match"]["matchCode"] is None
     assert db_one(app_module, "SELECT match_code FROM scrim_rounds WHERE id=?", h1)["match_code"] is None   # anderer Quali-Tag
+
+
+def test_kills_from_a_partial_replay_are_marked_as_minimum(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # Nur e lädt hoch und verlässt sofort: c hat 2 Kills, lebt aber am Ende der Aufzeichnung noch
+    parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [_ev(5, 3, 50), _ev(6, 3, 60)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), rid))
+    conn.commit(); conn.close()
+    login_as(client, "e")
+    client.get("/api/matches")
+    lb = {x["userId"]: x for x in client.get(f"/api/matches/{rid}").get_json()["leaderboard"]}
+    assert len(lb["c"]["kills"]) == 2 and lb["c"]["killsPartial"] is True       # "mindestens 2"
+    assert lb["e"]["killsPartial"] is False                                     # ausgeschieden -> vollständig

@@ -6646,6 +6646,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(!r) rows.push(r = {key, name: isTeam && e.teamName ? e.teamName : e.username, entries: [], place: e.placement,
                             me: false, qualified: false, pending: !!e.pendingClaim, kills: 0, killsKnown: anyElim, prize: 0});
       r.entries.push(e);
+      if(e.killsPartial) r.partial = true;
       r.kills += Array.isArray(e.kills) ? e.kills.length : 0;
       r.prize += e.creditsWon || 0;
       if(e.placement != null && (r.place == null || e.placement < r.place)) r.place = e.placement;
@@ -6664,12 +6665,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function boardRowsHtml(rows, isTeam){
     return rows.map((r, i) => {
       const badge = boardRowBadge(r);
-      const members = isTeam ? r.entries.map(e => escapeHtml(e.username) + (r.killsKnown ? ` (${(e.kills || []).length})` : '')).join(' · ') : '';
+      const members = isTeam ? r.entries.map(e => escapeHtml(e.username) + (r.killsKnown ? ` (${e.killsPartial ? '≥' : ''}${(e.kills || []).length})` : '')).join(' · ') : '';
       return `
         <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
           <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge && r.killsKnown ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members ? `<small>${members}</small>` : ''}</span>
-          ${r.killsKnown ? `<span class="qx-kills"><b>${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (badge ? `<span class="qx-badge ${r.qualified ? '' : 'prize'}">${badge}</span>` : '')}
+          ${r.killsKnown ? `<span class="qx-kills" ${r.partial ? `title="${t('Mindestens – die Aufzeichnung endet, bevor das Team ausschied')}"` : ''}><b>${r.partial ? '≥' : ''}${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (badge ? `<span class="qx-badge ${r.qualified ? '' : 'prize'}">${badge}</span>` : '')}
         </div>`;
     }).join('');
   }
@@ -6682,7 +6683,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const extra = ctx && ctx.extra ? ctx.extra(r) : null;
     const tiles = [
       [t('Platzierung'), r.place == null ? '–' : r.place],
-      [t('Kills'), r.killsKnown ? r.kills : '–'],
+      [t('Kills'), r.killsKnown ? (r.partial ? '≥' : '') + r.kills : '–'],
     ];
     if(extra) tiles.push(extra);
     else if(r.pointsBadge != null) tiles.push([t('Punkte'), r.pointsBadge]);
@@ -6693,9 +6694,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const out = e.eliminatedBy ? `💀 <span>${t('Eliminiert von')} <b>${escapeHtml(e.eliminatedBy)}</b></span>`
         : e.eliminatedByEnvironment ? `🌪️ <span>${t('Sturm, Fallschaden oder selbst ausgeschieden')}</span>`
         : r.place === 1 ? `🏆 <span>${t('Nicht eliminiert – Sieger')}</span>`
+        : e.killsPartial ? `⏱️ <span>${t('Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).')}</span>`
         : r.killsKnown ? `❔ <span>${t('Kein Ausscheiden in der Aufzeichnung')}</span>` : '';
       return `<div class="lbd-member">
-          <div class="lbd-member-head"><b>${escapeHtml(e.username || '')}</b><span>${r.killsKnown ? (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
+          <div class="lbd-member-head"><b>${escapeHtml(e.username || '')}</b><span>${r.killsKnown ? (e.killsPartial ? t('mind.') + ' ' : '') + (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
           ${out ? `<div class="lbd-line">${out}</div>` : ''}
           ${kills.length ? `<div class="lbd-kills">${kills.map(k => `<span>🎯 ${escapeHtml(k)}</span>`).join('')}</div>` : ''}
         </div>`;

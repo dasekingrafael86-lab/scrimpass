@@ -6775,6 +6775,10 @@ def api_match_detail_player(round_id):
                 # ausgeschieden, aber ohne Gegner: Sturm, Fallschaden oder selbst
                 "eliminatedByEnvironment": bool(my_epic and my_epic in eliminated_by_epic and not eliminator_epic),
                 "kills": [epic_display_name(k) for k in kill_epics],
+                # Aufzeichnung endet, bevor dieser Spieler ausschied (und er hat nicht gewonnen):
+                # spätere Kills fehlen -- die Zahl ist "mindestens".
+                "killsPartial": bool(elimination_rows and not row["replay_complete"] and my_epic
+                                     and my_epic not in eliminated_by_epic and e["placement"] != 1),
             })
 
         if row["tournament_id"] and round_open_lobby(conn, row):
