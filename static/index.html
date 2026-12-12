@@ -912,6 +912,8 @@
   .qx-kills{flex-shrink:0; text-align:right; font-size:12px; color:var(--text-dim); white-space:nowrap;}
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
   .qx-row.clickable{cursor:pointer; transition:background .12s;}
+  .md-my-placement.clickable{cursor:pointer; transition:border-color .12s, background .12s;}
+  .md-my-placement.clickable:hover{border-color:rgba(124,92,255,0.5); background:rgba(124,92,255,0.06);}
   .qx-row.clickable:hover{background:rgba(124,92,255,0.08);}
   .qx-badge.prize{color:#fff; background:linear-gradient(135deg,#7c5cff,#4f8bff);}
   .lbd-modal{position:relative; background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:18px;
@@ -1478,6 +1480,7 @@
   .md-my-placement-name{font-weight:700; font-size:15.5px;}
   .qx-mine{padding:6px 6px 2px;}
   .qx-mine .md-my-placement{margin-bottom:16px; cursor:default;}
+  .qx-mine .md-my-placement.clickable{cursor:pointer;}
   .qx-mine-sub{font-size:12.5px; color:var(--text-dim); margin-top:2px;}
   .qx-mine-q{border-color:rgba(240,180,41,0.45); background:linear-gradient(90deg, rgba(240,180,41,0.10), transparent 70%), var(--bg-elev);}
   .tn-mine{cursor:default; margin-bottom:18px;}
@@ -6669,8 +6672,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return `
         <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
-          <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge && r.killsKnown ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members ? `<small>${members}</small>` : ''}</span>
-          ${r.killsKnown ? `<span class="qx-kills" ${r.partial ? `title="${t('Mindestens – die Aufzeichnung endet, bevor das Team ausschied')}"` : ''}><b>${r.partial ? '≥' : ''}${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : (badge ? `<span class="qx-badge ${r.qualified ? '' : 'prize'}">${badge}</span>` : '')}
+          <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members ? `<small>${members}</small>` : ''}</span>
+          ${r.killsKnown ? `<span class="qx-kills" ${r.partial ? `title="${t('Mindestens – die Aufzeichnung endet, bevor das Team ausschied')}"` : ''}><b>${r.partial ? '≥' : ''}${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : `<span class="qx-kills" title="${t('Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.')}"><b>–</b>${t('Kills')}</span>`}
         </div>`;
     }).join('');
   }
@@ -6759,6 +6762,17 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>` : '';
       box.innerHTML = mine + boardRowsHtml(rows, isTeam);
       bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
+      // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
+      const mineCard = box.querySelector('.qx-mine .md-my-placement');
+      if(mineCard && myRow){
+        mineCard.classList.add('clickable');
+        mineCard.title = t('Details ansehen');
+        mineCard.insertAdjacentHTML('beforeend', '<span class="md-lb-chevron">→</span>');
+        mineCard.addEventListener('click', ev => {
+          if(ev.target.closest('.md-issue-actions, button, a')) return;
+          openBoardDetail(myRow, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
+        });
+      }
     };
     const cached = qGameCache[g.id];
     if(cached && Date.now() - cached.at < 20000){ render(cached.data); return; }
