@@ -8719,3 +8719,18 @@ def test_kills_from_a_partial_replay_are_marked_as_minimum(app_module, client):
     lb = {x["userId"]: x for x in client.get(f"/api/matches/{rid}").get_json()["leaderboard"]}
     assert len(lb["c"]["kills"]) == 2 and lb["c"]["killsPartial"] is True       # "mindestens 2"
     assert lb["e"]["killsPartial"] is False                                     # ausgeschieden -> vollständig
+
+
+def test_admin_sees_complete_duos_and_players_without_mate(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, starts_at=iso(timedelta(days=1)))
+    _solo_into_duo(app_module, client, ["k1", "k2", "k3"], rid=rid)
+    login_as(client, "k1")
+    client.post(f"/api/matches/{rid}/join", json={})
+    client.post(f"/api/matches/{rid}/team-invite", json={"userId": "k2"})
+    login_as(client, "k2")
+    client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'k2')}/accept")
+    login_as(client, "k3")
+    client.post(f"/api/matches/{rid}/join", json={})
+    login_as(client, "admin_test_user")
+    m = next(x for x in client.get("/api/admin/matches").get_json()["matches"] if x["id"] == rid)
+    assert (m["completeTeams"], m["completePlayers"], m["incompletePlayers"], m["playerCount"]) == (1, 2, 1, 3)

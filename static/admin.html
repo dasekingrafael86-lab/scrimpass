@@ -1059,7 +1059,9 @@
           <span class="mx-id">#${m.id}</span>
           <div class="mx-main">
             <div class="mx-title">${escapeHtml(m.tournamentId ? (m.tournamentTitle || m.title || 'Turnier') : (m.title || m.mode))}<span class="team-size-pill">${TEAM_SIZE_LABEL[m.teamSize] || 'Solo'}${m.reload ? ' · Reload' : ''}</span>${m.tournamentId ? `<span class="team-size-pill" style="background:rgba(240,180,41,0.18); color:var(--gold);">${FORMAT_ICON[m.tournamentFormat] || '🏆'} Spiel ${m.gameNo}</span>` : ''}</div>
-            <div class="mx-meta">${when(m.startsAt)} · <b>${m.playerCount}</b>/${m.maxPlayers} Spieler · ${m.entryFee ? m.entryFee + ' Tokens' : 'gratis'}${m.tournamentId ? '' : ` · Pool ${m.prizePool}`}${m.registrationOpensAt && new Date(m.registrationOpensAt.replace(' ', 'T') + 'Z') > now ? ` · 🔒 Anmeldung ab ${when(m.registrationOpensAt)}` : ''}</div>
+            <div class="mx-meta">${when(m.startsAt)} · ${m.teamSize > 1 && m.completeTeams != null
+              ? `<b>${m.completeTeams}</b>${m.openLobby ? '' : '/' + Math.floor(m.maxPlayers / m.teamSize)} ${m.teamSize === 3 ? 'Trios' : 'Duos'} vollständig (${m.completePlayers} Spieler)${m.incompletePlayers ? ` · <span style="color:#ffb74d;">${m.incompletePlayers} ohne Mate</span>` : ''}`
+              : `<b>${m.playerCount}</b>${m.openLobby ? '' : '/' + m.maxPlayers} Spieler`} · ${m.entryFee ? m.entryFee + ' Tokens' : 'gratis'}${m.tournamentId ? '' : ` · Pool ${m.prizePool}`}${m.registrationOpensAt && new Date(m.registrationOpensAt.replace(' ', 'T') + 'Z') > now ? ` · 🔒 Anmeldung ab ${when(m.registrationOpensAt)}` : ''}</div>
           </div>
           <span class="status-pill ${stateOf(m) === 'completed' ? 'completed' : ''} ${stateOf(m) === 'cancelled' ? 'cancelled' : ''} ${stateOf(m) === 'live' ? 'live' : ''}">${STATE_LABEL[stateOf(m)]}</span>
           <div class="mx-actions">
@@ -2267,6 +2269,10 @@
       </div>` : '';
     const teamWord = t => t.teamSize === 2 ? 'Duos' : t.teamSize === 3 ? 'Trios' : null;
 
+    // Duo/Trio: vollständige Teams zählen (nur die bekommen den Code), dazu wer noch ohne Mate ist
+    const teamLine = (t, word) => word
+      ? `<b>${t.completeTeams || 0}</b> ${word} vollständig <span style="color:var(--text-faint);">(${t.completePlayers || 0} Spieler)</span>${t.incompletePlayers ? ` · <span class="wn">${t.incompletePlayers} ohne Mate</span>` : ''}`
+      : `<b>${t.playerCount}</b> Spieler`;
     if(grp.single){
       const t = grp.single, st = tovState(t), max = t.maxPlayers || 100;
       const pubMax = max - (t.reservedSlots || 0);
@@ -2275,7 +2281,9 @@
           <span class="tov-badge ${st.cls}">${st.label}</span></div>
         ${warn}
         <div class="tov-kpis">
-          ${tile('Angemeldet', `${t.playerCount} / ${max}`, teamWord(t) ? `${t.teamCount} ${teamWord(t)}` : 'Spieler', pct(t.playerCount, max))}
+          ${teamWord(t)
+            ? tile(`${teamWord(t)} vollständig`, t.openLobby ? `${t.completeTeams || 0}` : `${t.completeTeams || 0} / ${Math.floor(max / (t.teamSize || 2))}`, `${t.completePlayers || 0} Spieler spielbereit${t.incompletePlayers ? ` · ${t.incompletePlayers} ohne Mate` : ''}`, pct(t.completePlayers || 0, max))
+            : tile('Angemeldet', `${t.playerCount} / ${max}`, 'Spieler', pct(t.playerCount, max))}
           ${t.reservedSlots ? tile('🔗 Einladungsplätze', `${t.inviteJoined} / ${t.reservedSlots}`, 'über den Einladungslink', pct(t.inviteJoined, t.reservedSlots)) : ''}
           ${t.reservedSlots ? tile('Freie Plätze', `${t.publicJoined} / ${pubMax}`, `noch ${Math.max(0, pubMax - t.publicJoined)} frei`, pct(t.publicJoined, pubMax)) : tile('Noch frei', Math.max(0, max - t.playerCount), 'Plätze')}
           ${tile('Spiele', `${st.done} / ${st.total}`, 'ausgewertet', pct(st.done, st.total))}
@@ -2294,7 +2302,9 @@
     const f = grp.final;
     const quals = grp.quals;
     const regPlayers = quals.reduce((a, t) => a + t.playerCount, 0);
-    const regTeams = quals.reduce((a, t) => a + t.teamCount, 0);
+    const regTeams = quals.reduce((a, t) => a + (t.completeTeams || 0), 0);
+    const regReady = quals.reduce((a, t) => a + (t.completePlayers || 0), 0);
+    const regSolo = quals.reduce((a, t) => a + (t.incompletePlayers || 0), 0);
     const spots = quals.reduce((a, t) => a + (t.qualifiedSpots || 0), 0);
     const qualified = f ? (f.qualified || []).length : quals.reduce((a, t) => a + (t.qualified || []).length, 0);
     const ref = f || quals[0];
@@ -2310,7 +2320,7 @@
       const codes = t.games_detail.filter(g => g.matchCode).length;
       const confirm = t.games_detail.some(g => g.lobbyConfirmNeeded);
       return `<tr><td><b>Quali-Tag ${(t.series && t.series.dayNo) || ''}</b></td><td>${day(t.games_detail[0].startsAt)}</td>
-        <td><b>${t.playerCount}</b> Spieler${word ? ` · ${t.teamCount} ${word}` : ''}</td>
+        <td>${teamLine(t, word)}</td>
         <td>${t.openLobby ? '∞ <span style="color:var(--text-faint);">(Hauptlobby ' + (t.maxPlayers || 100) + ')</span>' : `${t.playerCount} / ${t.maxPlayers || 100}`}</td>
         <td><span class="${st.cls === 'done' ? 'ok' : ''}">${st.label}</span> · ${st.done}/${st.total}${confirm ? ' <span class="wn">⚠ Lobby</span>' : ''}</td>
         <td><b>${(t.qualified || []).length}</b> / ${t.qualifiedSpots || 0}</td>
@@ -2318,7 +2328,7 @@
     }).join('') + (f ? (() => {
       const st = tovState(f);
       return `<tr class="final"><td><b>👑 Finale</b></td><td>${finalDays.join(' + ')} · ab ${day(f.games_detail[0].startsAt).split(' ').slice(-2).join(' ')}</td>
-        <td><b>${f.playerCount}</b> Spieler${word ? ` · ${f.teamCount} ${word}` : ''}</td>
+        <td>${teamLine(f, word)}</td>
         <td>${f.playerCount} / ${f.maxPlayers || 100}</td>
         <td><span class="${st.cls === 'done' ? 'ok' : ''}">${st.label}</span> · ${st.done}/${st.total}</td>
         <td>–</td>
@@ -2329,7 +2339,9 @@
         <span class="tov-badge ${current ? 'live' : gamesDone === gamesAll ? 'done' : ''}">${current ? '● läuft' : gamesDone === gamesAll ? '✓ fertig' : 'bevorstehend'}</span></div>
       ${warn}
       <div class="tov-kpis">
-        ${tile('Anmeldungen Qualifier', regPlayers, `${word ? regTeams + ' ' + word + ' · ' : ''}über alle Quali-Tage`)}
+        ${word
+          ? tile(`${word} vollständig (Qualifier)`, regTeams, `${regReady} Spieler spielbereit · ${regPlayers} angemeldet${regSolo ? ` · ${regSolo} ohne Mate` : ''} · alle Quali-Tage`)
+          : tile('Anmeldungen Qualifier', regPlayers, 'über alle Quali-Tage')}
         ${tile('Qualifiziert', `${qualified} / ${spots}`, word ? `${word} fürs Finale` : 'fürs Finale', pct(qualified, spots))}
         ${f ? tile('Finale belegt', `${f.playerCount} / ${f.maxPlayers || 100}`, 'Spieler (automatisch eingetragen)', pct(f.playerCount, f.maxPlayers || 100)) : ''}
         ${f ? tile('Preisgeld', `${f.prizePool} €`, f.gameWinPrize ? `inkl. ${f.gameWinPrize} € je Finalspiel-Sieg` : '') : ''}

@@ -3050,6 +3050,24 @@ def hold_round(conn, round_row, reason):
                                 link=f"round:{round_row['id']}")
 
 
+def team_completeness(conn, round_id, team_size):
+    """Duo/Trio: (vollständige Teams, Spieler in vollständigen Teams, Spieler ohne
+    vollständiges Team) -- nur vollständige Teams bekommen den Code und spielen."""
+    if (team_size or 1) <= 1:
+        n = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                         (round_id,)).fetchone()["c"]
+        return n, n, 0
+    complete_teams = complete_players = incomplete = 0
+    for r in conn.execute("SELECT team_id, COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND status = 'accepted' "
+                          "GROUP BY team_id", (round_id,)).fetchall():
+        if r["team_id"] is not None and r["c"] >= team_size:
+            complete_teams += 1
+            complete_players += r["c"]
+        else:
+            incomplete += r["c"]
+    return complete_teams, complete_players, incomplete
+
+
 def incomplete_team_users(conn, first):
     """Duo/Trio: Spieler (Spiel 1), deren Team nicht vollständig ist -- {user_id: team_id}.
     Ohne vollständiges Team spielt niemand allein mit."""
@@ -12793,6 +12811,9 @@ def admin_tournament_out(conn, trow):
                                     (g1["id"],)).fetchone()["c"] if g1 else 0,
         "teamCount": conn.execute("SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id = ? "
                                   "AND status = 'accepted' AND team_id IS NOT NULL", (g1["id"],)).fetchone()["c"] if g1 else 0,
+        **(dict(zip(("completeTeams", "completePlayers", "incompletePlayers"),
+                    team_completeness(conn, g1["id"], g1["team_size"]))) if g1 else
+           {"completeTeams": 0, "completePlayers": 0, "incompletePlayers": 0}),
         "qualifiedSpots": sum(qualify_count(trow, g["game_no"]) for g in games if g["status"] != "cancelled")
         if tournament_format(trow) == "qualifier" else None,
         "games_detail": [{
@@ -13061,12 +13082,16 @@ def api_admin_matches_list():
     counts = {r["round_id"]: r["c"] for r in conn.execute(
         "SELECT round_id, COUNT(*) AS c FROM scrim_participants GROUP BY round_id").fetchall()}
     tours = {t["id"]: t for t in conn.execute("SELECT id, title, format FROM tournaments").fetchall()}
-    conn.close()
-    return jsonify({
+    open_tours = {t["id"] for t in conn.execute("SELECT * FROM tournaments").fetchall() if tournament_open_lobby(t)}
+    out = {
         "matches": [
             {
                 "id": r["id"], "mode": r["mode"], "region": r["region"], "startsAt": r["starts_at"],
                 "playerCount": counts.get(r["id"], 0),
+                **(dict(zip(("completeTeams", "completePlayers", "incompletePlayers"),
+                            team_completeness(conn, r["id"], r["team_size"])))
+                   if (r["team_size"] or 1) > 1 and r["status"] == "open" else {}),
+                "openLobby": bool(r["tournament_id"]) and r["tournament_id"] in open_tours,
                 "maxPlayers": r["max_players"], "minPlayers": r["min_players"], "entryFee": r["entry_fee"],
                 "teamSize": r["team_size"], "reload": is_reload(r), "status": r["status"], "createdAt": r["created_at"],
                 "completedAt": r["completed_at"], "cancelledAt": r["cancelled_at"], "matchCode": r["match_code"],
@@ -13082,7 +13107,9 @@ def api_admin_matches_list():
             }
             for r in rows
         ]
-    })
+    }
+    conn.close()
+    return jsonify(out)
 
 
 @app.route("/api/admin/matches/<int:round_id>")
