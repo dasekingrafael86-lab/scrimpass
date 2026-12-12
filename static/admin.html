@@ -1580,10 +1580,10 @@
     }
     const b = data.bankDetails;
     panel.innerHTML = `
-      <div class="bd-row"><span class="bd-label">Name</span><span class="bd-value">${escapeHtml(b.firstName)} ${escapeHtml(b.lastName)}</span></div>
-      <div class="bd-row"><span class="bd-label">Adresse</span><span class="bd-value">${escapeHtml(b.addressLine1)}${b.addressLine2 ? ', ' + escapeHtml(b.addressLine2) : ''}, ${escapeHtml(b.postalCode)} ${escapeHtml(b.city)}, ${escapeHtml(b.country)}</span></div>
+      <div class="bd-row"><span class="bd-label">Kontoinhaber</span><span class="bd-value">${escapeHtml(b.accountHolder || ((b.firstName || '') + ' ' + (b.lastName || '')).trim())}</span></div>
+      ${b.addressLine1 ? `<div class="bd-row"><span class="bd-label">Adresse</span><span class="bd-value">${escapeHtml(b.addressLine1)}${b.addressLine2 ? ', ' + escapeHtml(b.addressLine2) : ''}, ${escapeHtml(b.postalCode)} ${escapeHtml(b.city)}, ${escapeHtml(b.country)}</span></div>` : ''}
       <div class="bd-row"><span class="bd-label">IBAN</span><span class="bd-value">${escapeHtml(b.iban)}</span></div>
-      <div class="bd-row"><span class="bd-label">BIC</span><span class="bd-value">${escapeHtml(b.bic)}</span></div>
+      ${b.bic ? `<div class="bd-row"><span class="bd-label">BIC</span><span class="bd-value">${escapeHtml(b.bic)}</span></div>` : ''}
       <div class="bd-row"><span class="bd-label">Verwendungszweck</span><span class="bd-value">${escapeHtml(data.reference)}</span></div>
     `;
   }

@@ -1699,13 +1699,13 @@ def test_payout_request_below_minimum_rejected(app_module, client):
     link_epic(app_module, "po_min", "a1" + "0" * 30, verified=True)
     login_as(client, "po_min")
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
-    res = client.post("/api/payout/request", json={"amountCents": 1199})
+    res = client.post("/api/payout/request", json={"amountCents": 999})
     assert res.status_code == 400
-    assert "12" in res.get_json()["error"]
+    assert "10" in res.get_json()["error"]
     # Guthaben darf bei einer abgelehnten Anfrage nicht angetastet worden sein.
     assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po_min'")["guthaben_cents"] == 5000
 
-    res = client.post("/api/payout/request", json={"amountCents": 1200})
+    res = client.post("/api/payout/request", json={"amountCents": 1000})
     assert res.status_code == 200
 
 
@@ -1734,7 +1734,7 @@ def test_payout_admin_flow(app_module, client):
     assert res.status_code == 200
     bd = res.get_json()["bankDetails"]
     assert bd["iban"] == BANK_DETAILS["iban"]
-    assert bd["bic"] == BANK_DETAILS["bic"]
+    assert bd["accountHolder"] == f'{BANK_DETAILS["firstName"]} {BANK_DETAILS["lastName"]}' and bd["bic"] == ""
     assert db_one(
         app_module, "SELECT COUNT(*) AS c FROM payout_bank_detail_views WHERE payout_request_id=?", request_id
     )["c"] == 1
@@ -6137,9 +6137,9 @@ def test_support_menu_categories_are_kept(app_module, client):
     assert topics == ["account", "general", "payout", "tournament"]
 
 
-def test_tournament_winnings_are_withdrawable_from_12_euros(app_module, client):
+def test_tournament_winnings_are_withdrawable_from_10_euros(app_module, client):
     """Turniergewinn -> auszahlungsfähige Tokens (keine Umsatzbedingung) -> 1:1 in
-    Guthaben -> Auszahlung ab 12 € (= 12 Tokens)."""
+    Guthaben -> Auszahlung ab 10 € (= 10 Tokens)."""
     make_user(app_module, "tw1")
     link_epic(app_module, "tw1", "ab" * 16, verified=True)
     conn = app_module.get_db()
@@ -6151,7 +6151,7 @@ def test_tournament_winnings_are_withdrawable_from_12_euros(app_module, client):
     res = client.post("/api/shop/convert", json={"amount": 12})
     assert res.status_code == 200 and res.get_json()["guthabenCents"] == 1200
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
-    assert client.post("/api/payout/request", json={"amountCents": 1199}).status_code == 400
+    assert client.post("/api/payout/request", json={"amountCents": 999}).status_code == 400
     assert client.post("/api/payout/request", json={"amountCents": 1200}).status_code == 200
     # Gratis-Tokens (z. B. aus Gratis-Runden) lassen sich nicht umtauschen
     conn = app_module.get_db()
@@ -7409,12 +7409,18 @@ def test_bank_details_validate_iban_and_bic(app_module, client):
     bad = dict(BANK_DETAILS, iban="DE89370400440532013001")
     res = client.post("/api/payout/bank-details", json=bad)
     assert res.status_code == 400 and res.get_json()["field"] == "iban"
-    res = client.post("/api/payout/bank-details", json=dict(BANK_DETAILS, bic="XYZ"))
-    assert res.status_code == 400 and res.get_json()["field"] == "bic"
     # Leerzeichen und Kleinbuchstaben sind in Ordnung.
-    ok = dict(BANK_DETAILS, iban="de89 3704 0044 0532 0130 00", bic="cobadeffxxx")
+    ok = dict(BANK_DETAILS, iban="de89 3704 0044 0532 0130 00")
     assert client.post("/api/payout/bank-details", json=ok).status_code == 200
     assert client.get("/api/payout/bank-details").get_json()["bankDetails"]["ibanLast4"] == "3000"
+    # Neu: nur Kontoinhaber + IBAN -- kein BIC, keine Adresse nötig
+    res = client.post("/api/payout/bank-details", json={"accountHolder": "  Lea   Muster ", "iban": "DE89370400440532013000"})
+    assert res.status_code == 200
+    assert client.get("/api/payout/bank-details").get_json()["bankDetails"]["accountHolder"] == "Lea Muster"
+    res = client.post("/api/payout/bank-details", json={"accountHolder": "", "iban": "DE89370400440532013000"})
+    assert res.status_code == 400 and res.get_json()["field"] == "accountHolder"
+    res = client.post("/api/payout/bank-details", json={"accountHolder": "Lea Muster"})
+    assert res.status_code == 400 and res.get_json()["field"] == "iban"
 
 
 def test_bank_withdraw_converts_tokens_in_one_step(app_module, client):
@@ -8382,3 +8388,15 @@ def add_credits(app_module, uid, n):
     conn.execute("UPDATE users SET credits = credits + ? WHERE id = ?", (n, uid))
     conn.commit()
     conn.close()
+
+
+def test_giftcards_from_10_euros_except_nintendo(app_module, client):
+    make_user(app_module, "gc10", guthaben_cents=1000)
+    link_epic(app_module, "gc10", "c9" + "0" * 30, verified=True)
+    login_as(client, "gc10")
+    cards = {c["key"]: c for c in client.get("/api/payout/options").get_json()["giftCards"]}
+    assert all(10 in cards[k]["values"] for k in ("playstation", "xbox", "steam", "googleplay", "apple"))
+    assert min(cards["nintendo"]["values"]) == 15
+    assert client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "nintendo"}).status_code == 400
+    res = client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "xbox"})
+    assert res.status_code == 200 and res.get_json()["guthabenCents"] == 0

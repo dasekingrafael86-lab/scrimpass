@@ -1352,7 +1352,8 @@ Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben u
 überweisen wir dir das Guthaben auf dein Bankkonto. ||| we transfer your balance to your bank account.
 Tokens umtauschen ||| Exchange tokens
 z.B. 12,00 ||| e.g. 12.00
-Mindestbetrag: 12,00€ · Verfügbares Guthaben: ||| Minimum: €12.00 · Available balance:
+z.B. 10,00 ||| e.g. 10.00
+Mindestbetrag: 10,00€ · Verfügbares Guthaben: ||| Minimum: €10.00 · Available balance:
 · Überweisung auf dein Bankkonto ||| · Transfer to your bank account
 1 Token = 1 €. Ab 12 € auf dein Bankkonto auszahlbar. ||| 1 token = €1. Withdrawable to your bank account from €12.
 1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auf dein Bankkonto auszahlbar. ||| 1 token = €1. Available: {n} withdrawable tokens. Withdrawable to your bank account from €12.
@@ -1544,19 +1545,19 @@ Wert ||| Value
 Land deines Store-Kontos ||| Country of your store account
 Jetzt einlösen ||| Redeem now
 Jetzt einlösen – {e} € ||| Redeem now – €{e}
-Beliebiger Betrag ab 12 € ||| Any amount from €12
+Beliebiger Betrag ab 10 € ||| Any amount from €10
 Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens (1 Token = 1 €). ||| Available: <b>{g}</b> balance + <b>{n}</b> withdrawable tokens (1 token = €1).
 Du bekommst: ||| You get:
 Bezahlt mit {parts}. ||| Paid with {parts}.
 Guthaben ||| balance
-Mindestens 12 €. ||| At least €12.
+Mindestens 10 €. ||| At least €10.
 Dafür reicht dein Guthaben nicht. ||| Your balance isn't enough for this.
 Jetzt bestätigen ||| Confirm now
 Eingelöst! Deinen Code findest du gleich unter Profil → Auszahlung. ||| Redeemed! You'll find your code under Profile → Payout shortly.
-1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte. ||| 1 token = €1. Available: {n} withdrawable tokens. Withdrawable from €12 – to your account or as a gift card.
-1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte. ||| 1 token = €1. Withdrawable from €12 – to your account or as a gift card.
-Betrag in € (ab 12) ||| Amount in € (from 12)
-ab 15 € ||| from €15
+1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte. ||| 1 token = €1. Available: {n} withdrawable tokens. Withdrawable from €10 – to your account or as a gift card.
+1 Token = 1 €. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte. ||| 1 token = €1. Withdrawable from €10 – to your account or as a gift card.
+Betrag in € (ab 10) ||| Amount in € (from 10)
+ab 10 € ||| from €10
 
 # ---------- Auszahlen-Fenster ----------
 🏦 Aufs Bankkonto ||| 🏦 To bank account
@@ -1575,7 +1576,7 @@ Jetzt eintragen ||| Add now
 Vor deiner ersten Auszahlung bestätigst du einmal mit einem kurzen Video, dass das Epic-Konto dir gehört. ||| Before your first payout you confirm once with a short video that the Epic account is yours.
 ändern ||| change
 Alles ||| All
-Mindestens 12 € · Überweisung nach kurzer Prüfung ||| At least €12 · transfer after a short check
+Mindestens 10 € · Überweisung nach kurzer Prüfung ||| At least €10 · transfer after a short check
 {e} auszahlen ||| Withdraw {e}
 Bitte alle Felder ausfüllen. ||| Please fill in all fields.
 Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?). ||| This IBAN is invalid – please check carefully (typo?).
@@ -1583,7 +1584,7 @@ Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?). ||| This IBAN is
 Vorname ||| First name
 Nachname ||| Last name
 Aufs Bankkonto ||| To bank account
-Überweisung per IBAN · ab 12 € ||| Transfer via IBAN · from €12
+Überweisung per IBAN · ab 10 € ||| Transfer via IBAN · from €10
 PlayStation, Xbox, Nintendo, Steam, Amazon … · ohne Bankdaten ||| PlayStation, Xbox, Nintendo, Steam, Amazon … · no bank details
 ‹ Zurück ||| ‹ Back
 {c} über {e} beantragt ||| {c} worth {e} requested
@@ -1784,3 +1785,13 @@ Tippe den Spieler- oder Epic-Namen deines Mates (mind. 2 Zeichen) … ||| Type y
 
 Mate fehlt ||| Mate missing
 Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet. ||| Invite your mate via ＋ first – there's no code while you're alone, and you'll be unregistered at the start.
+KONTOINHABER ||| ACCOUNT HOLDER
+Vor- und Nachname, genau wie bei deiner Bank. Das Konto muss auf dich laufen. ||| First and last name, exactly as at your bank. The account must be in your name.
+Zu finden in deiner Banking-App oder auf deiner Bankkarte. Mehr brauchen wir nicht – kein BIC, keine Adresse. ||| Found in your banking app or on your bank card. That's all we need – no BIC, no address.
+Kontoinhaber (Vor- und Nachname) ||| Account holder (first and last name)
+🔒 Nur Kontoinhaber und IBAN – mehr brauchen wir nicht. Das Konto muss auf dich laufen. ||| 🔒 Just account holder and IBAN – that's all we need. The account must be in your name.
+Bitte Kontoinhaber und IBAN ausfüllen. ||| Please enter account holder and IBAN.
+Bitte den Kontoinhaber (Vor- und Nachname) ausfüllen. ||| Please enter the account holder (first and last name).
+Bitte IBAN ausfüllen. ||| Please enter your IBAN.
+10 € ||| €10
+Mindestbetrag für eine Auszahlung sind 10 Euro. ||| The minimum payout is €10.

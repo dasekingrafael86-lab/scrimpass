@@ -2172,12 +2172,15 @@
   .wd-bal-ic{width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-size:18px; flex-shrink:0;
     background:var(--gold-soft);}
   .wd-bal-ic .credit-icon{width:18px; height:18px;}
-  .cv-visual{flex-direction:column; justify-content:center; gap:10px; padding:0 14px;}
-  .cv-tiles{display:flex; align-items:center; gap:8px; width:100%;}
-  .cv-tiles .wd-bal-tile{min-width:0; padding:10px;}
+  /* Untereinander (Tokens ↓ Guthaben): passt in jede Kartenbreite, nichts ragt aus den Kacheln */
+  .cv-visual{flex-direction:column; justify-content:center; gap:6px; padding:14px; height:auto; min-height:180px;}
+  .cv-tiles{display:flex; flex-direction:column; align-items:stretch; gap:4px; width:100%;}
+  .cv-tiles .wd-bal-tile{flex:none; width:100%; min-width:0; padding:9px 12px; box-sizing:border-box;}
+  .cv-tiles .wd-bal-tile > span:last-child{min-width:0;}
   .cv-tiles .wd-bal-tile b{font-size:16px;}
-  .cv-arrow{font-size:20px; font-weight:900; color:var(--gold); flex-shrink:0;}
-  .cv-visual .wd-bal-total{width:100%; text-align:center;}
+  .cv-tiles .wd-bal-tile small{line-height:1.25; overflow-wrap:anywhere;}
+  .cv-arrow{font-size:16px; line-height:1; font-weight:900; color:var(--gold); align-self:center; transform:rotate(90deg);}
+  .cv-visual .wd-bal-total{width:100%; box-sizing:border-box; margin-top:6px; text-align:center;}
   .wd-bal-plus{display:grid; place-items:center; font-weight:900; color:var(--text-faint); font-size:18px;}
   .wd-bal-total{margin-top:10px; padding:9px 12px; border-radius:10px; font-size:13px; color:var(--text-dim);
     background:linear-gradient(90deg, rgba(79,227,181,0.10), rgba(124,92,255,0.08)); border:1px solid rgba(79,227,181,0.25);}
@@ -4176,61 +4179,17 @@
             <div class="bank-notice"><b>Deine Verantwortung:</b> Stelle sicher, dass die Zahlungsdaten korrekt sind. Wir überweisen Zahlungen genau wie angegeben und können nicht für Fehler haftbar gemacht werden.</div>
 
             <div class="bank-section">
-              <div class="bank-section-title">PERSÖNLICHE DATEN</div>
-              <div class="bank-section-body">
-                <div class="bank-row two">
-                  <div class="bank-field">
-                    <label class="field-label">VORNAME</label>
-                    <input class="field-input" type="text" id="bank-first-name" placeholder="Max">
-                  </div>
-                  <div class="bank-field">
-                    <label class="field-label">NACHNAME</label>
-                    <input class="field-input" type="text" id="bank-last-name" placeholder="Mustermann">
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="bank-section">
-              <div class="bank-section-title">ADRESSE</div>
-              <div class="bank-section-body">
-                <div class="bank-field">
-                  <label class="field-label">ADRESSE ZEILE 1</label>
-                  <input class="field-input" type="text" id="bank-address1" placeholder="Musterstraße 1">
-                </div>
-                <div class="bank-field">
-                  <label class="field-label">ADRESSE ZEILE 2 <span class="field-optional">optional</span></label>
-                  <input class="field-input" type="text" id="bank-address2" placeholder="Wohnung 4B">
-                </div>
-                <div class="bank-row three">
-                  <div class="bank-field">
-                    <label class="field-label">STADT</label>
-                    <input class="field-input" type="text" id="bank-city" placeholder="Berlin">
-                  </div>
-                  <div class="bank-field">
-                    <label class="field-label">POSTLEITZAHL</label>
-                    <input class="field-input" type="text" id="bank-postal-code" placeholder="10115">
-                  </div>
-                  <div class="bank-field">
-                    <label class="field-label">LAND</label>
-                    <input class="field-input" type="text" id="bank-country" placeholder="Deutschland">
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="bank-section">
               <div class="bank-section-title">BANKKONTO</div>
               <div class="bank-section-body">
                 <div class="bank-field">
-                  <label class="field-label">IBAN <span class="field-help">?</span></label>
-                  <input class="field-input" type="text" id="bank-iban" placeholder="DE89370400440532013000">
-                  <span class="field-hint">Zu finden in deiner Banking-App oder auf der Website deiner Bank — das internationale Format für sichere Überweisungen.</span>
+                  <label class="field-label">KONTOINHABER</label>
+                  <input class="field-input" type="text" id="bank-holder" placeholder="Max Mustermann" autocomplete="name">
+                  <span class="field-hint">Vor- und Nachname, genau wie bei deiner Bank. Das Konto muss auf dich laufen.</span>
                 </div>
                 <div class="bank-field">
-                  <label class="field-label">BIC/SWIFT-CODE <span class="field-help">?</span></label>
-                  <input class="field-input" type="text" id="bank-bic" placeholder="DEUTDEFF">
-                  <span class="field-hint">Bank Identifier Code (BIC) bzw. SWIFT-Code — benötigt für internationale Überweisungen.</span>
+                  <label class="field-label">IBAN <span class="field-help">?</span></label>
+                  <input class="field-input" type="text" id="bank-iban" placeholder="DE89370400440532013000">
+                  <span class="field-hint">Zu finden in deiner Banking-App oder auf deiner Bankkarte. Mehr brauchen wir nicht – kein BIC, keine Adresse.</span>
                 </div>
               </div>
             </div>
@@ -4241,7 +4200,7 @@
               <div class="bank-section-title">AUSZAHLUNG BEANTRAGEN</div>
               <div class="bank-section-body">
                 <div id="epic-verify-box" hidden></div>
-                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch kein Guthaben.</b> Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben um: <b>1 Token = 1 €</b>. Ab <b>12 €</b> zahlen wir dir das Guthaben aus – per Überweisung oder als Guthabenkarte (PlayStation, Xbox, Nintendo …). <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Tokens umtauschen</a></div>
+                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch kein Guthaben.</b> Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben um: <b>1 Token = 1 €</b>. Ab <b>10 €</b> zahlen wir dir das Guthaben aus – per Überweisung oder als Guthabenkarte (PlayStation, Xbox, Nintendo …). <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Tokens umtauschen</a></div>
                 <div id="payout-request-form">
                   <label class="field-label">AUSZAHLUNGSART</label>
                   <div class="po-methods">
@@ -4265,8 +4224,8 @@
                   </div>
                   <div class="bank-field" id="po-amount-field" style="margin-top:14px;">
                     <label class="field-label">BETRAG (€)</label>
-                    <input class="field-input" type="number" id="payout-amount" min="12" step="0.01" placeholder="z.B. 12,00">
-                    <span class="field-hint">Mindestbetrag: 12,00€ · Verfügbares Guthaben: <span id="payout-available-guthaben">0,00€</span> · <span id="po-amount-hint">Überweisung auf dein Bankkonto</span></span>
+                    <input class="field-input" type="number" id="payout-amount" min="10" step="0.01" placeholder="z.B. 10,00">
+                    <span class="field-hint">Mindestbetrag: 10,00€ · Verfügbares Guthaben: <span id="payout-available-guthaben">0,00€</span> · <span id="po-amount-hint">Überweisung auf dein Bankkonto</span></span>
                   </div>
                   <button class="save-btn bank-save-btn" id="payout-request-btn" style="margin-top:12px;">Auszahlung beantragen</button>
                 </div>
@@ -4375,7 +4334,7 @@
           <div class="redeem-visual cv-visual" id="convert-visual">
             <div class="redeem-icon">💶</div>
           </div>
-          <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
+          <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
           <input class="field-input" type="number" id="convert-amount-input" min="1" placeholder="Anzahl Tokens" style="width:100%; margin-bottom:10px;" hidden>
           <button class="redeem-btn" id="convert-submit-btn" hidden>Umtauschen</button>
           <a class="redeem-btn" href="#" id="convert-plan-link" style="display:none; text-align:center;">Plan ansehen</a>
@@ -4384,7 +4343,7 @@
         <div class="redeem-card teal" id="shop-giftcard-card" data-redeem-category="payout">
           <div class="redeem-card-top">
             <div class="redeem-title display">Als Guthabenkarte</div>
-            <div class="price-pill">ab 15 €</div>
+            <div class="price-pill">ab 10 €</div>
           </div>
           <div class="redeem-visual gc-visual">
             <span class="gc-chip" style="--c:#0070d1;">PS</span>
@@ -5318,7 +5277,7 @@
     <div id="wd-choice">
       <button type="button" class="wd-option" data-wd-pick="bank">
         <span class="wd-option-ic">🏦</span>
-        <span class="wd-option-txt"><b>Aufs Bankkonto</b><small>Überweisung per IBAN · ab 12 €</small></span>
+        <span class="wd-option-txt"><b>Aufs Bankkonto</b><small>Überweisung per IBAN · ab 10 €</small></span>
         <span class="wd-option-chev">›</span>
       </button>
       <button type="button" class="wd-option" data-wd-pick="giftcard">
@@ -5337,18 +5296,10 @@
       <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
       <div class="wd-step-title">Deine Bankdaten <span>– einmalig, verschlüsselt gespeichert</span></div>
       <div class="wd-grid">
-        <input class="field-input" id="wd-first" placeholder="Vorname" autocomplete="given-name">
-        <input class="field-input" id="wd-last" placeholder="Nachname" autocomplete="family-name">
-        <input class="field-input wd-span" id="wd-addr" placeholder="Straße und Hausnummer" autocomplete="street-address">
-        <input class="field-input" id="wd-zip" placeholder="Postleitzahl" autocomplete="postal-code">
-        <input class="field-input" id="wd-city" placeholder="Stadt" autocomplete="address-level2">
-        <select class="field-input wd-span" id="wd-country">
-          <option value="Deutschland">Deutschland</option><option value="Österreich">Österreich</option><option value="Schweiz">Schweiz</option>
-        </select>
+        <input class="field-input wd-span" id="wd-holder" placeholder="Kontoinhaber (Vor- und Nachname)" autocomplete="name">
         <input class="field-input mono wd-span" id="wd-iban" placeholder="IBAN, z. B. DE89 3704 0044 0532 0130 00" autocomplete="off" spellcheck="false">
-        <input class="field-input mono wd-span" id="wd-bic" placeholder="BIC, z. B. COBADEFFXXX" autocomplete="off" spellcheck="false">
       </div>
-      <div class="wd-note">🔒 Der Kontoinhaber muss du selbst sein. Wir überweisen genau an diese Daten.</div>
+      <div class="wd-note">🔒 Nur Kontoinhaber und IBAN – mehr brauchen wir nicht. Das Konto muss auf dich laufen.</div>
       <div class="elm-error" id="wd-bank-error" hidden></div>
       <button class="btn-primary wd-wide" id="wd-bank-save">Speichern & weiter</button>
     </div>
@@ -5357,7 +5308,7 @@
       <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
       <div class="wd-account" id="wd-account"></div>
       <div class="wd-amount-box">
-        <input type="number" id="wd-amount" min="12" step="0.01" inputmode="decimal" placeholder="0">
+        <input type="number" id="wd-amount" min="10" step="0.01" inputmode="decimal" placeholder="0">
         <span>€</span>
       </div>
       <div class="wd-quick" id="wd-quick"></div>
@@ -5389,7 +5340,7 @@
     <div class="gc-step"><span class="gc-no">2</span>Wert</div>
     <div class="gc-values" id="gc-values"></div>
     <div class="gc-free" id="gc-free" hidden>
-      <input class="field-input" type="number" id="gc-amount" min="12" step="1" placeholder="Betrag in € (ab 12)">
+      <input class="field-input" type="number" id="gc-amount" min="10" step="1" placeholder="Betrag in € (ab 10)">
     </div>
     <div class="gc-step"><span class="gc-no">3</span>Land deines Store-Kontos</div>
     <select class="field-input" id="gc-region"></select>
@@ -9131,13 +9082,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const data = await res.json();
       const b = data.bankDetails;
       if(b){
-        document.getElementById('bank-first-name').value = b.firstName;
-        document.getElementById('bank-last-name').value = b.lastName;
-        document.getElementById('bank-address1').value = b.addressLine1;
-        document.getElementById('bank-address2').value = b.addressLine2 || '';
-        document.getElementById('bank-city').value = b.city;
-        document.getElementById('bank-postal-code').value = b.postalCode;
-        document.getElementById('bank-country').value = b.country;
+        document.getElementById('bank-holder').value = b.accountHolder || '';
         document.getElementById('bank-iban').placeholder = `Hinterlegt: •••• ${b.ibanLast4}`;
       }
     } catch(e){}
@@ -9145,15 +9090,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
   document.getElementById('bank-save-btn').addEventListener('click', async () => {
     const payload = {
-      firstName: document.getElementById('bank-first-name').value.trim(),
-      lastName: document.getElementById('bank-last-name').value.trim(),
-      addressLine1: document.getElementById('bank-address1').value.trim(),
-      addressLine2: document.getElementById('bank-address2').value.trim(),
-      city: document.getElementById('bank-city').value.trim(),
-      postalCode: document.getElementById('bank-postal-code').value.trim(),
-      country: document.getElementById('bank-country').value.trim(),
+      accountHolder: document.getElementById('bank-holder').value.trim(),
       iban: document.getElementById('bank-iban').value.trim(),
-      bic: document.getElementById('bank-bic').value.trim(),
     };
     try {
       const res = await fetch('/api/payout/bank-details', {
@@ -9168,7 +9106,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       }
       toast('Bankdaten gespeichert');
       document.getElementById('bank-iban').value = '';
-      document.getElementById('bank-bic').value = '';
       loadBankDetails();
       updatePayoutGate();
     } catch(e){
@@ -9238,8 +9175,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       toast('Bitte gültigen Betrag eingeben.');
       return;
     }
-    if(euroValue < 12){
-      toast('Mindestbetrag für eine Auszahlung sind 12 Euro.');
+    if(euroValue < 10){
+      toast('Mindestbetrag für eine Auszahlung sind 10 Euro.');
       return;
     }
     const amountCents = Math.round(euroValue * 100);
@@ -10711,8 +10648,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const input = document.getElementById('convert-amount-input');
     const submitBtn = document.getElementById('convert-submit-btn');
     const planLink = document.getElementById('convert-plan-link');
-    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.', {n: myCredits})
-      : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 12 € auszahlbar – aufs Konto oder als Guthabenkarte.');
+    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.', {n: myCredits})
+      : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.');
     if(typeof renderGiftModal === 'function' && document.getElementById('gc-overlay').classList.contains('open')) renderGiftModal();
     input.hidden = false;
     submitBtn.hidden = false;
@@ -10824,25 +10761,19 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function closeWithdrawModal(){ wdOverlay.classList.remove('open'); }
   function showWithdrawBankForm(){
     const b = wd.bank || {};
-    document.getElementById('wd-first').value = b.firstName || '';
-    document.getElementById('wd-last').value = b.lastName || '';
-    document.getElementById('wd-addr').value = b.addressLine1 || '';
-    document.getElementById('wd-zip').value = b.postalCode || '';
-    document.getElementById('wd-city').value = b.city || '';
-    if(b.country) document.getElementById('wd-country').value = b.country;
+    document.getElementById('wd-holder').value = b.accountHolder || '';
     document.getElementById('wd-iban').value = '';
-    document.getElementById('wd-bic').value = '';
     wdShow('wd-bank-form');
-    setTimeout(() => document.getElementById(b.firstName ? 'wd-iban' : 'wd-first').focus(), 60);
+    setTimeout(() => document.getElementById(b.accountHolder ? 'wd-iban' : 'wd-holder').focus(), 60);
   }
   function showWithdrawAmount(){
     const b = wd.bank;
-    document.getElementById('wd-account').innerHTML = `<span>🏦 <b data-i18n-skip>${escapeHtml((b.firstName || '') + ' ' + (b.lastName || ''))}</b> · IBAN •••• ${escapeHtml(b.ibanLast4 || '')}</span><a href="#" id="wd-change">${t('ändern')}</a>`;
+    document.getElementById('wd-account').innerHTML = `<span>🏦 <b data-i18n-skip>${escapeHtml(b.accountHolder || '')}</b> · IBAN •••• ${escapeHtml(b.ibanLast4 || '')}</span><a href="#" id="wd-change">${t('ändern')}</a>`;
     document.getElementById('wd-change').addEventListener('click', ev => { ev.preventDefault(); showWithdrawBankForm(); });
     const budget = wdBudgetCents();
-    document.getElementById('wd-quick').innerHTML = [12, 25, 50].map(v =>
+    document.getElementById('wd-quick').innerHTML = [10, 25, 50].map(v =>
       `<button type="button" data-wd-quick="${v}" ${v * 100 > budget ? 'disabled' : ''}>${v} €</button>`).join('')
-      + `<button type="button" data-wd-quick="all" ${budget < 1200 ? 'disabled' : ''}>${t('Alles')} (${formatEuro(budget)})</button>`;
+      + `<button type="button" data-wd-quick="all" ${budget < 1000 ? 'disabled' : ''}>${t('Alles')} (${formatEuro(budget)})</button>`;
     document.getElementById('wd-amount').value = '';
     wdShow('wd-amount-step');
     renderWithdrawSummary();
@@ -10857,16 +10788,16 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const sum = document.getElementById('wd-summary');
     const btn = document.getElementById('wd-submit');
     if(!cents){
-      sum.innerHTML = t('Mindestens 12 € · Überweisung nach kurzer Prüfung');
+      sum.innerHTML = t('Mindestens 10 € · Überweisung nach kurzer Prüfung');
       btn.disabled = true; btn.textContent = t('Auszahlen');
       return;
     }
     const fromG = Math.min(cents, myGuthabenCents || 0);
     const tokens = Math.ceil((cents - fromG) / 100);
-    const ok = cents >= 1200 && cents <= wdBudgetCents() && !wd.blocked;
-    sum.innerHTML = (ok || wd.blocked) && cents >= 1200 && cents <= wdBudgetCents()
+    const ok = cents >= 1000 && cents <= wdBudgetCents() && !wd.blocked;
+    sum.innerHTML = (ok || wd.blocked) && cents >= 1000 && cents <= wdBudgetCents()
       ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
-      : `<span class="bad">${cents < 1200 ? t('Mindestens 12 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`;
+      : `<span class="bad">${cents < 1000 ? t('Mindestens 10 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`;
     btn.disabled = !ok;
     btn.textContent = ok ? t('{e} auszahlen', {e: formatEuro(cents)}) : t('Auszahlen');
   }
@@ -10892,10 +10823,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const err = document.getElementById('wd-bank-error');
     err.hidden = true;
     const v = id => document.getElementById(id).value.trim();
-    const body = {firstName: v('wd-first'), lastName: v('wd-last'), addressLine1: v('wd-addr'), postalCode: v('wd-zip'),
-                  city: v('wd-city'), country: v('wd-country'), iban: v('wd-iban'), bic: v('wd-bic')};
-    const missing = Object.entries(body).find(([k, val]) => !val);
-    if(missing){ err.textContent = t('Bitte alle Felder ausfüllen.'); err.hidden = false; return; }
+    const body = {accountHolder: v('wd-holder'), iban: v('wd-iban')};
+    if(!body.accountHolder || !body.iban){ err.textContent = t('Bitte Kontoinhaber und IBAN ausfüllen.'); err.hidden = false; return; }
     if(!ibanValid(body.iban)){ err.textContent = t('Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).'); err.hidden = false; return; }
     const btn = document.getElementById('wd-bank-save');
     btn.disabled = true;
@@ -10949,7 +10878,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       `<button type="button" class="gc-brand ${c.key === gc.brand ? 'active' : ''}" data-gc-brand="${c.key}"><i style="--c:${GC_COLORS[c.key] || '#888'}"></i>${escapeHtml(c.label)}</button>`).join('');
     document.getElementById('gc-free').hidden = !(card && card.free);
     document.getElementById('gc-values').innerHTML = !card ? `<span class="gc-hint">${t('Wähle zuerst eine Karte')}</span>`
-      : card.free ? `<span class="gc-hint">${t('Beliebiger Betrag ab 12 €')}</span>`
+      : card.free ? `<span class="gc-hint">${t('Beliebiger Betrag ab 10 €')}</span>`
       : card.values.map(v => `<button type="button" class="po-value ${v === gc.value ? 'active' : ''}" data-gc-value="${v}" ${v * 100 > budget ? 'disabled title="' + t('Nicht genug Guthaben') + '"' : ''}>${v} €</button>`).join('');
     const euro = gcAmountEuro();
     const sum = document.getElementById('gc-summary');
@@ -10965,7 +10894,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const ok = euro >= 12 && cents <= budget;
     sum.innerHTML = `${t('Du bekommst:')} <b>${escapeHtml(card.label)} · ${euro} €</b><br>`
       + (ok ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
-            : `<span class="bad">${euro < 12 ? t('Mindestens 12 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`);
+            : `<span class="bad">${euro < 10 ? t('Mindestens 10 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`);
     btn.disabled = !ok || (wdOverlay.classList.contains('open') && wd.blocked);
     btn.textContent = t('Jetzt einlösen – {e} €', {e: euro});
   }

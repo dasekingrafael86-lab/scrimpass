@@ -1483,18 +1483,20 @@ WAIVER_CONSENT_ERROR = {
     "code": "waiver_consent_required",
 }
 
-MIN_PAYOUT_CENTS = 1200  # 12 Euro (= 12 Tokens, 1 Token = 1 Euro) Mindestbetrag pro Auszahlung
+MIN_PAYOUT_CENTS = 1000  # 10 Euro (= 10 Tokens, 1 Token = 1 Euro) Mindestbetrag pro Auszahlung
 # Auszahlung als Guthabenkarte (digitaler Code, vom Admin gekauft). values: feste
 # Kartenwerte in Euro (Stand Dez. 2026, deutsche Stores -- bei Bedarf hier anpassen);
 # free: beliebiger Betrag ab dem Mindestbetrag (z. B. Amazon-Gutschein).
 GIFT_CARDS = {
-    "playstation": {"label": "PlayStation Store", "values": [20, 25, 50, 100]},
-    "xbox": {"label": "Xbox", "values": [15, 25, 50, 75, 100]},
+    # 10 € gibt es (Dez. 2026) für PlayStation, Xbox, Steam, Google Play und Apple;
+    # den Nintendo eShop in Deutschland erst ab 15 €.
+    "playstation": {"label": "PlayStation Store", "values": [10, 20, 25, 50, 100]},
+    "xbox": {"label": "Xbox", "values": [10, 15, 25, 50, 75, 100]},
     "nintendo": {"label": "Nintendo eShop", "values": [15, 25, 50]},
-    "steam": {"label": "Steam", "values": [25, 50, 100]},
+    "steam": {"label": "Steam", "values": [10, 25, 50, 100]},
     "amazon": {"label": "Amazon.de", "free": True},
-    "googleplay": {"label": "Google Play", "values": [15, 25, 50, 100]},
-    "apple": {"label": "Apple / App Store", "values": [15, 25, 50, 100]},
+    "googleplay": {"label": "Google Play", "values": [10, 15, 25, 50, 100]},
+    "apple": {"label": "Apple / App Store", "values": [10, 15, 25, 50, 100]},
 }
 GIFT_REGIONS = {"DE": "Deutschland", "AT": "Österreich", "CH": "Schweiz"}
 
@@ -11237,13 +11239,7 @@ def api_payout_bank_details_get():
         return jsonify({"bankDetails": None})
     return jsonify({
         "bankDetails": {
-            "firstName": row["first_name"],
-            "lastName": row["last_name"],
-            "addressLine1": row["address_line1"],
-            "addressLine2": row["address_line2"],
-            "city": row["city"],
-            "postalCode": row["postal_code"],
-            "country": row["country"],
+            "accountHolder": " ".join(x for x in (row["first_name"], row["last_name"]) if x).strip(),
             "ibanLast4": decrypt_secret(row["iban_encrypted"])[-4:],
             "updatedAt": row["updated_at"],
         }
@@ -11253,52 +11249,33 @@ def api_payout_bank_details_get():
 @app.route("/api/payout/bank-details", methods=["POST"])
 @login_required
 def api_payout_bank_details_post():
+    """Für eine SEPA-Überweisung reichen Kontoinhaber und IBAN -- kein BIC, keine Adresse.
+    Ältere Clients schicken Vor- und Nachname getrennt (wird zusammengesetzt)."""
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
-    required = ["firstName", "lastName", "addressLine1", "city", "postalCode", "country", "iban", "bic"]
-    labels = {"firstName": "Vorname", "lastName": "Nachname", "addressLine1": "Adresse", "city": "Stadt",
-              "postalCode": "Postleitzahl", "country": "Land", "iban": "IBAN", "bic": "BIC"}
-    for field in required:
-        if not (data.get(field) or "").strip():
-            return jsonify({"error": f"Bitte {labels[field]} ausfüllen.", "field": field}), 400
-    iban = re.sub(r"\s+", "", str(data["iban"])).upper()
+    holder = " ".join(str(data.get("accountHolder") or "").split()) or " ".join(
+        f"{data.get('firstName') or ''} {data.get('lastName') or ''}".split())
+    if len(holder) < 3:
+        return jsonify({"error": "Bitte den Kontoinhaber (Vor- und Nachname) ausfüllen.", "field": "accountHolder"}), 400
+    holder = holder[:120]
+    iban = re.sub(r"\s+", "", str(data.get("iban") or "")).upper()
+    if not iban:
+        return jsonify({"error": "Bitte IBAN ausfüllen.", "field": "iban"}), 400
     if not iban_valid(iban):
         return jsonify({"error": "Diese IBAN ist ungültig – bitte genau prüfen (Tippfehler?).", "field": "iban"}), 400
-    bic = re.sub(r"\s+", "", str(data["bic"])).upper()
-    if not re.fullmatch(r"[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?", bic):
-        return jsonify({"error": "Dieser BIC ist ungültig – 8 oder 11 Zeichen, z. B. COBADEFFXXX.", "field": "bic"}), 400
-    data["iban"], data["bic"] = iban, bic
 
     conn = get_db()
     conn.execute(
         """
         INSERT INTO payout_bank_details
             (user_id, first_name, last_name, address_line1, address_line2, city, postal_code, country, iban_encrypted, bic_encrypted)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, '', '', NULL, '', '', '', ?, '')
         ON CONFLICT(user_id) DO UPDATE SET
-            first_name = excluded.first_name,
-            last_name = excluded.last_name,
-            address_line1 = excluded.address_line1,
-            address_line2 = excluded.address_line2,
-            city = excluded.city,
-            postal_code = excluded.postal_code,
-            country = excluded.country,
-            iban_encrypted = excluded.iban_encrypted,
-            bic_encrypted = excluded.bic_encrypted,
-            updated_at = CURRENT_TIMESTAMP
+            first_name = excluded.first_name, last_name = '', address_line1 = '', address_line2 = NULL,
+            city = '', postal_code = '', country = '', iban_encrypted = excluded.iban_encrypted,
+            bic_encrypted = '', updated_at = CURRENT_TIMESTAMP
         """,
-        (
-            user_id,
-            data["firstName"].strip(),
-            data["lastName"].strip(),
-            data["addressLine1"].strip(),
-            (data.get("addressLine2") or "").strip() or None,
-            data["city"].strip(),
-            data["postalCode"].strip(),
-            data["country"].strip(),
-            encrypt_secret(data["iban"].strip()),
-            encrypt_secret(data["bic"].strip()),
-        ),
+        (user_id, holder, encrypt_secret(iban)),
     )
     conn.commit()
     conn.close()
@@ -12950,6 +12927,7 @@ def api_admin_payout_bank_details(request_id):
     conn.close()
     return jsonify({
         "bankDetails": {
+            "accountHolder": " ".join(x for x in (bank_row["first_name"], bank_row["last_name"]) if x).strip(),
             "firstName": bank_row["first_name"],
             "lastName": bank_row["last_name"],
             "addressLine1": bank_row["address_line1"],
@@ -12958,7 +12936,7 @@ def api_admin_payout_bank_details(request_id):
             "postalCode": bank_row["postal_code"],
             "country": bank_row["country"],
             "iban": decrypt_secret(bank_row["iban_encrypted"]),
-            "bic": decrypt_secret(bank_row["bic_encrypted"]),
+            "bic": decrypt_secret(bank_row["bic_encrypted"]) if bank_row["bic_encrypted"] else "",
         },
         "reference": f"ScrimPass Auszahlung #{request_id}",
     })
