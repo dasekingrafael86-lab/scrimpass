@@ -12331,9 +12331,11 @@ def api_admin_matches_edit(round_id):
         conn.close()
         return jsonify({"error": "Team-Größe lässt sich nicht mehr ändern – es sind schon Spieler angemeldet."}), 400
     max_players = normalize_max_players(max_players, team_size, reload)
-    if players and entry_fee != r["entry_fee"]:
+    make_free = bool(players) and entry_fee == 0 and r["entry_fee"] > 0
+    if players and entry_fee != r["entry_fee"] and not make_free:
         conn.close()
-        return jsonify({"error": "Teilnahmegebühr lässt sich nicht mehr ändern – es sind schon Spieler angemeldet."}), 400
+        return jsonify({"error": "Teilnahmegebühr lässt sich nicht mehr ändern – es sind schon Spieler angemeldet "
+                                 "(nur auf 0 = gratis senken geht, dann gibt es die Gebühr zurück)."}), 400
     if entry_fee < 0 or max_players < 2 or not (1 <= min_players <= max_players):
         conn.close()
         return jsonify({"error": "Werte prüfen: Gebühr ≥ 0, max. Spieler ≥ 2, Mindestteilnehmer zwischen 1 und max. Spieler."}), 400
@@ -12368,6 +12370,21 @@ def api_admin_matches_edit(round_id):
     )
     if start_moved:
         reset_after_reschedule(conn, round_id)
+    if make_free:
+        # Runde wird gratis: bezahlte Gebühren zurück, alle Anmeldungen gelten als normale
+        # Gratis-Teilnahme (auch ein früherer Free-Join ohne Tokens).
+        name = round_display_name(r)
+        for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ?", (round_id,)).fetchall():
+            refunded = refund_round_entries(conn, round_id, [p["user_id"]])
+            refund_welcome_entry(conn, round_id, p["user_id"])
+            create_notification(
+                conn, p["user_id"], "announcement", f"{name} ist jetzt gratis",
+                "Die Teilnahme kostet jetzt nichts mehr – du bleibst angemeldet."
+                + (" Deine Teilnahmegebühr wurde dir zurückerstattet." if refunded else ""),
+                link=f"round:{round_id}")
+        conn.execute("UPDATE scrim_participants SET entry_paid = 1, entry_source = 'credits' WHERE round_id = ?",
+                     (round_id,))
+        mirror_tournament_entry(conn, r)
     if r["tournament_id"]:
         # Mehrspiel-Turnier: Anmeldeschluss und Mindestteilnehmer gelten für alle
         # Spiele; eine neue Startzeit für Spiel 1 zieht die übrigen Spiele im

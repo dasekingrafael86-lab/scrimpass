@@ -8635,3 +8635,23 @@ def test_incomplete_team_sees_why_it_was_not_scored(app_module, client):
     rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
     assert app_module.placement_issues(c, rr, {"sola"}) == {"sola": "team_incomplete"}
     c.close()
+
+
+def test_admin_can_make_a_round_free_after_signups_and_refunds_the_fee(app_module, client):
+    rid = make_round(app_module, entry_fee=2, starts_at=iso(timedelta(days=3)))
+    make_user(app_module, "fr_paid", credits=5)
+    make_user(app_module, "fr_free", credits=0)
+    for u in ("fr_paid", "fr_free"):
+        link_epic(app_module, u, ("a1" if u == "fr_paid" else "b2") * 16)
+        login_as(client, u)
+        assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='fr_paid'")["credits"] == 3
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{rid}/edit", json={"entryFee": 3}).status_code == 400   # erhöhen: nein
+    res = client.post(f"/api/admin/matches/{rid}/edit", json={"entryFee": 0})
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT entry_fee FROM scrim_rounds WHERE id=?", rid)["entry_fee"] == 0
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='fr_paid'")["credits"] == 5          # Gebühr zurück
+    rows = all_rows(app_module, "SELECT user_id, entry_paid FROM scrim_participants WHERE round_id=?", rid)
+    assert {r["user_id"]: r["entry_paid"] for r in rows} == {"fr_paid": 1, "fr_free": 1}
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE title LIKE '%ist jetzt gratis'")["c"] == 2
