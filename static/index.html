@@ -6691,7 +6691,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     else if(r.prize) tiles.push([t('Tokens'), r.prize]);
     const member = e => {
       const kills = e.kills || [];
-      const out = e.eliminatedBy ? `💀 <span>${t('Eliminiert von')} <b>${escapeHtml(e.eliminatedBy)}</b></span>`
+      // Namen nicht angemeldeter Spieler kennt ScrimPass nicht -> nicht als Name zeigen
+      const UNKNOWN = 'Unbekannter Spieler';
+      const knownKills = kills.filter(k => k && k !== UNKNOWN);
+      const otherKills = kills.length - knownKills.length;
+      const byKnown = e.eliminatedBy && e.eliminatedBy !== UNKNOWN;
+      const out = byKnown ? `💀 <span>${t('Eliminiert von')} <b>${escapeHtml(e.eliminatedBy)}</b></span>`
+        : e.eliminatedBy ? `💀 <span>${t('Ausgeschieden')}</span>`
         : e.eliminatedByEnvironment ? `🌪️ <span>${t('Sturm, Fallschaden oder selbst ausgeschieden')}</span>`
         : r.place === 1 ? `🏆 <span>${t('Nicht eliminiert – Sieger')}</span>`
         : e.killsPartial ? `⏱️ <span>${t('Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).')}</span>`
@@ -6699,7 +6705,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return `<div class="lbd-member">
           <div class="lbd-member-head"><b>${escapeHtml(e.username || '')}</b><span>${r.killsKnown ? (e.killsPartial ? t('mind.') + ' ' : '') + (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
           ${out ? `<div class="lbd-line">${out}</div>` : ''}
-          ${kills.length ? `<div class="lbd-kills">${kills.map(k => `<span>🎯 ${escapeHtml(k)}</span>`).join('')}</div>` : ''}
+          ${kills.length ? `<div class="lbd-kills">${knownKills.map(k => `<span>🎯 ${escapeHtml(k)}</span>`).join('')}${otherKills ? `<span>🎯 ${knownKills.length ? '+' : ''}${otherKills} ${otherKills === 1 ? t('weiterer Spieler') : t('weitere Spieler')}</span>` : ''}</div>` : ''}
         </div>`;
     };
     document.getElementById('lbd-body').innerHTML = `

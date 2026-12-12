@@ -1849,3 +1849,6 @@ Details ||| Details
 Mindestens – die Aufzeichnung endet, bevor das Team ausschied ||| At least – the recording ends before the team was eliminated
 mind. ||| at least
 Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu). ||| The recording ends before they were eliminated – later kills are still missing (they're added with a longer replay).
+Ausgeschieden ||| Eliminated
+weiterer Spieler ||| more player
+weitere Spieler ||| more players

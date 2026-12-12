@@ -1719,7 +1719,10 @@ window.SP_I18N_EN = {
 "Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.": "There's no recording for this game – kills are unknown.",
 "Mindestens – die Aufzeichnung endet, bevor das Team ausschied": "At least – the recording ends before the team was eliminated",
 "mind.": "at least",
-"Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).": "The recording ends before they were eliminated – later kills are still missing (they're added with a longer replay)."
+"Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).": "The recording ends before they were eliminated – later kills are still missing (they're added with a longer replay).",
+"Ausgeschieden": "Eliminated",
+"weiterer Spieler": "more player",
+"weitere Spieler": "more players"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
