@@ -8800,3 +8800,17 @@ def test_admin_can_set_actual_past_start_times_and_codes(app_module, client):
     g = {r["game_no"]: r for r in all_rows(app_module, "SELECT * FROM scrim_rounds WHERE tournament_id=?", t["id"])}
     assert g[1]["match_code"] == "AAA1" and g[2]["match_code"] == "BBB2" and g[1]["postponed_count"] == 0
     assert app_module.parse_iso(g[2]["starts_at"]) < datetime.now(timezone.utc)
+
+
+def test_player_without_complete_team_never_gets_a_placement_even_with_own_replay(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT OR IGNORE INTO users (id, username) VALUES ('solo', 'solo')")
+    conn.execute("INSERT OR IGNORE INTO epic_connections (user_id, epic_account_id, display_name, verified_at) VALUES ('solo', ?, 'x', CURRENT_TIMESTAMP)", (_ep(9),))
+    tid = conn.execute("INSERT INTO teams (name, owner_id, size, round_scope) VALUES ('solo', 'solo', 2, ?)", (rid,)).lastrowid
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid, team_id) VALUES (?, 'solo', 'accepted', 1, ?)", (rid, tid))
+    conn.commit(); conn.close()
+    # "solo" spielt trotzdem mit und lädt sein Replay hoch (scheidet als Zweiter aus)
+    assert _apply(app_module, rid, "solo", {"ownPlacement": 4, "totalPlayers": 7,
+                                            "eliminations": [_ev(5, 1, 40), _ev(6, 1, 50), _ev(9, 3, 60)]})[0] in ("applied", "nothing_written")
+    assert _ranks(app_module, rid)["solo"] is None

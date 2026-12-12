@@ -3441,15 +3441,20 @@ def resolve_round_placements(conn, round_row):
 
     # Duo/Trio nicht in der angemeldeten Besetzung gespielt (allein oder mit jemand anderem):
     # das Team zählt nicht -- egal, woher eine Platzierung käme (Client, eigenes Replay).
-    wrong_lineup = set()
+    wrong_lineup, incomplete = set(), {}
     if (round_row["team_size"] or 1) > 1:
         wrong_lineup = split_lineup_teams(conn, round_row) | lineup_excluded_teams(conn, round_row)
+        # Ohne vollständiges Team gibt es keinen Code und keine Wertung -- auch nicht über ein
+        # eigenes Replay (z. B. jemand spielt allein mit einem weitergegebenen Code).
+        incomplete = incomplete_team_users(conn, first_game(conn, round_row))
 
     def guarded(fn):
         # Spieler-ID passt nicht zum verknüpften Epic-Konto: keine Platzierung.
         def check(p):
             if p["epic_mismatch"]:
                 return None, "epic_mismatch"
+            if p["user_id"] in incomplete:
+                return None, "team_incomplete"
             if wrong_lineup and p["team_id"] in wrong_lineup:
                 return None, "mate_missing"
             return fn(p)

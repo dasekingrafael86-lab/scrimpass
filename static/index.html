@@ -6742,7 +6742,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const qualifiedHere = quals.filter(x => x.gameNo === g.gameNo);
     const qualUsers = new Set(qualifiedHere.flatMap(x => (x.members || []).map(mm => mm.userId)));
     // Einmaliger Hinweis für ein bestimmtes Spiel (Quali Tag 1 · Spiel 1 musste neu gestartet werden)
-    const GAME_NOTES = {35: 'Das Leaderboard für Spiel 1 wird in Kürze nachgetragen – das Spiel musste neu gestartet werden. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.'};
+    const GAME_NOTES = {
+      35: 'Das Leaderboard für Spiel 1 wird in Kürze nachgetragen – das Spiel musste neu gestartet werden. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.',
+      36: 'Das Leaderboard für Spiel 2 wird in Kürze nachgetragen. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.',
+    };
     const note = GAME_NOTES[g.id] ? `<div class="qx-live-note">ℹ️ ${t(GAME_NOTES[g.id])}</div>` : '';
     const render = data => {
       if(document.getElementById('qx-lb') !== box) return;
