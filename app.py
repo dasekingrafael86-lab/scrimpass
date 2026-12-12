@@ -601,6 +601,33 @@ def round_open_lobby(conn, round_row):
     return tournament_open_lobby(tournament_row(conn, round_row))
 
 
+# So viele Spieler passen in eine Fortnite-Lobby (benutzerdefiniertes Matchmaking).
+LOBBY_CAPACITY = 100
+
+
+def code_holders_count(conn, round_row):
+    """Wie viele Angemeldete dieses Turniers bekommen den Code (Spiel 1, bestätigt,
+    noch nicht fürs Finale qualifiziert)?"""
+    games = tournament_games(conn, round_row["tournament_id"]) if round_row["tournament_id"] else [round_row]
+    if not games:
+        return 0
+    users = {r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", (games[0]["id"],))}
+    if round_row["tournament_id"]:
+        users -= qualified_users(conn, round_row["tournament_id"])
+    return len(users)
+
+
+def overflow_possible(conn, round_row):
+    """Offener Qualifier MIT mehr Code-Inhabern, als in eine Lobby passen: nur dann kann
+    es Überlauf-Lobbys geben, und nur dann muss die Hauptlobby (Lobby 1) bestimmt werden.
+    Passen alle in eine Lobby, läuft die Auswertung wie bei jedem Turnier (Mehrheit,
+    manuelle Replays ohne Lobby-Kennung, Client-Meldungen ohne Kennung)."""
+    if not round_row or not round_row["tournament_id"] or not round_open_lobby(conn, round_row):
+        return False
+    return code_holders_count(conn, round_row) > LOBBY_CAPACITY
+
+
 def tournament_prizes(trow):
     try:
         return {int(k): int(v) for k, v in json.loads(trow["prize_json"] or "{}").items()}
@@ -7832,7 +7859,7 @@ def issue_visible(conn, round_row, issue):
 def overflow_lobby_users(conn, round_row):
     """Offener Qualifier: Spieler, die laut SP-Client in diesem Spiel in einer
     Überlauf-Lobby waren (und nicht in der Hauptlobby)."""
-    if not round_row["tournament_id"] or not round_open_lobby(conn, round_row):
+    if not overflow_possible(conn, round_row):
         return set()
     chosen = resolve_event_sessions(conn, round_row).get(round_row["id"])
     if not chosen:
@@ -8657,7 +8684,7 @@ def resolve_event_sessions(conn, round_row):
     games, sessions, need, windows = _event_session_data(conn, round_row)
     if not games:
         return {}
-    open_lobby = round_open_lobby(conn, games[0])
+    open_lobby = overflow_possible(conn, games[0])
     chosen = {}
     for g in games:
         locked = g["lobby_session_id"] if "lobby_session_id" in g.keys() else None
@@ -8694,12 +8721,15 @@ def lobby_confirm_needed(conn, game):
     Turnierspielern erkannt -> das Spiel wird erst nach der Bestätigung abgeschlossen."""
     if game["status"] != "open" or ("lobby_session_id" in game.keys() and game["lobby_session_id"]):
         return False
-    if not game["tournament_id"] or not round_open_lobby(conn, game):
-        return False
+    if not overflow_possible(conn, game):
+        return False                      # alle passen in eine Lobby -> es gibt nur die eine
     _games, sessions, need, windows = _event_session_data(conn, game)
     if game["id"] not in windows:
         return False
-    return len(game_lobby_candidates(sessions, need, windows[game["id"]], mode_check=False)) >= 2
+    # Mehr Angemeldete als Plätze: Auch wenn der Server nur EINE Lobby sieht, kann Lobby 1
+    # ganz ohne SP-Client gespielt haben -- deshalb bestätigt der Admin die Hauptlobby,
+    # sobald überhaupt eine Lobby mit Angemeldeten im Zeitfenster erkannt wurde.
+    return len(game_lobby_candidates(sessions, 1, windows[game["id"]], mode_check=False)) >= 1
 
 
 def event_lobbies(conn, game):
@@ -8773,7 +8803,7 @@ def session_verdict(conn, round_row, session_id):
         lo = lives[i] - REPLAY_START_SLACK
         hi = lives[i + 1] - REPLAY_START_SLACK if i + 1 < len(games) else lives[i] + CLIENT_REPORT_LATEST
         if lo <= start < hi and chosen.get(g["id"]):
-            if round_open_lobby(conn, round_row):
+            if overflow_possible(conn, round_row):
                 return None, ("Dieses Match lief in einer Überlauf-Lobby -- gewertet wird nur die Hauptlobby "
                               "(die ersten 100 Spieler im Code).")
             return None, ("In diesem Zeitraum waren die meisten Turnierspieler in einer anderen Lobby -- "
@@ -8861,8 +8891,8 @@ def notify_lobby_confirm(conn, game):
     if conn.execute("SELECT 1 FROM notifications WHERE title = ? LIMIT 1", (title,)).fetchone():
         return
     notify_admins(conn, "lobby_confirm", title,
-                  "Im Code liefen mehrere Lobbys mit angemeldeten Spielern. Gewertet wird nur die Hauptlobby "
-                  "(die ersten 100) – vorläufig die, die zuerst begann. Bitte im Admin-Bereich beim Spiel unter "
+                  "Mehr Angemeldete als Plätze in einer Lobby – im Code kann es Überlauf-Lobbys geben. Gewertet wird "
+                  "nur die Hauptlobby (die ersten 100) – vorläufig die, die zuerst begann. Bitte im Admin-Bereich beim Spiel unter "
                   "„Lobbys“ bestätigen (z. B. anhand des Siegers im Stream). Bis dahin wird das Spiel nicht abgeschlossen.",
                   link=f"round:{game['id']}")
 
@@ -8900,7 +8930,7 @@ def overflow_replay_unneeded(conn, round_row, session_id, length_ms=None):
     macht) -- und dafür reichen die PARKED_REPLAYS_PER_SESSION längsten. Ein weiteres,
     nicht längeres Replay dieser Lobby muss weder hochgeladen noch ausgewertet werden.
     Hält bei Hunderten Spielern in Überlauf-Lobbys die Auswertung für Lobby 1 frei."""
-    if not session_id or not round_row or not round_row["tournament_id"] or not round_open_lobby(conn, round_row):
+    if not session_id or not overflow_possible(conn, round_row):
         return False
     if session_id in set(resolve_event_sessions(conn, round_row).values()):
         return False
@@ -9111,7 +9141,7 @@ def api_client_report(round_id):
         return jsonify({"ok": True, "placement": placement, "counted": game is not None,
                         "gameNo": game["game_no"] if game is not None else None, "reason": reason})
 
-    if round_open_lobby(conn, round_row):
+    if overflow_possible(conn, round_row):
         # Offener Qualifier: Ohne Lobby-Kennung ließe sich nicht sagen, ob die Platzierung
         # aus der Hauptlobby oder einer Überlauf-Lobby stammt -- dann zählt nur das Replay.
         conn.close()
@@ -10173,7 +10203,7 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if foreign:
             app.logger.warning("Replay für Runde #%s nicht übernommen: %s", round_id, foreign)
             return "no_match_found", foreign
-    if by_session is None and round_row and round_row["tournament_id"] and round_open_lobby(conn, round_row) \
+    if by_session is None and round_row and overflow_possible(conn, round_row) \
             and isinstance(parsed.get("eliminations"), list):
         # Offener Qualifier: Ein Replay ohne Lobby-Kennung kann genauso gut aus einer
         # Überlauf-Lobby stammen. Es zählt nur, wenn es dasselbe Match zeigt wie das
@@ -10296,6 +10326,16 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         # Hälfte der übrigen Angemeldeten (mind. 1). Schützt vor falschen
         # Replays, z. B. wenn jemand zur selben Zeit eine andere Runde spielt.
         required = min(REPLAY_MATCH_MIN_PLAYERS, max(1, len(other_epic_ids) // 2))
+        # Kurze Aufnahme (früh ausgeschieden, sofort raus): darin kommen nur wenige Spieler
+        # vor. Sie gehört trotzdem sicher zur Runde, wenn der SP-Client genau diese Lobby
+        # gemeldet hat -- oder wenn mindestens die Hälfte der Spieler darin angemeldet ist.
+        own_group = {(epic_by_user.get(m["user_id"]) or "").lower()
+                     for members in groups.values() if any(m["user_id"] == uploader_user_id for m in members)
+                     for m in members}
+        real_ids = {i for i in elim_ids if EPIC_ID_RE.match(i)} - own_group
+        dense = own_overlap > 0 and own_overlap * 2 >= len(real_ids)
+        if 0 < own_overlap < required and (by_session is not None or dense):
+            required = own_overlap
         if 0 < own_overlap < required:
             app.logger.warning(
                 "Replay für Runde #%s: nur %s angemeldete Mitspieler gefunden (nötig: %s) -- nicht übernommen.",

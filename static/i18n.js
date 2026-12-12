@@ -1,4 +1,4 @@
-/* ScrimPass – Sprachumschaltung (Englisch = Standard, Deutsch optional).
+/* ScrimPass – Sprachumschaltung (Deutsch für DACH-Besucher, sonst Englisch).
  *
  * Die Seiten sind auf Deutsch geschrieben. Ist Englisch aktiv, ersetzt dieses
  * Skript alle sichtbaren Texte (auch später per JS eingefügte, z. B. Toasts,
@@ -9,19 +9,39 @@
  * Ganze Absätze mit Rechtstext liegen dagegen doppelt im HTML vor
  * (data-lang="de" / data-lang="en") und werden nur ein-/ausgeblendet.
  *
+ * Ohne eigene Wahl: Deutsch bei deutscher Browsersprache oder Zeitzone DE/AT/CH.
  * Die Wahl liegt in localStorage + Cookie "sp_lang" (das Cookie liest der
  * Server, z. B. für die Sprache der Stripe-Bezahlseite).
  */
 (function () {
   var KEY = 'sp_lang';
 
+  // Ohne eigene Wahl: Deutsch für Besucher mit deutscher Browsersprache oder aus
+  // Deutschland/Österreich/Schweiz (Zeitzone), sonst Englisch.
+  function detectLang() {
+    try {
+      var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+      for (var i = 0; i < langs.length; i++) {
+        if (/^de\b/i.test(langs[i] || '')) return 'de';
+      }
+    } catch (e) {}
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (/^Europe\/(Berlin|Vienna|Zurich|Busingen|Vaduz)$/.test(tz)) return 'de';
+    } catch (e) {}
+    return 'en';
+  }
+
   function readLang() {
+    // Eine bewusste Wahl (Schalter EN/DE) steht in localStorage. Das Cookie allein
+    // zählt nicht als Wahl -- es wurde früher bei jedem Besuch automatisch gesetzt.
     try {
       var v = localStorage.getItem(KEY);
       if (v === 'de' || v === 'en') return v;
+      return detectLang();
     } catch (e) {}
     var m = document.cookie.match(/(?:^|;\s*)sp_lang=(de|en)/);
-    return m ? m[1] : 'en';
+    return m ? m[1] : detectLang();
   }
 
   var lang = readLang();

@@ -7664,7 +7664,8 @@ def _open_lobby(app_module, tid):
     conn.commit(); conn.close()
 
 
-def test_open_qualifier_counts_the_first_lobby_even_if_an_overflow_lobby_has_more_registered(app_module, client):
+def test_open_qualifier_counts_the_first_lobby_even_if_an_overflow_lobby_has_more_registered(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)       # mehr Angemeldete als Plätze -> Überlauf möglich
     app_module.REPLAY_MATCH_MIN_PLAYERS = 1
     players = ["p1", "p2", "p3", "p4", "p5", "p6"]
     t, ids = _live_tournament(app_module, client, players)
@@ -7737,7 +7738,8 @@ def test_open_qualifier_with_a_single_lobby_needs_no_confirmation(app_module, cl
     c.close()
 
 
-def test_open_qualifier_rejects_replays_without_lobby_id_unless_they_match_the_main_lobby(app_module, client):
+def test_open_qualifier_rejects_replays_without_lobby_id_unless_they_match_the_main_lobby(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)       # mehr Angemeldete als Plätze -> Überlauf möglich
     app_module.REPLAY_MATCH_MIN_PLAYERS = 1
     players = ["p1", "p2", "p3", "p4"]
     t, ids = _live_tournament(app_module, client, players)
@@ -7789,7 +7791,8 @@ def test_open_qualifier_hides_the_code_from_already_qualified_players(app_module
     assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "K"
 
 
-def test_open_qualifier_ignores_client_placements_without_lobby_id(app_module, client):
+def test_open_qualifier_ignores_client_placements_without_lobby_id(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)       # mehr Angemeldete als Plätze -> Überlauf möglich
     t, ids = _live_tournament(app_module, client, ["p1", "p2"])
     _open_lobby(app_module, t["id"])
     h = _client_headers(app_module, client, "p1")
@@ -8049,7 +8052,8 @@ def test_free_duo_teammate_without_epic_still_has_to_confirm(app_module, client)
     assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='fe_mate'", rid)["status"] == "pending"
 
 
-def test_open_qualifier_overflow_lobby_replays_are_not_uploaded_once_enough_are_kept(app_module, client):
+def test_open_qualifier_overflow_lobby_replays_are_not_uploaded_once_enough_are_kept(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)       # mehr Angemeldete als Plätze -> Überlauf möglich
     app_module.REPLAY_MATCH_MIN_PLAYERS = 1
     players = ["p1", "p2", "p3", "p4", "p5", "p6"]
     t, ids = _live_tournament(app_module, client, players)
@@ -8400,3 +8404,85 @@ def test_giftcards_from_10_euros_except_nintendo(app_module, client):
     assert client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "nintendo"}).status_code == 400
     res = client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "xbox"})
     assert res.status_code == 200 and res.get_json()["guthabenCents"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Offener Qualifier: Überlauf-Lobbys gibt es nur, wenn mehr Code-Inhaber als Plätze da sind
+# ---------------------------------------------------------------------------
+def test_open_qualifier_with_one_lobby_counts_manual_replays_and_client_reports(app_module, client):
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    players = ["p1", "p2", "p3", "p4"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    c = app_module.get_db()
+    g1 = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (ids[0],)).fetchone()
+    assert app_module.overflow_possible(c, g1) is False          # 4 Angemeldete passen in eine Lobby
+    c.close()
+    # Web-Upload ohne Lobby-Kennung, noch kein Client-Replay da -> wird trotzdem gewertet
+    blind = {"ownPlacement": 4, "totalPlayers": 4, "eliminations": _elims([(4, 1)])}
+    assert _apply(app_module, ids[0], "p4", blind)[0] == "applied"
+    assert _ranks(app_module, ids[0])["p4"] == 4
+    # Client-Meldung ohne Kennung (alter Client) zählt auch
+    h = _client_headers(app_module, client, "p3")
+    now = datetime.now(timezone.utc)
+    res = client.post(f"/api/client/matches/{ids[0]}/report", headers=h,
+                      json={"placement": 3, "matchStartedAt": (now - timedelta(minutes=38)).isoformat(), "sentAt": now.isoformat()})
+    assert res.status_code == 200 and res.get_json().get("counted") is not False
+
+
+def test_open_qualifier_above_capacity_needs_admin_confirmation_even_with_one_seen_lobby(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 3)
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    players = ["p1", "p2", "p3", "p4"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    h = {u: _client_headers(app_module, client, u) for u in ("p3", "p4")}
+    # Nur Spieler einer Lobby haben den SP-Client -- ob das Lobby 1 war, weiß der Server nicht.
+    for u in ("p3", "p4"):
+        _report(client, h[u], ids[0], None, session=8, started_min=-37)
+    c = app_module.get_db()
+    g1 = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (ids[0],)).fetchone()
+    assert app_module.overflow_possible(c, g1) is True
+    assert app_module.lobby_confirm_needed(c, g1) is True
+    c.close()
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type='lobby_confirm'")["c"] >= 1
+    # Admin bestätigt -> kein Halt mehr
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[0]}/main-lobby", json={"sessionId": _sid(8)}).status_code == 200
+    c = app_module.get_db()
+    g1 = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (ids[0],)).fetchone()
+    assert app_module.lobby_confirm_needed(c, g1) is False
+    c.close()
+
+
+def test_duo_partial_replay_shows_the_real_placement_and_qualifies_nobody_above_a_gap(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    # Nur T3 (Platz 20 von 50 Teams) hat ein Replay, verlässt das Match sofort
+    parsed = {"ownPlacement": 20, "totalPlayers": 100, "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60)]}
+    assert _apply(app_module, rid, "e", parsed)[0] == "applied"
+    r = _ranks(app_module, rid)
+    assert (r["e"], r["f"]) == (20, 20)                 # Platz 20 -- nicht "Erster", nur weil sonst keiner bekannt ist
+    assert all(r[u] is None for u in "abcd")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), rid))
+    conn.commit(); conn.close()
+    login_as(client, "e")
+    client.get("/api/matches")
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", rid)["status"] == "completed"
+    lb = client.get(f"/api/matches/{rid}").get_json()["leaderboard"]
+    mine = {e["userId"]: e for e in lb}
+    assert mine["e"]["placement"] == 20 and mine["f"]["placement"] == 20
+    assert lb[0]["userId"] in ("e", "f")                 # steht oben, aber mit Platz 20
+
+
+
+def test_short_replay_of_an_early_eliminated_player_counts_in_a_big_lobby(app_module, client):
+    users = {f"s{i}": i + 1 for i in range(30)}
+    rid = _lobby_round(app_module, users)
+    # s0 scheidet als Dritter aus und verlässt sofort: nur 3 Eliminierungen, alle Angemeldete
+    parsed = {"ownPlacement": 28, "totalPlayers": 30, "eliminations": _elims([(30, 5), (29, 6), (1, 7)])}
+    assert _apply(app_module, rid, "s0", parsed)[0] == "applied"
+    assert _ranks(app_module, rid)["s0"] == 28
+    # Ein Pub-Match mit lauter Fremden bleibt abgelehnt
+    pub = {"ownPlacement": 50, "totalPlayers": 100, "eliminations": _elims([(201, 202), (203, 204), (2, 205)])}
+    assert _apply(app_module, rid, "s1", pub)[0] == "no_match_found"

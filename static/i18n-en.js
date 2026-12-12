@@ -1668,7 +1668,8 @@ window.SP_I18N_EN = {
 "Bitte den Kontoinhaber (Vor- und Nachname) ausfüllen.": "Please enter the account holder (first and last name).",
 "Bitte IBAN ausfüllen.": "Please enter your IBAN.",
 "10 €": "€10",
-"Mindestbetrag für eine Auszahlung sind 10 Euro.": "The minimum payout is €10."
+"Mindestbetrag für eine Auszahlung sind 10 Euro.": "The minimum payout is €10.",
+"💶 Tokens umtauschen →": "💶 Convert tokens →"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
