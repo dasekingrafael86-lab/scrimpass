@@ -789,7 +789,7 @@
               <b style="color:var(--text); min-width:58px;">Spiel ${g.gameNo}</b>
               <span style="min-width:205px;">${utcToShow(g.startsAt).replace(/\.20\d\d,/, '.,')} · ${status(g)}</span>
               <span style="min-width:128px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
-              <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde in der Liste (Ergebnisse, Teilnehmer, Bearbeiten)">#${g.id} →</button>
+              <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde #${g.id} in der Liste (Ergebnisse, Teilnehmer, Bearbeiten) – #${g.id} ist die interne Rundennummer">Zum Spiel → <span style="opacity:.55; font-weight:500; font-size:11px;">#${g.id}</span></button>
               <span>🔑</span>
               <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:150px; font-family:monospace;">
               ${t.openLobby && g.status !== 'cancelled' ? `<button class="btn ghost small" data-lobbies="${g.id}" style="${g.lobbyConfirmNeeded ? 'border-color:#f0b429; color:#f0b429;' : ''}">${g.lobbyConfirmNeeded ? '⚠ Hauptlobby bestätigen' : g.lobbyLocked ? '✓ Hauptlobby bestätigt' : 'Lobbys'}</button>` : ''}

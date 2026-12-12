@@ -12955,6 +12955,7 @@ def api_admin_tournament_update(tid):
             conn.rollback()
             conn.close()
             return jsonify({"error": error, "code": "start_in_past"}), 400
+    new_codes = []
     for g in games:
         sets = ["title = ?"]
         args = [title or None]
@@ -12979,7 +12980,10 @@ def api_admin_tournament_update(tid):
         if (g["game_no"] or 1) in codes and codes[g["game_no"] or 1] != g["match_code"]:
             sets += ["match_code = ?", "match_code_set_at = ?"]
             args += [codes[g["game_no"] or 1], now_iso() if codes[g["game_no"] or 1] else None]
+            if codes[g["game_no"] or 1]:
+                new_codes.append(g["id"])
         conn.execute(f"UPDATE scrim_rounds SET {', '.join(sets)} WHERE id = ?", (*args, g["id"]))
+    start_postponed_games_now(conn, new_codes)
     # schon ausgewertet? dann Preisgeld-Differenzen nachbuchen
     settle_tournament_if_done(conn, tid)
     conn.commit()
@@ -12999,6 +13003,19 @@ def api_tournament(tid):
     out = tournament_public(conn, trow, include_standings=True)
     conn.close()
     return jsonify({"tournament": out, "me": session.get("user_id")})
+
+
+def start_postponed_games_now(conn, round_ids):
+    """Für ein Spiel, das mangels Code automatisch verschoben wurde, ist der Code jetzt
+    da: sofort los statt bis zum verschobenen Termin zu warten (Folgespiele rücken mit
+    wieder nach vorn, die Abstände bleiben). Committet nicht."""
+    go = (datetime.now(timezone.utc) + MATCH_CODE_REVEAL_BEFORE).replace(microsecond=0)
+    for rid in round_ids:
+        full = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+        if full and full["match_code"] and full["status"] == "open" and (full["postponed_count"] or 0) > 0 \
+                and parse_iso(full["starts_at"]) > go:
+            reschedule_from(conn, full, go, notify=False)
+            conn.execute("UPDATE scrim_rounds SET match_code_set_at = ? WHERE id = ?", (now_iso(), rid))
 
 
 @app.route("/api/admin/matches/<int:round_id>/code", methods=["POST"])
@@ -13021,13 +13038,8 @@ def api_admin_matches_set_code(round_id):
     if (code or None) != round_row["match_code"]:
         conn.execute("UPDATE scrim_rounds SET match_code = ?, match_code_set_at = ? WHERE id = ?",
                      (code or None, now_iso() if code else None, round_id))
-        full = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-        go = datetime.now(timezone.utc) + MATCH_CODE_REVEAL_BEFORE
-        if code and full["status"] == "open" and (full["postponed_count"] or 0) > 0 and parse_iso(full["starts_at"]) > go:
-            # Wegen fehlendem Code automatisch verschoben, jetzt ist er da: sofort los statt bis
-            # zum verschobenen Termin zu warten (Folgespiele rücken mit wieder nach vorn).
-            reschedule_from(conn, full, go.replace(microsecond=0), notify=False)
-            conn.execute("UPDATE scrim_rounds SET match_code_set_at = ? WHERE id = ?", (now_iso(), round_id))
+        if code:
+            start_postponed_games_now(conn, [round_id])
     # Jedes Spiel eines Turniers hat seinen eigenen Schlüssel (wird pro Spiel
     # neu eingetragen) -- nichts wird auf andere Spiele übertragen.
     conn.commit()

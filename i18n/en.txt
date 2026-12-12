@@ -1822,3 +1822,13 @@ Das Spiel davor dauert etwas länger – Start spätestens {s}. Der Code erschei
 Kleine Verzögerung – das Spiel davor läuft noch. Der Code erscheint genau hier, sobald es losgeht. ||| Short delay – the previous game is still running. The code shows up right here as soon as it begins.
 Kleine Verzögerung – der Code erscheint genau hier, sobald es losgeht. ||| Short delay – the code shows up right here as soon as it begins.
 gleich ||| soon
+👥 Wird im Team geteilt ||| 👥 Split within the team
+Tageswertung ||| Day total
+KILLS ||| KILLS
+PUNKTE ||| POINTS
+Punktesystem ||| Placement points
+Wertung pro Team. ||| Scored per team.
+Spiel {n} wird noch ausgewertet – die Punkte sind vorläufig. ||| Game {n} is still being evaluated – the points are provisional.
+Für dieses Spiel sind keine Ergebnisse erfasst. ||| No results recorded for this game.
+Spiel {n} wurde noch nicht gespielt – die Ergebnisse erscheinen hier nach dem Spiel. ||| Game {n} hasn't been played yet – results show up here after the game.
+Pro Spiel – die Punkte aller {n} Spiele werden zusammengezählt. ||| Per game – the points of all {n} games are added up.

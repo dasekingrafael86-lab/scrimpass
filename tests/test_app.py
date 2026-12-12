@@ -8674,3 +8674,33 @@ def test_code_entered_after_an_auto_postpone_starts_the_game_right_away(app_modu
     assert timedelta(minutes=33) <= start3 - now <= timedelta(minutes=38)     # Abstand bleibt, rückt mit nach vorn
     login_as(client, "dl1")
     assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "NOW2"
+
+
+def test_tournament_code_reaches_exactly_the_complete_duos_of_that_tournament(app_module, client):
+    q1 = _make_format_tournament(app_module, client, "qualifier", 2, team_size=2, qualifyPerGame=1)
+    q2 = _make_format_tournament(app_module, client, "qualifier", 2, team_size=2, qualifyPerGame=1)
+    g1, h1 = q1["rounds"][0]["id"], q2["rounds"][0]["id"]
+    _solo_into_duo(app_module, client, ["ana", "bo", "cy", "dee"], rid=g1)
+    login_as(client, "ana")
+    assert client.post(f"/api/matches/{g1}/join", json={}).status_code == 200
+    assert client.post(f"/api/matches/{g1}/team-invite", json={"userId": "bo"}).status_code == 200
+    login_as(client, "bo")
+    assert client.post(f"/api/matches/{g1}/team-invites/{_invite_id(app_module, 'bo')}/accept").status_code == 200
+    login_as(client, "cy")
+    assert client.post(f"/api/matches/{g1}/join", json={}).status_code == 200      # allein
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for tid in (q1["id"], q2["id"]):
+        conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE tournament_id = ? AND game_no = 1", (iso(timedelta(minutes=1)), tid))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/tournaments/{q1['id']}", json={"codes": {"1": "QUALI1"}})
+    assert res.status_code == 200, res.get_json()
+    for u in ("ana", "bo"):
+        login_as(client, u)
+        assert client.get(f"/api/matches/{g1}").get_json()["match"]["matchCode"] == "QUALI1"
+    login_as(client, "cy")
+    m = client.get(f"/api/matches/{g1}").get_json()["match"]
+    assert m["matchCode"] is None and m["matchCodeTeamIncomplete"] is True
+    login_as(client, "dee")                                                       # nicht angemeldet
+    assert client.get(f"/api/matches/{g1}").get_json()["match"]["matchCode"] is None
+    assert db_one(app_module, "SELECT match_code FROM scrim_rounds WHERE id=?", h1)["match_code"] is None   # anderer Quali-Tag

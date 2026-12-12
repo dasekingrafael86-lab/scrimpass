@@ -960,6 +960,9 @@
   .tn-daytab small{font-size:11px; font-weight:600; color:var(--text-faint);}
   .tn-daytab.active{background:linear-gradient(135deg,#7c5cff,#4f8bff); color:#fff;}
   .tn-daytab.active small{color:rgba(255,255,255,0.8);}
+  .tn-gametabs{margin-top:-6px;}
+  .tn-gametabs .tn-daytab{padding:6px 14px; font-size:12.5px;}
+  .tn-game-empty{padding:22px 10px; text-align:center; color:var(--text-faint); font-size:13px;}
   .tn-daytab.combined:not(.active){color:var(--gold);}
   .tn-game{padding:8px 12px; border-radius:10px; border:1px solid var(--border-strong); background:var(--bg); font-size:13px; font-weight:700; cursor:pointer; color:var(--text-dim);}
   .tn-game.current{border-color:var(--gold); color:var(--text);}
@@ -3808,6 +3811,7 @@
           <div class="md-tab" data-detail-tab="prizes">Preise</div>
           <div class="md-tab" data-detail-tab="leaderboard">Leaderboard</div>
           <div class="md-tab" data-detail-tab="tournament" id="matchdetail-tournament-tab" hidden>🏆 Turnier</div>
+          <div class="md-tab" data-detail-tab="points" id="matchdetail-points-tab" hidden>Punktesystem</div>
         </div>
 
         <div class="detail-tab-panel" data-detail-panel="overview">
@@ -3953,6 +3957,10 @@
 
         <div class="detail-tab-panel" data-detail-panel="tournament" hidden>
           <div id="matchdetail-tournament"></div>
+        </div>
+
+        <div class="detail-tab-panel" data-detail-panel="points" hidden>
+          <div id="matchdetail-points"></div>
         </div>
 
         <div class="detail-tab-panel" data-detail-panel="leaderboard" hidden>
@@ -6087,7 +6095,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function prizeSplitNote(teamSize, firstPrize){
     if(teamSize <= 1) return '👤 Voller Betrag für dich';
     const share = Math.floor(firstPrize / teamSize);
-    return `👥 Wird im Team geteilt: ${firstPrize} → je ${share}`;
+    return '👥 Wird im Team geteilt';
   }
 
   // Für die Kacheln: Platz 1–3 nebeneinander, danach je 2 pro Reihe; bleibt
@@ -6313,11 +6321,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let tournamentCache = {id: null, at: 0, data: null};
   let tnShowAllPoints = false;
   let tnDayView = null;
+  let tnGameView = null;            // {tid, gameNo} -- einzelnes Spiel im Leaderboard, sonst Gesamt
   function renderTournamentTab(m){
     const tab = document.getElementById('matchdetail-tournament-tab');
     const tabs = document.getElementById('matchdetail-tabs');
     tab.hidden = !m.tournament;
     tabs.classList.toggle('has-tournament', !!m.tournament);
+    const ptsTab = document.getElementById('matchdetail-points-tab');
+    ptsTab.hidden = !m.tournament || m.tournament.format === 'qualifier';
+    if(ptsTab.hidden && ptsTab.classList.contains('active')) document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').click();
     if(!m.tournament){
       const lbTab0 = document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]');
       lbTab0.hidden = false;
@@ -6331,10 +6343,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const isQual = m.tournament.format === 'qualifier';
     tab.textContent = isFinal ? t('🏆 Leaderboard') : isQual ? t('Spiele & Leaderboard') : t('🏆 Turnier');
     const lbTab = document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="leaderboard"]');
-    lbTab.textContent = isFinal ? t('Ergebnis') : t('Leaderboard');
-    // Qualifier: die Leaderboards aller Spiele stehen im Spiele-Reiter -- kein zweiter Reiter
-    lbTab.hidden = isQual;
-    if(isQual && lbTab.classList.contains('active')) tab.click();
+    lbTab.textContent = t('Leaderboard');
+    // Qualifier und Finale: die Leaderboards aller Spiele stehen im Turnier-Reiter
+    // (Finale: Gesamt / Tag / einzelnes Spiel) -- kein zweiter Reiter
+    lbTab.hidden = isQual || isFinal;
+    if((isQual || isFinal) && lbTab.classList.contains('active')) tab.click();
     const tid = m.tournament.id;
     const fresh = tournamentCache.id === tid && Date.now() - tournamentCache.at < 15000 && tournamentCache.data;
     if(fresh){ drawTournament(tournamentCache.data, m); return; }
@@ -6744,6 +6757,29 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
     const isTeam = (t.teamSize || 1) > 1;
     const anyResult = rows.some(r => Object.values(r.games || {}).some(g => g.placement || g.kills));
+    // Einzelnes Spiel im Leaderboard (Gesamt / Spiel 4 / 5 / 6 …)
+    const gv = tnGameView && tnGameView.tid === t.id && games.some(g => g.gameNo === tnGameView.gameNo) ? tnGameView.gameNo : null;
+    const gameTabs = games.length > 1 ? `<div class="tn-daytabs tn-gametabs" role="tablist">
+        <button type="button" class="tn-daytab ${gv == null ? 'active' : ''}" data-tn-gameview="">${dayIdx === 'all' ? window.t('Gesamt') : window.t('Tageswertung')}</button>
+        ${games.map(g => `<button type="button" class="tn-daytab ${gv === g.gameNo ? 'active' : ''}" data-tn-gameview="${g.gameNo}">${window.t('Spiel {n}', {n: g.gameNo})}</button>`).join('')}
+      </div>` : '';
+    let gameTable = '';
+    if(gv != null){
+      const g = games.find(x => x.gameNo === gv);
+      const res = rows.map(r => ({r, x: (r.games || {})[gv]})).filter(o => o.x && (o.x.placement || o.x.kills));
+      res.sort((a, b) => (a.x.placement == null) - (b.x.placement == null) || (a.x.placement || 0) - (b.x.placement || 0) || (b.x.points || 0) - (a.x.points || 0));
+      gameTable = res.length ? `<div class="tn-table-wrap"><table class="tn-table">
+          <thead><tr><th>${window.t('PLATZ')}</th><th>${isTeam ? window.t('TEAM') : window.t('SPIELER')}</th><th class="num">${window.t('KILLS')}</th><th class="num">${window.t('PUNKTE')}</th></tr></thead>
+          <tbody>${res.map(({r, x}) => `
+            <tr class="${(r.userId ? r.userId === me : (r.members || []).some(mm => mm.userId === me)) ? 'me' : ''}">
+              <td><span class="tn-rank ${x.placement && x.placement <= 3 ? 'r' + x.placement : ''}">${x.placement || '?'}</span></td>
+              <td>${escapeHtml(r.username || (isTeam ? 'Team' : 'Spieler'))}${isTeam ? `<small class="tn-members">${(r.members || []).map(mm => escapeHtml(mm.username || 'Spieler')).join(' · ')}</small>` : ''}</td>
+              <td class="num">${x.kills || 0}</td>
+              <td class="num tn-total">${x.points || 0}</td>
+            </tr>`).join('')}</tbody></table></div>
+          ${g && g.status === 'open' ? `<p class="tn-sub" style="margin-top:12px;">⏳ ${window.t('Spiel {n} wird noch ausgewertet – die Punkte sind vorläufig.', {n: gv})}</p>` : ''}`
+        : `<div class="tn-game-empty">${g && g.status === 'completed' ? window.t('Für dieses Spiel sind keine Ergebnisse erfasst.') : window.t('Spiel {n} wurde noch nicht gespielt – die Ergebnisse erscheinen hier nach dem Spiel.', {n: gv})}</div>`;
+    }
     // Spiele, die schon Ergebnisse zeigen, aber noch nicht ausgewertet sind: Stand dort vorläufig
     const pending = games.filter(g => g.status === 'open'
       && rows.some(r => { const x = (r.games || {})[g.gameNo]; return x && (x.placement || x.kills); }));
@@ -6784,11 +6820,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
               ? `${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}`
               : window.t('Tageswertung {d} · {n} Spiele – Preisgeld gibt es auf die kombinierte Wertung', {d: days[dayIdx].d, n: games.length})}${t.format === 'final' ? ` · ${(t.qualified || []).length} qualifiziert` : ''}</div>
           </div>
-          <div class="tn-games">${games.map(gameBtn).join('')}</div>
+          ${t.format === 'final' ? '' : `<div class="tn-games">${games.map(gameBtn).join('')}</div>`}
         </div>
         ${dayTabs}
+        ${gameTabs}
         ${myStand}
-        ${anyResult || rows.length ? `
+        ${gv != null ? gameTable : anyResult || rows.length ? `
         <div class="tn-table-wrap"><table class="tn-table">
           <thead><tr><th>PLATZ</th><th>${isTeam ? 'TEAM' : 'SPIELER'}</th><th class="num">${dayIdx === 'all' ? 'GESAMT' : window.t('TAG')}</th>${head}<th class="num">KILLS</th>${dayIdx === 'all' ? '<th class="num">PREIS</th>' : ''}</tr></thead>
           <tbody>${body}</tbody>
@@ -6797,17 +6834,26 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         ${pending.length ? `<p class="tn-sub" style="margin-top:12px;">⏳ Spiel ${pending.map(g => g.gameNo).join(', ')} wird noch ausgewertet – die Punkte dort sind vorläufig.</p>` : ''}
         ${anyResult && !t.settled ? '<p class="tn-sub" style="margin-top:6px;">Das Preisgeld wird nach dem letzten Spiel ausgezahlt – die Beträge zeigen den aktuellen Stand.</p>' : ''}` :
         (t.format === 'final' ? '<p class="tn-sub">Noch niemand qualifiziert – die Plätze werden in den Qualifiern vergeben.</p>' : '<p class="tn-sub">Noch keine Anmeldungen.</p>')}
-        <div class="tn-sub" style="margin:22px 0 10px;"><b style="color:var(--text);">Punktesystem:</b> pro Spiel, alle ${t.games} Spiele zählen</div>
+        ${t.format === 'final' && (t.qualified || []).length ? `
+        <div class="tn-sub" style="margin:16px 0 6px;"><b style="color:var(--text);">Qualifiziert über</b></div>
+        <div class="tn-qlist">${t.qualified.map(x => `<div class="tn-qrow"><span>${escapeHtml(x.name || '')}</span><small class="tn-members">${escapeHtml(x.qualifierTitle || 'Qualifier')} · Spiel ${x.gameNo} · Platz ${x.place}</small></div>`).join('')}</div>` : ''}
+      </div>`;
+    // Punktesystem: eigener Reiter
+    document.getElementById('matchdetail-points').innerHTML = `
+      <div class="md-card">
+        <div class="tn-title" style="margin-bottom:4px;">${window.t('Punktesystem')}</div>
+        <div class="tn-sub" style="margin:0 0 12px;">${window.t('Pro Spiel – die Punkte aller {n} Spiele werden zusammengezählt.', {n: t.games})}${isTeam ? ' ' + window.t('Wertung pro Team.') : ''}</div>
         <div class="tn-points">
           <div class="tn-pt wide"><span>Eliminierungen${isTeam ? ' (alle Kills des Teams zählen)' : ''}</span><b>+ ${t.killPoints} Punkte</b></div>
           ${Object.keys(pp).map(Number).sort((a, b) => a - b).map(p => `
             <div class="tn-pt${p > 21 && !tnShowAllPoints ? ' more' : ''}"><span>Platz ${p}</span><b>${pp[p]} Punkte</b></div>`).join('')}
         </div>
         ${Object.keys(pp).length > 21 ? `<button class="tn-more-btn" data-tn-more>${tnShowAllPoints ? 'Weniger anzeigen' : 'Alle Plätze anzeigen'}</button>` : ''}
-        ${t.format === 'final' && (t.qualified || []).length ? `
-        <div class="tn-sub" style="margin:16px 0 6px;"><b style="color:var(--text);">Qualifiziert über</b></div>
-        <div class="tn-qlist">${t.qualified.map(x => `<div class="tn-qrow"><span>${escapeHtml(x.name || '')}</span><small class="tn-members">${escapeHtml(x.qualifierTitle || 'Qualifier')} · Spiel ${x.gameNo} · Platz ${x.place}</small></div>`).join('')}</div>` : ''}
       </div>`;
+    document.querySelectorAll('[data-tn-gameview]').forEach(el => el.addEventListener('click', () => {
+      tnGameView = el.dataset.tnGameview ? {tid: t.id, gameNo: parseInt(el.dataset.tnGameview, 10)} : null;
+      drawTournament(data, m);
+    }));
     const moreBtn = document.querySelector('[data-tn-more]');
     if(moreBtn) moreBtn.addEventListener('click', () => { tnShowAllPoints = !tnShowAllPoints; drawTournament(data, m); });
     document.querySelectorAll('[data-tn-day]').forEach(el => el.addEventListener('click', () => {
