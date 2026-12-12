@@ -6767,7 +6767,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           </div>
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
-      box.innerHTML = (live ? `<div class="qx-live-note">⏳ ${t('Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende.')}</div>` : '')
+      box.innerHTML = (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
         + mine + boardRowsHtml(rows, isTeam);
       bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)

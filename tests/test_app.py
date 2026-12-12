@@ -8762,3 +8762,28 @@ def test_main_lobby_confirmation_publishes_the_game_a_few_minutes_later(app_modu
     conn.commit(); conn.close()
     client.get("/api/matches")
     assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", ids[0])["status"] == "completed"
+
+
+def test_live_leaderboard_only_lists_teams_that_are_out(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    c = app_module.get_db()
+    def out():
+        rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+        parts = c.execute("SELECT * FROM scrim_participants WHERE round_id = ?", (rid,)).fetchall()
+        return app_module.finished_out_users(c, rr, parts)
+    assert out() == set()
+    # e verlässt das Match, während f noch lebt -> Zwischenstand, Team NICHT raus
+    assert _apply(app_module, rid, "e", {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [_ev(5, 3, 50)]})[0] == "applied"
+    assert out() == set()
+    # f stirbt auch, f lädt hoch (bis zum Team-Aus) -> T3 ist raus, die anderen leben noch
+    assert _apply(app_module, rid, "f", {"ownPlacement": 3, "totalPlayers": 6,
+                                         "eliminations": [_ev(5, 3, 50), _ev(6, 1, 90)]})[0] == "applied"
+    assert out() == {"e", "f"}
+    # c (T2) stirbt, d lebt noch und wurde nicht eliminiert -> T2 noch nicht raus
+    assert _apply(app_module, rid, "c", {"ownPlacement": 2, "totalPlayers": 6,
+                                         "eliminations": [_ev(5, 3, 50), _ev(6, 1, 90), _ev(3, 1, 120)]})[0] == "applied"
+    assert "c" not in out() and "d" not in out()
+    # Spielende bekannt -> alle
+    c.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), rid)); c.commit()
+    assert out() == {"a", "b", "c", "d", "e", "f"}
+    c.close()

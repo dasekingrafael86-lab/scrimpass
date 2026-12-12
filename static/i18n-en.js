@@ -1723,7 +1723,8 @@ window.SP_I18N_EN = {
 "Ausgeschieden": "Eliminated",
 "weiterer Spieler": "more player",
 "weitere Spieler": "more players",
-"Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende.": "Provisional – updated continuously as new results come in. Final shortly after the game ends."
+"Vorläufig – wird laufend aktualisiert, sobald neue Ergebnisse reinkommen. Endgültig kurz nach Spielende.": "Provisional – updated continuously as new results come in. Final shortly after the game ends.",
+"Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.": "Live: each team shows up here as soon as it's eliminated – teams still in the game aren't listed yet. Final shortly after the game ends."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

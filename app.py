@@ -3688,6 +3688,53 @@ def lineup_excluded_teams(conn, round_row):
                                            round_row["replay_total_players"], present, counts, unverifiable)
 
 
+def finished_out_users(conn, round_row, participants):
+    """Laufendes Spiel: Wessen Platzierung steht schon endgültig fest (ausgeschieden)?
+    Solo: in der Aufzeichnung eliminiert (ohne späteres Lebenszeichen), eigenes Replay bis
+    zum Ausscheiden (nicht nur Zwischenstand) oder Client-Meldung (kommt erst nach dem
+    Ausscheiden). Duo/Trio: das ganze Team ist raus -- eigenes Replay bis zum Team-Aus,
+    oder alle Mitglieder in der Aufzeichnung eliminiert und keins danach mit Kill wieder da.
+    Ist das Match vorbei (Sieger bekannt / Aufzeichnung bis zum Ende), zählen alle."""
+    accepted = [p for p in participants if p["status"] == "accepted"]
+    if round_row["finished_at"] or round_row["replay_complete"]:
+        return {p["user_id"] for p in accepted}
+    rows = conn.execute("SELECT eliminated_epic_id, eliminator_epic_id, time_ms FROM round_eliminations WHERE round_id = ?",
+                        (round_row["id"],)).fetchall()
+    last_elim, kill_times = {}, {}
+    for i, r in enumerate(rows):
+        t = r["time_ms"] if r["time_ms"] is not None else i
+        e = (r["eliminated_epic_id"] or "").lower()
+        k = (r["eliminator_epic_id"] or "").lower()
+        if e and (e not in last_elim or t > last_elim[e]):
+            last_elim[e] = t
+        if k:
+            kill_times.setdefault(k, []).append(t)
+    revived = {e for e, t in last_elim.items() if any(k > t + REBOOT_KILL_MARGIN_MS for k in kill_times.get(e, []))}
+    epic = {r["user_id"]: (r["epic_account_id"] or "").lower() for r in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec JOIN scrim_participants sp "
+        "ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_row["id"],))}
+
+    def eliminated(p):
+        e = epic.get(p["user_id"])
+        return bool(e and e in last_elim and e not in revived)
+
+    def own_final(p):
+        return p["replay_placement"] is not None and not p["replay_provisional"]
+
+    team_size = round_row["team_size"] or 1
+    if team_size <= 1:
+        return {p["user_id"] for p in accepted
+                if eliminated(p) or own_final(p) or (p["placement"] is not None and p["auto_reported"])}
+    groups = {}
+    for p in accepted:
+        groups.setdefault(p["team_id"] if p["team_id"] is not None else "u" + p["user_id"], []).append(p)
+    out = set()
+    for members in groups.values():
+        if any(own_final(m) for m in members) or all(eliminated(m) for m in members):
+            out.update(m["user_id"] for m in members)
+    return out
+
+
 def team_match_over(round_row, accepted, epic, rows, total):
     """Duo/Trio: Zeigt ein Replay das Matchende, auch wenn der Hochlader selbst nicht
     Platz 1 oder 2 war (er hat nach dem eigenen Ausscheiden bis zum Schluss
@@ -6728,11 +6775,14 @@ def api_match_detail_player(round_id):
             resolved = cached[1]
         else:
             live_parts, live_resolve = resolve_round_placements(conn, row)
-            resolved = {p["user_id"]: live_resolve(p)[0] for p in live_parts}
+            done = finished_out_users(conn, row, live_parts)
+            # Nur wer schon ausgeschieden ist (Platz steht fest) -- Lebende erscheinen nicht.
+            resolved = {p["user_id"]: live_resolve(p)[0] for p in live_parts if p["user_id"] in done}
             _live_lb_cache[round_id] = (time.monotonic(), resolved)
         if any(resolved.values()):
             live = True
-            entries = [dict(e, placement=resolved.get(e["user_id"]), credits_won=None) for e in entries]
+            entries = [dict(e, placement=resolved[e["user_id"]], credits_won=None)
+                       for e in entries if resolved.get(e["user_id"])]
     match["leaderboardLive"] = live
     if row["status"] == "completed" or live:
         # Alle Teilnehmer landen im Leaderboard, nicht nur die mit Preisgeld --
@@ -10715,7 +10765,14 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     # dessen Eliminierung ist das Match vorbei. Solo zusätzlich: (fast) alle sind raus.
     # Reload: wer ausscheidet, kann zurückkommen -- "fast alle sind raus" beweist dort
     # nichts, nur die eigene Platzierung 1 oder 2 zeigt das Matchende.
-    complete = own_placement in (1, 2) or (
+    # Platz 2 beweist das Matchende nur, wenn das Team des Hochladenden auch wirklich raus ist --
+    # verlässt einer als Zweiter, während sein Mate noch lebt, ist "2" nur ein Zwischenstand.
+    up_team = [u for members in groups.values() if any(m["user_id"] == uploader_user_id for m in members)
+               for u in (m["user_id"] for m in members)] or [uploader_user_id]
+    up_epics = [(epic_by_user.get(u) or "").lower() for u in up_team]
+    out_now = {(r[1] or "").lower() for r in new_rows}
+    up_team_out = all(e in out_now for e in up_epics if EPIC_ID_RE.match(e))
+    complete = own_placement == 1 or (own_placement == 2 and (team_size <= 1 or up_team_out)) or (
         team_size <= 1 and not is_reload(round_row) and distinct_out >= total_players - 1)
     if len(new_rows) >= stored_count:
         conn.execute("DELETE FROM round_eliminations WHERE round_id = ?", (round_id,))
