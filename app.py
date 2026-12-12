@@ -3416,9 +3416,21 @@ def resolve_round_placements(conn, round_row):
     if round_row["status"] != "open":
         return participants, resolve
 
+    # Duo/Trio nicht in der angemeldeten Besetzung gespielt (allein oder mit jemand anderem):
+    # das Team zählt nicht -- egal, woher eine Platzierung käme (Client, eigenes Replay).
+    wrong_lineup = set()
+    if (round_row["team_size"] or 1) > 1:
+        wrong_lineup = split_lineup_teams(conn, round_row) | lineup_excluded_teams(conn, round_row)
+
     def guarded(fn):
         # Spieler-ID passt nicht zum verknüpften Epic-Konto: keine Platzierung.
-        return lambda p: (None, "epic_mismatch") if p["epic_mismatch"] else fn(p)
+        def check(p):
+            if p["epic_mismatch"]:
+                return None, "epic_mismatch"
+            if wrong_lineup and p["team_id"] in wrong_lineup:
+                return None, "mate_missing"
+            return fn(p)
+        return check
 
     # Runde mit ausgewertetem Replay (Solo, Duo, Trio): das Replay ist maßgeblich. Gewertet
     # wird nur, wer mit seinem verknüpften Epic-Konto nachweislich in der Lobby
@@ -3500,6 +3512,7 @@ def replay_ranking(conn, round_row, participants):
         if not complete:
             return None
         excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present)
+        excluded |= split_lineup_teams(conn, round_row)
         if excluded:
             accepted = [p for p in accepted if p["team_id"] not in excluded]
         return _team_replay_ranks(accepted, epic, last_elim, kill_times, final_killer, present)
@@ -3558,6 +3571,38 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
             out.add(tid)                  # Team ist raus, ein Mitglied kam nie vor
         elif alive_total is not None and alive_total <= len(alive_there):
             out.add(tid)                  # Überlebende sind schon alle belegt -> Mate fehlte
+    return out
+
+
+def split_lineup_teams(conn, round_row):
+    """Duo/Trio: Teams, deren Mitglieder laut SP-Client in VERSCHIEDENEN Matches waren --
+    einer in der gewerteten Lobby, ein anderer (mit eigenem Client) in einem anderen Match
+    im selben Zeitraum. Dann hat der eine nicht mit seinem angemeldeten Mate gespielt
+    (z. B. mit einem nicht angemeldeten Freund). Greift auch ohne vollständiges Replay."""
+    if (round_row["team_size"] or 1) <= 1:
+        return set()
+    _games, sessions, _need, windows = _event_session_data(conn, round_row)
+    if round_row["id"] not in windows or not sessions:
+        return set()
+    chosen = resolve_event_sessions(conn, round_row).get(round_row["id"])
+    if not chosen:
+        return set()
+    lo, hi = windows[round_row["id"]]
+    seen = {}
+    for sid, sess in sessions.items():
+        if sid == chosen or lo <= sess["start"] < hi:
+            for u in sess["users"]:
+                seen.setdefault(u, set()).add(sid)
+    teams = {}
+    for r in conn.execute("SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted' "
+                          "AND team_id IS NOT NULL", (round_row["id"],)).fetchall():
+        teams.setdefault(r["team_id"], []).append(r["user_id"])
+    out = set()
+    for tid, users in teams.items():
+        in_main = [u for u in users if chosen in seen.get(u, ())]
+        elsewhere = [u for u in users if seen.get(u) and chosen not in seen[u]]
+        if in_main and elsewhere:
+            out.add(tid)
     return out
 
 
@@ -6605,7 +6650,7 @@ def api_match_detail_player(round_id):
         else:
             issue = placement_issues(conn, row, {user_id}).get(user_id)
             if issue_visible(conn, row, issue) and (row["finished_at"] or row["replay_complete"]
-                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby")):
+                    or issue in ("name_suggestion", "name_unmatched", "name_ambiguous", "overflow_lobby", "mate_missing")):
                 my_result = {"placement": None, "issue": issue, "issueText": PLACEMENT_ISSUE_TEXT.get(issue),
                              "replayHelps": issue in PLACEMENT_ISSUE_REPLAY_HELPS}
                 if issue == "epic_claim":
@@ -7906,7 +7951,9 @@ def placement_issues(conn, round_row, user_ids):
     open_lobby = bool(round_row["tournament_id"]) and round_open_lobby(conn, round_row)
     claimants = {r["user_id"] for r in conn.execute(
         "SELECT user_id FROM epic_claims WHERE round_id = ? AND status = 'open'", (round_row["id"],)).fetchall()}
-    lineup_out = lineup_excluded_teams(conn, round_row) if has_recording else set()
+    lineup_out = (lineup_excluded_teams(conn, round_row) if has_recording else set())
+    if (round_row["team_size"] or 1) > 1:
+        lineup_out = lineup_out | split_lineup_teams(conn, round_row)
     team_of = {r["user_id"]: r["team_id"] for r in conn.execute(
         "SELECT user_id, team_id FROM scrim_participants WHERE round_id = ?", (round_row["id"],)).fetchall()}
     out = {}

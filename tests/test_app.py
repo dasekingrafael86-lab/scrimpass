@@ -8565,3 +8565,29 @@ def test_short_replay_of_an_early_eliminated_player_counts_in_a_big_lobby(app_mo
     # Ein Pub-Match mit lauter Fremden bleibt abgelehnt
     pub = {"ownPlacement": 50, "totalPlayers": 100, "eliminations": _elims([(201, 202), (203, 204), (2, 205)])}
     assert _apply(app_module, rid, "s1", pub)[0] == "no_match_found"
+
+
+def test_duo_whose_registered_mate_was_in_another_match_does_not_count(app_module, client):
+    # a ist mit b angemeldet, spielt aber mit einem nicht angemeldeten Freund: a's Client meldet
+    # die gewertete Lobby, b's Client gleichzeitig ein anderes Match.
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    started = iso(timedelta(minutes=-9))
+    for uid, sess in (("a", "main"), ("c", "main"), ("d", "main"), ("e", "main"), ("f", "main"), ("b", "other")):
+        conn.execute("INSERT INTO client_match_sessions (event_key, user_id, session_id, playlist, started_at) "
+                     "VALUES (?, ?, ?, NULL, ?)", (f"r{rid}", uid, _sid(1 if sess == "main" else 2), started))
+    # a's eigenes Replay hätte Platz 3 ergeben, c/d Platz 1, e/f Platz 2
+    for uid, pl in (("a", 3), ("b", 3), ("c", 1), ("d", 1), ("e", 2), ("f", 2)):
+        conn.execute("UPDATE scrim_participants SET replay_placement = ? WHERE round_id = ? AND user_id = ?", (pl, rid, uid))
+    conn.commit(); conn.close()
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"]) == (None, None)
+    assert (r["c"], r["e"]) == (1, 2)
+    c = app_module.get_db()
+    rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.placement_issues(c, rr, {"a", "b"}) == {"a": "mate_missing", "b": "mate_missing"}
+    c.close()
+    # der Spieler sieht den Grund schon während der Runde
+    login_as(client, "a")
+    res = client.get(f"/api/matches/{rid}").get_json()["match"]["myResult"]
+    assert res["issue"] == "mate_missing" and "beide angemeldeten Spieler" in res["issueText"]
