@@ -6741,12 +6741,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const isTeam = (tn.teamSize || 1) > 1;
     const qualifiedHere = quals.filter(x => x.gameNo === g.gameNo);
     const qualUsers = new Set(qualifiedHere.flatMap(x => (x.members || []).map(mm => mm.userId)));
+    // Einmaliger Hinweis für ein bestimmtes Spiel (Quali Tag 1 · Spiel 1 musste neu gestartet werden)
+    const GAME_NOTES = {35: 'Das Leaderboard für Spiel 1 wird in Kürze nachgetragen – das Spiel musste neu gestartet werden. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.'};
+    const note = GAME_NOTES[g.id] ? `<div class="qx-live-note">ℹ️ ${t(GAME_NOTES[g.id])}</div>` : '';
     const render = data => {
       if(document.getElementById('qx-lb') !== box) return;
       const lb = (data && data.leaderboard) || [];
       const live = g.status !== 'completed' && !!(data && data.match && data.match.leaderboardLive);
       if((g.status !== 'completed' && !live) || !lb.length){
-        box.innerHTML = `<div class="qx-empty"><span>${g.status === 'completed' ? '🏁' : '⏱️'}</span>
+        box.innerHTML = note + `<div class="qx-empty"><span>${g.status === 'completed' ? '🏁' : '⏱️'}</span>
           <b>${g.status === 'completed' ? t('Keine Platzierungen erfasst') : t('Leaderboard folgt nach dem Spiel')}</b>
           <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
         return;
@@ -6767,7 +6770,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           </div>
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
-      box.innerHTML = (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
+      box.innerHTML = note + (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
         + mine + boardRowsHtml(rows, isTeam);
       bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
