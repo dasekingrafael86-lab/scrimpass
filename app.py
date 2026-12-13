@@ -8376,6 +8376,11 @@ def placement_issues(conn, round_row, user_ids):
             out[r["user_id"]] = "no_recording_client" if r["checked_in_at"] else "no_recording"
         else:
             out[r["user_id"]] = "partial_recording"
+    if has_recording and not complete:
+        # Nur ein unvollständiges Replay: wer noch keinen Platz hat, bekommt ihn mit dem eigenen Replay
+        for uid, issue in out.items():
+            if issue in ("name_pending", "no_recording", "no_recording_client", "not_in_recording", "not_in_main_lobby"):
+                out[uid] = "partial_recording"
     return out
 
 
@@ -8383,7 +8388,7 @@ def placement_issues(conn, round_row, user_ids):
 # dem zeigen wir gar nichts (kein Hinweis, keine Benachrichtigung). Nur echte
 # Konto-Probleme, die der Spieler selbst lösen muss, werden weiter angezeigt.
 OPEN_LOBBY_VISIBLE_ISSUES = {"epic_mismatch", "name_ambiguous", "client_outdated", "epic_claim", "mate_missing",
-                             "team_incomplete"}
+                             "team_incomplete", "partial_recording"}
 
 
 def open_claim_of(conn, round_id, user_id):
@@ -8455,7 +8460,8 @@ PLACEMENT_ISSUE_TEXT = {
     "name_pending": "Dein Epic-Konto wird zugeordnet, sobald ein Replay dieser Runde ausgewertet ist – am schnellsten "
                     "mit dem SP-Client oder indem du dein Replay hochlädst.",
     "not_in_recording": "Dein Epic-Konto kommt in der Aufzeichnung der Runde nicht vor. Prüf die Epic-Konto-ID in deinem Profil (Knopf „Ändern“).",
-    "partial_recording": "Die Aufzeichnung der Runde endet, bevor du ausgeschieden bist.",
+    "partial_recording": "Für dieses Spiel gibt es noch kein vollständiges Replay – deine Platzierung fehlt noch. "
+                         "Lade dein Replay hoch (unten „Replay manuell hochladen“), dann wird sie angezeigt.",
     "client_outdated": "Dein SP-Client ist veraltet – seine Meldung konnte nicht gewertet werden. Lade ihn neu herunter.",
     "no_recording_client": "Dein SP-Client lief, aber es kam kein Replay an. Ist in Fortnite „Wiederholungen aufzeichnen“ eingeschaltet?",
     "no_recording": "Für dich gab es weder eine Meldung vom SP-Client noch ein Replay.",
@@ -10874,6 +10880,50 @@ def replay_state(conn, round_row):
     return "complete" if round_row["replay_complete"] or solo_all_out else "partial"
 
 
+def replay_belongs_elsewhere(conn, round_row, parsed):
+    """Schutz vor dem falschen Replay (z. B. ein normales Pub-Match): Ein Replay für ein
+    Turnierspiel muss erkennbar dasselbe Match bzw. dieselbe Lobby zeigen.
+    - Liegt schon eine Spielerliste dieses Spiels vor: mind. die Hälfte der Spieler muss
+      übereinstimmen (Epic-IDs).
+    - Sonst: genug angemeldete Spieler müssen darin vorkommen (per Epic-ID oder Namen).
+    - Ohne Spielerliste: die Eliminierungen müssen sich mit den schon gespeicherten überschneiden.
+    Gibt einen Grund zurück, wenn es NICHT passt, sonst None."""
+    if not round_row["tournament_id"] or not isinstance(parsed, dict):
+        return None
+    rid = round_row["id"]
+    roster = [p for p in (parsed.get("lobbyPlayers") or []) if isinstance(p, dict)]
+    new_ids = {str(p.get("id") or "").lower() for p in roster if EPIC_ID_RE.match(str(p.get("id") or "").lower())}
+    if new_ids:
+        stored = {(r["epic_id"] or "").lower() for r in conn.execute(
+            "SELECT epic_id FROM round_lobby_players WHERE round_id = ? AND source = 'replay'", (rid,))}
+        if len(stored) >= 10:
+            if len(stored & new_ids) * 2 < min(len(stored), len(new_ids)):
+                return ("Dieses Replay zeigt ein anderes Match (die Spieler stimmen nicht mit der Lobby dieses Spiels "
+                        "überein) – nicht übernommen.")
+            return None
+        reg = conn.execute(
+            "SELECT ec.epic_account_id, ec.display_name FROM scrim_participants sp "
+            "JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ? AND sp.status = 'accepted'",
+            (rid,)).fetchall()
+        reg_ids = {(r["epic_account_id"] or "").lower() for r in reg}
+        reg_names = {epic_name_key(r["display_name"]) for r in reg if r["display_name"]}
+        hits = sum(1 for p in roster if str(p.get("id") or "").lower() in reg_ids
+                   or epic_name_key(p.get("name")) in reg_names)
+        need = min(10, max(2, len(reg) // 5))
+        if hits < need:
+            return (f"In diesem Replay sind nur {hits} angemeldete Spieler – es gehört nicht zu diesem Turnierspiel "
+                    f"(normales Match?). Nicht übernommen.")
+        return None
+    elims = parsed.get("eliminations") or []
+    stored_e = {(r["eliminated_epic_id"] or "").lower() for r in conn.execute(
+        "SELECT eliminated_epic_id FROM round_eliminations WHERE round_id = ?", (rid,))}
+    if len(stored_e) >= 5 and elims:
+        new_e = {str(e.get("eliminated") or "").lower() for e in elims if isinstance(e, dict)}
+        if not stored_e & new_e:
+            return "Dieses Replay zeigt ein anderes Match als die Aufzeichnung dieses Spiels – nicht übernommen."
+    return None
+
+
 def late_upload_round(conn, round_id):
     """Abgeschlossenes Turnierspiel, das noch nachträglich ein Replay annimmt (das Leaderboard
     soll mit jedem besseren Replay besser werden): bis EPIC_NAME_CHECK_DAYS nach dem Spiel, ohne
@@ -11006,6 +11056,10 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     late_game = round_row is not None and round_row["status"] == "completed" and bool(late_upload_round(conn, round_id))
     if not round_row or (round_row["status"] != "open" and not late_game):
         return "round_not_open", "Runde nicht gefunden oder bereits abgeschlossen."
+    wrong = replay_belongs_elsewhere(conn, round_row, parsed)
+    if wrong:
+        app.logger.warning("Replay für Runde #%s abgelehnt: %s", round_id, wrong)
+        return "no_match_found", wrong
     replay_sid = normalize_session_id(parsed.get("sessionId"))
     if by_session is not None and replay_sid and round_row["replay_session_id"] \
             and round_row["replay_session_id"] != replay_sid:

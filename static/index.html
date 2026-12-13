@@ -11717,8 +11717,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(!withActions || !m) return line;
     // Runde ist abgerechnet: selbst hochladen geht nicht mehr -- das Replay an den Support schicken.
     const replayHelps = ['partial_recording', 'client_outdated', 'no_recording_client', 'no_recording'].includes(e.issue);
-    const tip = replayHelps ? '<div class="md-lb-pending">📤 <span>Schick dem Support dein Replay – wir tragen deine Platzierung nach.</span></div>' : '';
-    return line + tip + issueActions(m, idIssue ? (e.issue || 'epic_mismatch') : (e.issue || 'general'), {replay: false, profile: idIssue});
+    // Turnierspiel nimmt (auch nachträglich) noch Replays an: direkt selbst hochladen
+    const canUpload = replayHelps && (m.status === 'open' || m.lateUpload);
+    const tip = replayHelps && !canUpload ? '<div class="md-lb-pending">📤 <span>Schick dem Support dein Replay – wir tragen deine Platzierung nach.</span></div>' : '';
+    return line + tip + issueActions(m, idIssue ? (e.issue || 'epic_mismatch') : (e.issue || 'general'), {replay: canUpload, profile: idIssue});
   }
   function claimActions(m, e){
     const roundName = m.title || ('Runde #' + m.id);

@@ -9148,3 +9148,18 @@ def test_saving_a_code_in_the_tournament_form_never_reschedules_a_running_tourna
     res = client.post(f"/api/admin/tournaments/{t['id']}", json={"startsAt": g1[:16] + ":00", "intervalMinutes": 35, "codes": {"4": "C4"}})
     assert res.status_code == 200, res.get_json()
     assert db_one(app_module, "SELECT match_code FROM scrim_rounds WHERE id=?", ids[3])["match_code"] == "C4"
+
+
+def test_replay_of_another_match_is_rejected_for_a_tournament_game(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    strangers = [{"id": _ep(500 + i), "name": f"pub{i}", "team": i, "place": None} for i in range(20)]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": strangers,
+              "eliminations": [_ev(500, 501, 50)]}
+    c = app_module.get_db()
+    st, detail = app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert st == "no_match_found" and "angemeldete" in detail
