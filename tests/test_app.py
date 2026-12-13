@@ -3541,9 +3541,10 @@ def test_team_round_capacity_is_whole_teams(app_module, client):
 def test_trio_round_rejects_34th_team(app_module, client):
     round_id = make_round(app_module, team_size=3, max_players=99, entry_fee=0)
     conn = sqlite3.connect(app_module.DB_PATH)
-    for i in range(99):
+    for i in range(99):                                  # 33 vollständige Trios
         conn.execute("INSERT INTO users (id) VALUES (?)", (f"cap{i}",))
-        conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, status) VALUES (?, ?, 0, 'accepted')", (round_id, f"cap{i}"))
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, status, team_id) VALUES (?, ?, 0, 'accepted', ?)",
+                     (round_id, f"cap{i}", 1000 + i // 3))
     conn.commit(); conn.close()
     make_user(app_module, "cap_o"); make_user(app_module, "cap_m1"); make_user(app_module, "cap_m2")
     link_epic(app_module, "cap_o", "ca" * 16)
@@ -3554,7 +3555,7 @@ def test_trio_round_rejects_34th_team(app_module, client):
     conn.commit(); conn.close()
     login_as(client, "cap_o")
     res = client.post(f"/api/matches/{round_id}/join", json={"teamId": tid})
-    assert res.status_code == 400 and "Platz" in res.get_json()["error"]
+    assert res.status_code == 400 and "voll" in res.get_json()["error"]
 
 
 def test_admin_stats(app_module, client):
@@ -9065,3 +9066,34 @@ def test_profile_name_change_days_later_rescores_completed_tournament_game(app_m
     login_as(client, "d")
     assert client.post("/api/epic/manual-link", json={"displayName": "RealMate"}).status_code == 200
     assert db_one(app_module, "SELECT placement FROM scrim_participants WHERE round_id=? AND user_id='c'", rid)["placement"] == 2
+
+
+def test_duo_round_counts_complete_teams_and_closes_when_full(app_module, client):
+    rid = make_round(app_module, starts_at=iso(timedelta(hours=5)), entry_fee=0, min_players=1, team_size=2, max_players=4)
+    for u in ("fa", "fb", "fc", "fd", "fe"):
+        make_user(app_module, u)
+        link_epic(app_module, u, _ep(hash(u) % 1000 + 100))
+    # fe meldet sich allein an (ohne Mate) -- belegt keinen Platz
+    login_as(client, "fe")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    login_as(client, "fa")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    assert client.get(f"/api/matches/{rid}").get_json()["match"]["playerCount"] == 0
+    def invite_and_accept(owner, mate):
+        login_as(client, owner)
+        r = client.post(f"/api/matches/{rid}/team-invite", json={"userId": mate})
+        assert r.status_code == 200, r.get_json()
+        inv = db_one(app_module, "SELECT id FROM round_team_invites WHERE round_id=? AND invitee_id=? AND status='pending'", rid, mate)["id"]
+        login_as(client, mate)
+        return client.post(f"/api/matches/{rid}/team-invites/{inv}/accept")
+    assert invite_and_accept("fa", "fb").status_code == 200
+    assert client.get(f"/api/matches/{rid}").get_json()["match"]["playerCount"] == 2
+    login_as(client, "fc")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    assert invite_and_accept("fc", "fd").status_code == 200
+    # 2 vollständige Duos = 4 Plätze voll: fe (ohne Mate) wird abgemeldet, Anmeldung zu
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='fe'", rid)["c"] == 0
+    assert client.get(f"/api/matches/{rid}").get_json()["match"]["playerCount"] == 4
+    make_user(app_module, "ff"); link_epic(app_module, "ff", _ep(990))
+    login_as(client, "ff")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 400

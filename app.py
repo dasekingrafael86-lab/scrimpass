@@ -1406,6 +1406,41 @@ def has_round_invite(round_row):
     return bool(token) and session.get("round_invites", {}).get(str(round_row["id"])) == token
 
 
+def shown_player_count(conn, round_row):
+    """Angezeigte Spielerzahl: bei Duo/Trio nur Spieler in vollständigen Teams -- wer noch ohne
+    Mate dasteht, belegt keinen Platz und spielt so auch nicht mit."""
+    if (round_row["team_size"] or 1) > 1:
+        return team_completeness(conn, round_row["id"], round_row["team_size"])[1]
+    return conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?",
+                        (round_row["id"],)).fetchone()["c"]
+
+
+def team_round_capacity_error(conn, round_row, completes=0):
+    """Duo/Trio (ohne offene Lobby): Plätze zählen nur vollständige Teams. completes = Spieler,
+    die ein Team gerade vollständig machen (0 = Anmeldung allein, belegt noch keinen Platz)."""
+    if (round_row["team_size"] or 1) <= 1 or round_open_lobby(conn, round_row):
+        return None
+    full = team_completeness(conn, round_row["id"], round_row["team_size"])[1]
+    if full >= round_row["max_players"] or full + completes > round_row["max_players"]:
+        return "Die Runde ist voll – alle Plätze sind mit vollständigen Teams belegt."
+    return None
+
+
+def close_full_team_round(conn, round_row):
+    """Sind alle Plätze mit vollständigen Teams belegt, schließt die Anmeldung: wer noch ohne Mate
+    angemeldet ist, wird abgemeldet (Gebühr zurück). Nur Einzelrunden (Turniere haben ihre eigene
+    Regel). Committet nicht."""
+    if (round_row["team_size"] or 1) <= 1 or round_row["tournament_id"]:
+        return False
+    full = team_completeness(conn, round_row["id"], round_row["team_size"])[1]
+    if full < round_row["max_players"]:
+        return False
+    lock_round_teams(conn, round_row, reason="full")
+    conn.execute("UPDATE scrim_rounds SET registration_closes_at = ? WHERE id = ? AND "
+                 "(registration_closes_at IS NULL OR registration_closes_at > ?)", (now_iso(), round_row["id"], now_iso()))
+    return True
+
+
 def claim_round_slot(conn, round_row, n=1):
     """Entscheidet, ob n Spieler noch in die Runde passen und auf welchen
     Platz-Typ: 1 = reservierter Einladungsplatz (nur mit Link), 0 = öffentlich.
@@ -1414,6 +1449,10 @@ def claim_round_slot(conn, round_row, n=1):
     if round_open_lobby(conn, round_row):
         # Offener Qualifier: keine Platzgrenze -- wer in der Hauptlobby landet, zählt.
         return 0, None
+    if (round_row["team_size"] or 1) > 1:
+        # Duo/Trio: es zählen nur vollständige Teams (n == Teamgröße: ganzes Team auf einmal).
+        err = team_round_capacity_error(conn, round_row, n if n >= (round_row["team_size"] or 1) else 0)
+        return (None, err) if err else (0, None)
     reserved = round_row["reserved_slots"] if "reserved_slots" in round_row.keys() else 0
     invite_count, public_count = round_slot_counts(conn, round_row)
     if invite_count + public_count + n > round_row["max_players"]:
@@ -3113,7 +3152,7 @@ def _rounds_with_teams_to_lock(conn, now):
         "AND (teams_locked_at IS NULL OR teams_locked_at < starts_at)", (stamp,)).fetchall()
 
 
-def lock_round_teams(conn, first):
+def lock_round_teams(conn, first, reason="start"):
     """Start eines Duo/Trio (bei Turnieren: Spiel 1): Wer noch ohne vollständiges Team
     dasteht, wird abgemeldet (Gebühr zurück) -- allein in einer Duo-Runde zu spielen
     gibt es nicht. Ab jetzt lässt sich am Team nichts mehr ändern. Committet nicht."""
@@ -3127,8 +3166,10 @@ def lock_round_teams(conn, first):
             refund_welcome_entry(conn, first["id"], uid)
             create_notification(
                 conn, uid, "round_cancelled", f"{name}: nicht dabei – Team unvollständig",
-                "Beim Start war dein Team nicht vollständig (kein Mate hat die Einladung angenommen). "
-                "Allein kannst du in einer Duo-Runde nicht mitspielen, deshalb wurdest du abgemeldet."
+                ("Die Runde ist jetzt mit vollständigen Teams voll, und dein Team hatte noch keinen Mate. "
+                 if reason == "full" else
+                 "Beim Start war dein Team nicht vollständig (kein Mate hat die Einladung angenommen). ")
+                + "Allein kannst du in einer Duo-Runde nicht mitspielen, deshalb wurdest du abgemeldet."
                 + (" Deine Teilnahmegebühr wurde dir zurückerstattet." if uid in refunded else ""),
                 link=f"round:{first['id']}")
             conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (first["id"], uid))
@@ -6773,9 +6814,7 @@ def api_matches():
         rows.sort(key=lambda r: (order.get(phases[r["id"]], 3), r["starts_at"]))
     matches = []
     for row in rows:
-        player_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (row["id"],)
-        ).fetchone()["c"]
+        player_count = shown_player_count(conn, row)
         participant = conn.execute(
             "SELECT status, entry_paid, entry_source, team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
             (row["id"], user_id),
@@ -6840,9 +6879,7 @@ def api_match_detail_player(round_id):
         conn.close()
         return jsonify({"error": "Runde nicht gefunden."}), 404
 
-    player_count = conn.execute(
-        "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (round_id,)
-    ).fetchone()["c"]
+    player_count = shown_player_count(conn, row)
     participant = conn.execute(
         "SELECT status, entry_paid, entry_source, team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
         (round_id, user_id),
@@ -7295,6 +7332,7 @@ def api_matches_join(round_id):
             notify_match_request(conn, member_id, user_id, team_row["name"], round_id)
 
     mirror_tournament_entry(conn, round_row)
+    close_full_team_round(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone())
     conn.commit()
     credits = get_credits(conn, user_id)
     free_credits = get_free_credits(conn, user_id)
@@ -7543,6 +7581,10 @@ def api_round_team_invite_answer(round_id, invite_id, action):
                 return jsonify({"error": "Dieses Team ist nicht mehr angemeldet."}), 400
             if len(members) >= (first["team_size"] or 2):
                 return jsonify({"error": "Das Team ist inzwischen voll."}), 400
+            completing = len(members) + 1 >= (first["team_size"] or 2)
+            cap_err = team_round_capacity_error(conn, first, (first["team_size"] or 2) if completing else 0)
+            if cap_err:
+                return jsonify({"error": cap_err, "code": "round_full"}), 400
             own_team, own_members = round_team_of(conn, first["id"], user_id)
             switched = False
             if own_team is not None or conn.execute(
@@ -7571,6 +7613,7 @@ def api_round_team_invite_answer(round_id, invite_id, action):
                 cancel_team_invites(conn, inv["team_id"])
             rename_round_team(conn, inv["team_id"])
             mirror_tournament_entry(conn, first)
+            close_full_team_round(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (first["id"],)).fetchone())
             name = get_or_create_username(conn, user_id) or "Dein Mate"
             for uid in members:
                 create_notification(conn, uid, "match_joined", f"{round_display_name(first, with_game=False)}: {name} ist dabei",
