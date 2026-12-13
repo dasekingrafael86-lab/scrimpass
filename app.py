@@ -12591,7 +12591,22 @@ def api_admin_lineup_debug(round_id):
             mates = [x["name"] for x in lobby.values() if x["place"] in places and x["name"] not in found]
             detail.append({"team": tid, "members": ms, "playedWith": mates,
                            "place": min(places) if places else None})
+        # Gewertete Teams: unser Platz neben dem Platz im Spiel (zum Nachprüfen von Beschwerden)
+        ranked = []
+        for tid_row in conn.execute(
+                "SELECT team_id, MIN(placement) AS pl FROM scrim_participants WHERE round_id = ? AND status = 'accepted' "
+                "AND placement IS NOT NULL AND team_id IS NOT NULL GROUP BY team_id ORDER BY pl LIMIT 15", (round_id,)):
+            ms = conn.execute(
+                "SELECT u.username, ec.epic_account_id FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+                "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ? AND sp.team_id = ?",
+                (round_id, tid_row["team_id"])).fetchall()
+            ranked.append({"place": tid_row["pl"], "members": [
+                [m["username"], (lobby.get((m["epic_account_id"] or "").lower()) or {}).get("name"),
+                 (lobby.get((m["epic_account_id"] or "").lower()) or {}).get("place")] for m in ms]})
+        top_ingame = sorted(({"name": x["name"], "place": x["place"]} for x in lobby.values() if x["place"] and x["place"] <= 8),
+                            key=lambda x: x["place"])
         return jsonify({"lobby": dict(rows), "complete": r["replay_complete"], "excludedDetail": detail,
+                        "ranked": ranked, "topInGame": top_ingame,
                         "nameOnlyAbsent": sorted(name_only_members_absent(conn, r, epic)),
                         "lineupExcluded": sorted(lineup_excluded_teams(conn, r)), "user": info})
     finally:
