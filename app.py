@@ -12202,6 +12202,36 @@ def api_admin_match_rescore(round_id):
             conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/lineup-debug")
+@admin_required
+def api_admin_lineup_debug(round_id):
+    """Diagnose der Besetzungsprüfung eines Spiels (welche Teams warum ausgeschlossen werden)."""
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        rows = conn.execute("SELECT COUNT(*) AS n, SUM(place IS NULL) AS unplaced FROM round_lobby_players "
+                            "WHERE round_id = ? AND source = 'replay'", (round_id,)).fetchone()
+        epic = {x["user_id"]: (x["epic_account_id"] or "").lower() for x in conn.execute(
+            "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec "
+            "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_id,))}
+        q = request.args.get("user") or ""
+        who = conn.execute("SELECT sp.user_id, sp.team_id, ec.display_name, ec.epic_account_id FROM scrim_participants sp "
+                           "JOIN users u ON u.id = sp.user_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+                           "WHERE sp.round_id = ? AND u.username = ?", (round_id, q)).fetchone()
+        info = None
+        if who:
+            info = {"team": who["team_id"], "name": who["display_name"], "id": who["epic_account_id"],
+                    "claim": bool(conn.execute("SELECT 1 FROM epic_claims WHERE round_id = ? AND user_id = ? AND status = 'open'",
+                                               (round_id, who["user_id"])).fetchone()),
+                    "suggestion": bool(conn.execute("SELECT 1 FROM epic_name_suggestions WHERE round_id = ? AND user_id = ? "
+                                                    "AND status = 'open'", (round_id, who["user_id"])).fetchone())}
+        return jsonify({"lobby": dict(rows), "complete": r["replay_complete"],
+                        "nameOnlyAbsent": sorted(name_only_members_absent(conn, r, epic)),
+                        "lineupExcluded": sorted(lineup_excluded_teams(conn, r)), "user": info})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
