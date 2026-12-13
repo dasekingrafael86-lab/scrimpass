@@ -8959,6 +8959,8 @@ def test_names_look_alike(app_module):
     f = app_module.names_look_alike
     assert f("LLethal7", "sunny_LLethal7") and f("DXR Noah", "DXR_Noah24") and f("Wave Levin6793", "Levin6793")
     assert not f("fabiloco_11", "Hunter21071975") and not f("Omar2014cool", "Lenotho2014")
+    assert not f("AUR Slaxy 17", "AUR shxrk2012") and not f("Prime Riquex", "Prime WAHLO")    # Clan-Kürzel
+    assert f("y o q", "ｙｏｑ") and f("EXD BennetGOTY", "Bennet1279")
 
 
 def test_wrong_epic_name_popup_suggests_the_in_game_mate_and_rescoring_counts_the_team(app_module, client):

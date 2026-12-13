@@ -3807,17 +3807,25 @@ def adopt_similar_names(conn, round_row):
     return done
 
 
-def names_look_alike(a, b, min_len=4):
-    """Zwei Epic-Namen teilen ein zusammenhängendes Stück aus mind. min_len Buchstaben/Ziffern
-    (Groß-/Kleinschreibung, Sonderzeichen und Leerzeichen egal)."""
+def names_look_alike(a, b, min_len=5):
+    """Zwei Epic-Namen sind "fast gleich": ein gemeinsames zusammenhängendes Stück (nur Buchstaben/
+    Ziffern, Groß-/Kleinschreibung egal) aus mind. min_len Zeichen und mind. der Hälfte des kürzeren
+    Namens, mit mind. 2 Buchstaben ("LLethal7" ~ "sunny_LLethal7", "DXR Noah" ~ "DXR_Noah24").
+    Clan-Kürzel allein ("AUR Slaxy" vs. "AUR shxrk") oder reine Zahlen reichen nicht."""
     def norm(x):
         return "".join(ch for ch in epic_name_key(x) if ch.isalnum())
     a, b = norm(a), norm(b)
     if len(a) < min_len or len(b) < min_len:
-        return False
-    # mind. 2 Buchstaben im gemeinsamen Stück -- reine Zahlen ("2014") verbinden fremde Namen
-    return any(a[i:i + min_len] in b and sum(ch.isalpha() for ch in a[i:i + min_len]) >= 2
-               for i in range(len(a) - min_len + 1))
+        return a == b and len(a) >= 3
+    best = ""
+    for i in range(len(a)):
+        for j in range(i + len(best) + 1, len(a) + 1):
+            if a[i:j] in b:
+                best = a[i:j]
+            else:
+                break
+    return (len(best) >= min_len and len(best) * 2 > min(len(a), len(b))
+            and sum(ch.isalpha() for ch in best) >= 2)
 
 
 def finished_out_users(conn, round_row, participants):
