@@ -12055,6 +12055,36 @@ def api_admin_reprocess_upload(upload_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/admin/matches/<int:round_id>/reopen", methods=["POST"])
+@admin_required
+def api_admin_match_reopen(round_id):
+    """Ein (z. B. mit einem falsch zugeordneten Replay) abgeschlossenes Turnierspiel wieder
+    öffnen: Ergebnisse und Replay-Auswertung verwerfen, Finalplätze neu berechnen. Nur für
+    Spiele ohne Preisgeld und solange das Finale noch nicht begonnen hat."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r or not r["tournament_id"] or r["status"] != "completed":
+                return jsonify({"error": "Nur ein abgeschlossenes Turnierspiel kann wieder geöffnet werden."}), 400
+            if conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND COALESCE(credits_won, 0) > 0",
+                            (round_id,)).fetchone():
+                return jsonify({"error": "In diesem Spiel wurde Preisgeld ausgezahlt -- bitte über die Ergebnisse korrigieren."}), 400
+            clear_round_replay(conn, round_id)
+            conn.execute("UPDATE scrim_participants SET placement = NULL, auto_reported = 0 WHERE round_id = ?", (round_id,))
+            conn.execute("UPDATE scrim_rounds SET status = 'open', completed_at = NULL, finished_at = NULL, "
+                         "lobby_session_id = CASE WHEN lobby_session_id = 'admin-replay' THEN NULL ELSE lobby_session_id END "
+                         "WHERE id = ?", (round_id,))
+            trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (r["tournament_id"],)).fetchone()
+            if trow and trow["format"] == "qualifier":
+                process_qualifier(conn, trow)
+            _live_lb_cache.pop(round_id, None)
+            conn.commit()
+            return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/epic-overlap", methods=["POST"])
 @admin_required
 def api_admin_epic_overlap(round_id):

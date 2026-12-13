@@ -8898,3 +8898,18 @@ def test_last_self_elimination_does_not_make_the_runner_up_the_winner(app_module
     c.close()
     r = _ranks(app_module, rid)
     assert (r["a"], r["c"], r["e"]) == (1, 2, 3)
+
+
+def test_admin_can_reopen_a_completed_tournament_game(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["ro1", "ro2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET status = 'completed', completed_at = ?, finished_at = ? WHERE id = ?",
+                 (iso(timedelta(minutes=-1)), iso(timedelta(minutes=-5)), ids[0]))
+    conn.execute("UPDATE scrim_participants SET placement = 1 WHERE round_id = ?", (ids[0],))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{ids[0]}/reopen").status_code == 200
+    row = db_one(app_module, "SELECT status, completed_at FROM scrim_rounds WHERE id=?", ids[0])
+    assert row["status"] == "open" and row["completed_at"] is None
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND placement IS NOT NULL", ids[0])["c"] == 0
+    assert client.post(f"/api/admin/matches/{ids[1]}/reopen").status_code == 400
