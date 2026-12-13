@@ -9118,3 +9118,18 @@ def test_late_replay_upload_rescores_a_completed_tournament_game(app_module, cli
     rows = {u: p for u, p in sqlite3.connect(app_module.DB_PATH).execute(
         "SELECT user_id, placement FROM scrim_participants WHERE round_id = ?", (rid,)).fetchall()}
     assert (rows["a"], rows["c"], rows["e"]) == (1, 2, 3)
+
+
+def test_partial_replay_shows_in_game_places_of_teams_already_out(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    # e/f (T3) früh raus als Platz 40; T1 und T2 leben noch (kein Platz), Aufnahme endet vorher
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, None), (2, 1, None), (3, 2, None), (4, 2, None), (5, 3, 40), (6, 3, 40))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    r = _ranks(app_module, rid)
+    assert r["e"] == 40 and r["f"] == 40 and r["a"] is None and r["c"] is None

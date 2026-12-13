@@ -3598,7 +3598,10 @@ def replay_ranking(conn, round_row, participants):
         "SELECT epic_id FROM round_lobby_players WHERE round_id = ?", (round_row["id"],)).fetchall()}
     if team_size > 1:
         if not complete:
-            return None
+            # Noch kein Replay bis zum Matchende: wer schon raus ist, steht mit seinem Platz aus dem
+            # Spielzustand (z. B. 40, 50) im Leaderboard -- spätere Replays füllen die übrigen Plätze.
+            # Endgültig (Angemeldete rücken auf) wird erst mit einem vollständigen Replay gerechnet.
+            return _team_partial_place_ranks(conn, round_row, accepted, epic)
         counts, unverifiable = lineup_context(conn, round_row["id"])
         excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present,
                                                    counts, unverifiable)
@@ -4090,6 +4093,27 @@ def _solo_replay_ranks(accepted, epic, last_elim, kill_times, total, complete, p
     for uid, t in out.items():
         ranks[uid] = len(survivors) + hidden + 1 + sum(1 for other in out.values() if other > t)
     return ranks
+
+
+def _team_partial_place_ranks(conn, round_row, accepted, epic):
+    """Vorläufige Plätze aus einem unvollständigen Replay: Teams, für die der Spielzustand schon
+    einen Platz kennt (= ausgeschieden), bekommen genau diesen Platz. None, wenn noch keiner bekannt ist."""
+    places = {(r["epic_id"] or "").lower(): r["place"] for r in conn.execute(
+        "SELECT epic_id, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay' AND place IS NOT NULL",
+        (round_row["id"],)).fetchall()}
+    if not places:
+        return None
+    groups = {}
+    for p in accepted:
+        if p["team_id"] is not None:
+            groups.setdefault(p["team_id"], []).append(p)
+    ranks = {}
+    for members in groups.values():
+        known = [places[epic[m["user_id"]]] for m in members if epic.get(m["user_id"]) in places]
+        if known:
+            for m in members:
+                ranks[m["user_id"]] = min(known)
+    return ranks or None
 
 
 def _team_place_ranks(accepted, epic, places, last_elim):
@@ -11051,6 +11075,10 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         # Platzierung jedes Spielers (aus dem Spielzustand): stehen alle fest und gibt es einen
         # Sieger, zeigt das Replay das Matchende -- dann ist auch die Spielerzahl genau bekannt.
         places = [p.get("place") for p in parsed["lobbyPlayers"] if isinstance(p, dict)]
+        if len(places) >= 2:
+            # Die Lobby-Liste kennt jeden Spieler -- genauer als die Schätzung aus den Eliminierungen.
+            total_players = max(total_players if not total_estimated else 0, len(places))
+            total_estimated = False
         if len(places) >= 2 and all(isinstance(x, int) and not isinstance(x, bool) and x >= 1 for x in places) \
                 and 1 in places:
             roster_complete = True
