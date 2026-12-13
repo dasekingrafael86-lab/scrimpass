@@ -3726,7 +3726,7 @@ def name_only_members_absent(conn, round_row, epic):
     return set(absent_name_only_members(conn, round_row, epic))
 
 
-def absent_name_only_members(conn, round_row, epic):
+def absent_name_only_members(conn, round_row, epic, similar=None):
     """{team_id: [(user_id, eingetragener Name, [(epic_id, Name) mögliche echte Namen])]} --
     Teams, von denen ein Mitglied nur seinen Epic-Namen eingetragen hat (keine feste ID) und
     dieser Name in der VOLLSTÄNDIGEN Spielerliste des Replays (jeder mit Platz) nicht vorkommt
@@ -3772,11 +3772,39 @@ def absent_name_only_members(conn, round_row, epic):
             # Name nur anders/veraltet eingetragen ("LLethal7" vs. "sunny_LLethal7"): der tatsächliche
             # Mitspieler hat einen deutlich ähnlichen Namen und gehört keinem anderen Angemeldeten.
             # Ebenso, wenn der ScrimPass-Benutzername zum Namen im Spiel passt ("newxx11" -> "Newxx11").
-            if any(names_look_alike(m["display_name"] or "", n) or names_look_alike(m["username"] or "", n)
-                   for n in unclaimed_mates):
+            alike = [(i, name_of[i]) for i in mate_ids
+                     if names_look_alike(m["display_name"] or "", name_of[i]) or names_look_alike(m["username"] or "", name_of[i])]
+            if alike:
+                if similar is not None and len(alike) == 1:
+                    similar.append((m["user_id"], alike[0][0], alike[0][1]))
                 continue
             out.setdefault(tid, []).append((m["user_id"], m["display_name"], [(i, name_of[i]) for i in mate_ids]))
     return out
+
+
+def adopt_similar_names(conn, round_row):
+    """Mitspieler mit nur leicht abweichend eingetragenem Epic-Namen ("LLethal7" -> "sunny_LLethal7"):
+    Hat der Mate mit genau einem ähnlich heißenden, sonst nirgends angemeldeten Spieler im selben
+    Team gespielt, ist das sein Konto -- Name und ID werden still übernommen, damit es beim
+    nächsten Spiel gleich passt. Nur bei vollständiger Lobby-Liste. Committet nicht."""
+    if (round_row["team_size"] or 1) <= 1:
+        return 0
+    epic = {x["user_id"]: (x["epic_account_id"] or "").lower() for x in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec "
+        "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_row["id"],))}
+    found = []
+    absent_name_only_members(conn, round_row, epic, similar=found)
+    taken = {}
+    for uid, eid, _n in found:
+        taken.setdefault(eid, []).append(uid)
+    done = 0
+    for uid, eid, name in found:
+        if len(taken[eid]) != 1:
+            continue                      # dasselbe Konto passt zu zwei Spielern -> nichts raten
+        if fill_epic_account_id(conn, uid, eid, name, "lobby"):
+            app.logger.info("Epic-Name von %s automatisch auf „%s“ korrigiert (Runde #%s).", uid, name, round_row["id"])
+            done += 1
+    return done
 
 
 def names_look_alike(a, b, min_len=4):
@@ -10923,6 +10951,7 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if known >= min(REPLAY_MATCH_MIN_PLAYERS, max(1, len(reg) // 2)):
             try:
                 record_lobby_players(conn, round_row, parsed["lobbyPlayers"], "replay")
+                adopt_similar_names(conn, round_row)
                 conn.commit()
             except Exception:
                 app.logger.exception("Lobby-Liste für Runde #%s nicht übernommen", round_id)
@@ -12355,6 +12384,7 @@ def api_admin_match_rescore(round_id):
                                  "AND epic_id LIKE ?", (place, round_id, pref.lower() + "%"))
             if players or (request.get_json(silent=True) or {}).get("places"):
                 match_lobby_names(conn, round_id)
+            adopt_similar_names(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone())
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             # Wie ein offenes Spiel neu berechnen (abgeschlossene gelten sonst als endgültig).
             _finalize_round_automatically(conn, dict(r, status="open"))

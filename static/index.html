@@ -898,7 +898,12 @@
   .qx-state.live{color:#ff6b6b; background:rgba(255,93,80,0.12);}
   .qx-q{font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; color:var(--gold); background:rgba(124,92,255,0.14);}
   .qx-q.plus{color:#f0b429; background:rgba(240,180,41,0.14);}
-  .qx-lb{padding:8px; max-height:520px; overflow-y:auto;}
+  .qx-lb{padding:8px;}
+  .lb-pager{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:14px 0 4px;}
+  .lb-page{padding:8px 14px; border-radius:999px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
+    color:var(--text-dim); font-weight:700; font-size:12.5px; cursor:pointer;}
+  .lb-page:hover{color:var(--text); border-color:rgba(124,92,255,0.6);}
+  .lb-page.active{background:rgba(124,92,255,0.22); border-color:rgba(124,92,255,0.75); color:var(--text);}
   .qx-row{display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:11px;}
   .qx-row + .qx-row{margin-top:2px;}
   .qx-row:nth-child(odd){background:rgba(255,255,255,0.02);}
@@ -6695,6 +6700,29 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>`;
     }).join('');
   }
+  // Leaderboard ohne eigenes Scrollfenster: die ganze Seite scrollt, je Seite 50 Plätze (Teams bzw. Spieler).
+  const BOARD_PAGE = 50;
+  const boardPages = {};
+  function mountBoard(el, rows, isTeam, ctx){
+    if(!el) return;
+    const key = (ctx && ctx.key) || (ctx && ctx.gameLabel) || '';
+    const pages = Math.max(1, Math.ceil(rows.length / BOARD_PAGE));
+    let page = Math.min(boardPages[key] || 0, pages - 1);
+    const draw = (scroll) => {
+      const slice = rows.slice(page * BOARD_PAGE, (page + 1) * BOARD_PAGE);
+      const pager = pages > 1 ? `<div class="lb-pager">${Array.from({length: pages}, (_, i) => {
+        const a = i * BOARD_PAGE + 1, b = Math.min(rows.length, (i + 1) * BOARD_PAGE);
+        return `<button type="button" class="lb-page ${i === page ? 'active' : ''}" data-lbpage="${i}">${t('Platz {a}–{b}', {a, b})}</button>`;
+      }).join('')}</div>` : '';
+      el.innerHTML = boardRowsHtml(slice, isTeam) + pager;
+      bindBoardRows(el, slice, ctx);
+      el.querySelectorAll('[data-lbpage]').forEach(b => b.addEventListener('click', () => {
+        page = parseInt(b.dataset.lbpage, 10); boardPages[key] = page; draw(true);
+      }));
+      if(scroll) el.scrollIntoView({block: 'start', behavior: 'smooth'});
+    };
+    draw(false);
+  }
   function bindBoardRows(container, rows, ctx){
     container.querySelectorAll('[data-brow]').forEach(el => el.addEventListener('click', () => openBoardDetail(rows[parseInt(el.dataset.brow, 10)], ctx)));
   }
@@ -6786,8 +6814,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
       box.innerHTML = note + (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
-        + mine + boardRowsHtml(rows, isTeam);
-      bindBoardRows(box, rows, {gameLabel: t('Spiel {n}', {n: g.gameNo})});
+        + mine + '<div class="lb-host"></div>';
+      mountBoard(box.querySelector('.lb-host'), rows, isTeam, {gameLabel: t('Spiel {n}', {n: g.gameNo}), key: 'q' + g.id});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
       const mineCard = box.querySelector('.qx-mine .md-my-placement');
       if(mineCard && myRow){
@@ -7001,8 +7029,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         const brows = buildBoardRows((d && d.leaderboard) || [], {isTeam, me});
         brows.forEach(br => { const u = br.entries.find(e => ptsOf[e.userId] != null); if(u) br.pointsBadge = ptsOf[u.userId]; br.prize = 0; });
         if(!brows.length){ gb.innerHTML = gb.parentElement.querySelector('template[data-old-table]').innerHTML; return; }
-        gb.innerHTML = boardRowsHtml(brows, isTeam);
-        bindBoardRows(gb, brows, {gameLabel: window.t('Spiel {n}', {n: gv})});
+        mountBoard(gb, brows, isTeam, {gameLabel: window.t('Spiel {n}', {n: gv}), key: 'f' + gb.dataset.gameId});
       };
       const gid = gb.dataset.gameId;
       const cachedG = qGameCache[gid];
@@ -7424,8 +7451,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
       const boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
-      lbWrap.innerHTML = boardRowsHtml(boardRows, (m.teamSize || 1) > 1);
-      bindBoardRows(lbWrap, boardRows, {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || '')});
+      mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
+                 {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id});
     }
 
     const btn = document.getElementById('matchdetail-join-btn');

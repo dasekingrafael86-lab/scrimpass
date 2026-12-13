@@ -9006,3 +9006,21 @@ def test_no_name_hint_when_the_mate_played_with_someone_registered_in_another_te
     login_as(client, "d")
     assert client.get("/api/epic/name-check").get_json()["games"] == []
     assert _ranks(app_module, rid)["c"] is None
+
+
+def test_slightly_different_epic_name_is_adopted_automatically(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'LLethal7' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl}
+               for n, nm, tm, pl in ((1, "n1", 1, 1), (2, "n2", 1, 1), (3, "n3", 2, 2), (77, "sunny_LLethal7", 2, 2), (5, "n5", 3, 3), (6, "n6", 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 77, 60), _ev(3, 1, 300), _ev(77, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    row = db_one(app_module, "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id='d'")
+    assert (row["epic_account_id"], row["display_name"]) == (_ep(77), "sunny_LLethal7")
+    assert _ranks(app_module, rid)["c"] == 2
