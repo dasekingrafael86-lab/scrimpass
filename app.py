@@ -10537,7 +10537,7 @@ def apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fal
 
 
 def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=False, received_at=None, started_at=None,
-                             epic_hint=None, from_park=False):
+                             epic_hint=None, from_park=False, fixed_round=False):
     """Rekonstruiert Platzierungen aus einer ausgewerteten Replay-Datei für
     alle Teilnehmer dieser Runde mit verknüpftem Epic-Account — nicht nur für
     den Uploader. Schreibt NICHT direkt in `placement` (das bleibt der
@@ -10586,7 +10586,8 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if by_session["id"] != round_id:
             app.logger.info("Replay für Runde #%s gehört laut Session zu Runde #%s.", round_id, by_session["id"])
         round_row, round_id = by_session, by_session["id"]
-    elif round_row and round_row["tournament_id"] and isinstance(parsed.get("eliminations"), list):
+    elif round_row and round_row["tournament_id"] and isinstance(parsed.get("eliminations"), list) \
+            and not fixed_round:
         target, reason = route_tournament_replay(conn, round_row, parsed, started)
         if not target:
             app.logger.warning("Replay für Turnier-Runde #%s nicht zuordenbar: %s", round_id, reason)
@@ -12013,8 +12014,18 @@ def api_admin_parsed_replay(round_id):
     with _write_lock:
         conn = get_db()
         try:
+            # Optional: falsch zugeordnete Replay-Auswertungen anderer Spiele erst verwerfen.
+            for rid in data.get("clear") or []:
+                if isinstance(rid, int):
+                    clear_round_replay(conn, rid)
+                    conn.execute("UPDATE scrim_rounds SET lobby_session_id = NULL WHERE id = ? AND lobby_session_id = 'admin-replay'",
+                                 (rid,))
+                    _live_lb_cache.pop(rid, None)
+            conn.commit()
+            # Der Admin gibt das Spiel an -- keine automatische Zuordnung innerhalb des Turniers.
             status, detail = _apply_replay_placements(conn, round_id, session["user_id"], parsed, manual=True,
-                                                      received_at=datetime.now(timezone.utc), started_at=started)
+                                                      received_at=datetime.now(timezone.utc), started_at=started,
+                                                      fixed_round=True)
             _live_lb_cache.pop(round_id, None)
             row = conn.execute("SELECT replay_complete, replay_total_players FROM scrim_rounds WHERE id = ?",
                                (round_id,)).fetchone()
