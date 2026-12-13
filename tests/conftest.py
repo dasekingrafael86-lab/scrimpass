@@ -16,6 +16,8 @@ IGNORE = shutil.ignore_patterns(
     "scrimpass.db", "dist",
     # Video-Projekte und Medien gehören nicht zur App -- ohne das wären es ~2 GB pro Test.
     "tiktok", "design", "node_modules", "*.MP4", "*.mp4", "*.wav", "*.mp3",
+    # Der gebaute Replay-Leser (~40 MB) -- je Test kopiert wären das ~18 GB pro Testlauf.
+    "replay_reader", "*.exe", "*.replay",
 )
 
 

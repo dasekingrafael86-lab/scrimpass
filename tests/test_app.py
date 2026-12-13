@@ -8862,3 +8862,24 @@ def test_tournament_code_card_appears_on_entry_and_restart_removes_it(app_module
     assert client.post(f"/api/admin/matches/{ids[1]}/code", json={"code": "NEU3"}).status_code == 200
     login_as(client, "rs2")
     assert client.get(f"/api/matches/{ids[1]}").get_json()["match"]["matchCode"] == "NEU3"
+
+
+def test_lobby_list_with_places_maps_names_and_completes_the_match(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    # "c" hat nur seinen Namen eingetragen (keine ID) -- wie bei manueller Epic-Eingabe
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-charlie', verified_at = NULL, display_name = 'Charlie' WHERE user_id = 'c'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl, "kills": 0}
+               for n, nm, tm, pl in ((1, "x1", 1, 1), (2, "x2", 1, 1), (3, "Charlie", 2, 2), (4, "x4", 2, 2),
+                                     (5, "x5", 3, 3), (6, "x6", 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 2, 310)]}
+    c = app_module.get_db()
+    st, _d = app_module.apply_replay_placements(c, rid, "p_other_uploader", parsed)
+    c.close()
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='c'")["epic_account_id"] == _ep(3)
+    assert db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid)["replay_complete"] == 1
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["c"], r["e"]) == (1, 2, 3)

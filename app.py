@@ -10305,6 +10305,12 @@ def lobby_list_matches_eliminations(players, eliminations, round_id):
     return True
 
 
+# Spielerliste mit Namen: eigener Leser auf Basis von FortniteReplayReader (C#, gepflegt, liest auch
+# Fortnite 44+). Wird beim Deploy aus replay_reader/ gebaut (siehe README); fehlt er, bleibt
+# der alte Node-Weg.
+REPLAY_READER_BIN = Path(__file__).resolve().parent / "replay_reader" / "out" / "ScrimpassReplayReader"
+
+
 def read_replay_lobby_players(round_id, replay_path):
     """Spielerliste (Epic-ID + Name) aus dem Replay -- nur, wenn sie gebraucht wird
     (siehe lobby_roster_wanted). Eigener Parser-Lauf; jeder Fehler hier ändert
@@ -10319,12 +10325,11 @@ def read_replay_lobby_players(round_id, replay_path):
         conn.close()
     if not wanted:
         return None
+    cmd = ([str(REPLAY_READER_BIN), str(replay_path)] if REPLAY_READER_BIN.exists() else
+           [NODE_BIN, f"--max-old-space-size={REPLAY_PLAYERS_MAX_HEAP_MB}", str(REPLAY_PARSER_SCRIPT),
+            str(replay_path), "--players"])
     try:
-        result = subprocess.run(
-            [NODE_BIN, f"--max-old-space-size={REPLAY_PLAYERS_MAX_HEAP_MB}", str(REPLAY_PARSER_SCRIPT),
-             str(replay_path), "--players"],
-            capture_output=True, text=True, timeout=REPLAY_PLAYERS_TIMEOUT,
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=REPLAY_PLAYERS_TIMEOUT)
     except (subprocess.TimeoutExpired, OSError) as e:
         return _replay_players_failed(round_id, e)
     if result.returncode != 0:
@@ -10643,6 +10648,38 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if 1 <= placement <= total_players:
             placement_by_identifier[eid] = placement
 
+    roster_complete = False
+    # Lobby-Liste (Epic-ID + Name je Spieler) VOR dem Abgleich übernehmen: Wer nur seinen
+    # Epic-Namen eingetragen hat, bekommt so seine ID -- sonst wäre er in diesem Replay
+    # unsichtbar (Replays enthalten nur IDs). Nur wenn die Liste zu den Eliminierungen passt
+    # und genug Angemeldete darin mit Namen vorkommen (also wirklich diese Lobby).
+    if parsed.get("lobbyPlayers") and lobby_list_matches_eliminations(parsed["lobbyPlayers"], eliminations, round_id):
+        roster_keys = {epic_name_key(p.get("name") or "") for p in parsed["lobbyPlayers"] if isinstance(p, dict)}
+        roster_ids = {str(p.get("id") or "").lower() for p in parsed["lobbyPlayers"] if isinstance(p, dict)}
+        reg = conn.execute(
+            "SELECT ec.display_name, ec.epic_account_id FROM scrim_participants sp "
+            "JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ? AND sp.status = 'accepted'",
+            (round_id,)).fetchall()
+        known = sum(1 for r in reg if (r["display_name"] and epic_name_key(r["display_name"]) in roster_keys)
+                    or str(r["epic_account_id"] or "").lower() in roster_ids)
+        # Platzierung jedes Spielers (aus dem Spielzustand): stehen alle fest und gibt es einen
+        # Sieger, zeigt das Replay das Matchende -- dann ist auch die Spielerzahl genau bekannt.
+        places = [p.get("place") for p in parsed["lobbyPlayers"] if isinstance(p, dict)]
+        if len(places) >= 2 and all(isinstance(x, int) and not isinstance(x, bool) and x >= 1 for x in places) \
+                and 1 in places:
+            roster_complete = True
+            total_players = max(total_players if not total_estimated else 0, len(places))
+            total_estimated = False
+        if known >= min(REPLAY_MATCH_MIN_PLAYERS, max(1, len(reg) // 2)):
+            try:
+                record_lobby_players(conn, round_row, parsed["lobbyPlayers"], "replay")
+                conn.commit()
+            except Exception:
+                app.logger.exception("Lobby-Liste für Runde #%s nicht übernommen", round_id)
+                conn.rollback()
+        else:
+            app.logger.warning("Lobby-Liste für Runde #%s: nur %s Angemeldete darin -- nicht übernommen.", round_id, known)
+
     # Alle Teilnehmer der Runde (nicht nur die mit verknüpftem Epic-Account) —
     # den Uploader kennen wir per Definition schon direkt über seinen eigenen
     # Upload, unabhängig davon, ob er selbst Epic verknüpft hat.
@@ -10784,13 +10821,6 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             "Diese Replay zeigt ein anderes Match als das für diese Runde bereits ausgewertete Replay. "
             "Keine Platzierungen übernommen."
         )
-    if parsed.get("lobbyPlayers") and lobby_list_matches_eliminations(parsed["lobbyPlayers"], eliminations, round_id):
-        try:
-            record_lobby_players(conn, round_row, parsed["lobbyPlayers"], "replay")
-            conn.commit()
-        except Exception:
-            app.logger.exception("Lobby-Liste für Runde #%s nicht übernommen", round_id)
-            conn.rollback()
     distinct_out = len({r[1] for r in new_rows})
     # Zeigt das Replay das Matchende? Ja beim Sieger -- und beim Zweiten, denn mit
     # dessen Eliminierung ist das Match vorbei. Solo zusätzlich: (fast) alle sind raus.
@@ -10803,7 +10833,9 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     up_epics = [(epic_by_user.get(u) or "").lower() for u in up_team]
     out_now = {(r[1] or "").lower() for r in new_rows}
     up_team_out = all(e in out_now for e in up_epics if EPIC_ID_RE.match(e))
-    if total_estimated:
+    if roster_complete and not is_reload(round_row):
+        complete = True         # Lobby-Liste mit allen Platzierungen inkl. Sieger
+    elif total_estimated:
         # Spielerzahl nur geschätzt: "fast alle raus" beweist hier nichts (wer nie eliminierte
         # und noch lebt, fehlt in der Zählung). Vollständig nur ein Admin-Upload, in dem am
         # Ende höchstens ein Team übrig ist (z. B. das Replay des Hosts, der bis zum Schluss zusah).
