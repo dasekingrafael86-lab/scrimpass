@@ -12096,6 +12096,20 @@ def api_admin_reprocess_upload(upload_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/admin/replay-reader-check")
+@admin_required
+def api_admin_replay_reader_check():
+    """Läuft der Replay-Leser auf diesem Server? (ohne Datei aufgerufen: Fehlermeldung + Code 1)"""
+    if not REPLAY_READER_BIN.exists():
+        return jsonify({"ok": False, "error": "nicht vorhanden", "path": str(REPLAY_READER_BIN)})
+    try:
+        r = subprocess.run([str(REPLAY_READER_BIN)], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return jsonify({"ok": False, "error": str(e)})
+    return jsonify({"ok": r.returncode == 1 and "Dateipfad" in (r.stderr or ""), "code": r.returncode,
+                    "stderr": (r.stderr or "")[:300]})
+
+
 @app.route("/api/admin/matches/<int:round_id>/reopen", methods=["POST"])
 @admin_required
 def api_admin_match_reopen(round_id):
