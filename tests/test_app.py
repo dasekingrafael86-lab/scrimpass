@@ -9041,3 +9041,27 @@ def test_roster_is_read_again_while_the_first_list_lacks_placements(app_module, 
     conn.execute("UPDATE round_lobby_players SET place = 1 WHERE round_id = ?", (rid,))
     assert not app_module.lobby_roster_wanted(conn, rid)                 # vollständig
     conn.close()
+
+
+def test_profile_name_change_days_later_rescores_completed_tournament_game(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'Voll Falsch' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl}
+               for n, nm, tm, pl in ((1, "n1", 1, 1), (2, "n2", 1, 1), (3, "n3", 2, 2), (77, "RealMate", 2, 2), (5, "n5", 3, 3), (6, "n6", 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 77, 60), _ev(3, 1, 300), _ev(77, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    # Spiel ist abgeschlossen, d korrigiert seinen Namen erst Tage später im Profil
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET status = 'completed', completed_at = ? WHERE id = ?", (iso(timedelta(days=-3)), rid))
+    conn.execute("UPDATE scrim_participants SET placement = NULL WHERE round_id = ? AND user_id IN ('c', 'd')", (rid,))
+    conn.commit(); conn.close()
+    login_as(client, "d")
+    assert client.post("/api/epic/manual-link", json={"displayName": "RealMate"}).status_code == 200
+    assert db_one(app_module, "SELECT placement FROM scrim_participants WHERE round_id=? AND user_id='c'", rid)["placement"] == 2

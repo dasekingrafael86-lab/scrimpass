@@ -6044,10 +6044,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
         <div class="mc-stats">
           <div class="mc-stat time">
-            <div class="mc-stat-label">${m.phase === 'cancelled' ? 'STORNIERT AM' : isCompleted ? 'BEENDET AM' : m.phase === 'live' ? 'LÄUFT GERADE' : m.phase === 'held' ? 'BEGINN AUFGESCHOBEN' : 'STARTET IN'}</div>
+            <div class="mc-stat-label">${m.phase === 'cancelled' ? 'STORNIERT AM' : isCompleted ? 'STATUS' : m.phase === 'live' ? 'LÄUFT GERADE' : m.phase === 'held' ? 'BEGINN AUFGESCHOBEN' : 'STARTET IN'}</div>
             <div class="mc-stat-value">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-              ${isCompleted
+              ${isCompleted && m.phase !== 'cancelled'
+                ? `<span>${t('Beendet')}</span>`
+                : isCompleted
                 ? `<span>${formatExactDate(m.endedAt || m.completedAt || m.cancelledAt || m.startsAt)}</span>`
                 : m.phase === 'held'
                 ? `<span>Neuer Termin folgt</span>`

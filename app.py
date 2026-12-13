@@ -5326,10 +5326,16 @@ def api_epic_manual_link():
         account_id = new_pending_epic_id()
     conn = get_db()
     outcome = link_epic_account(conn, user_id, account_id, display_name, verified=False)
-    if outcome == "linked" and not epic_id_known(account_id):
-        # Neuer bzw. korrigierter Name: in schon gespielten offenen Spielen gleich nachsehen.
-        rematch_user_lobbies(conn, user_id)
-        conn.commit()
+    if outcome == "linked":
+        # Neuer bzw. korrigierter Name: offene Spiele neu abgleichen und schon gewertete Turnierspiele
+        # der letzten Tage neu werten (Leaderboard, Finalplätze) -- auch Tage später.
+        try:
+            with _write_lock:
+                rescore_after_name_change(conn, user_id, user_recent_tournament_games(conn, user_id))
+                conn.commit()
+        except Exception:
+            app.logger.exception("Neuwertung nach Epic-Änderung von %s fehlgeschlagen", user_id)
+            conn.rollback()
     conn.close()
     if outcome == "taken":
         return jsonify({
@@ -8954,7 +8960,19 @@ def open_name_suggestions(conn, user_id, round_id=None):
     return conn.execute(sql + " ORDER BY s.id ASC", args).fetchall()
 
 
-EPIC_NAME_CHECK_DAYS = 4
+# Wie lange nach einem Turnierspiel eine Namenskorrektur noch nachträglich gewertet wird
+# (Finalplätze nur, solange das Finale nicht begonnen hat -- sonst bekommt der Admin Bescheid).
+EPIC_NAME_CHECK_DAYS = 30
+
+
+def user_recent_tournament_games(conn, user_id):
+    """Gewertete Turnierspiele (Replay bis Matchende) der letzten EPIC_NAME_CHECK_DAYS Tage des Spielers."""
+    since = (datetime.now(timezone.utc) - timedelta(days=EPIC_NAME_CHECK_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    return conn.execute(
+        "SELECT sr.* FROM scrim_rounds sr JOIN scrim_participants sp ON sp.round_id = sr.id "
+        "WHERE sp.user_id = ? AND sp.status = 'accepted' AND sr.tournament_id IS NOT NULL "
+        "AND sr.status != 'cancelled' AND sr.starts_at >= ? AND sr.replay_complete = 1 ORDER BY sr.starts_at",
+        (user_id, since)).fetchall()
 
 
 def epic_name_check_rounds(conn, user_id):
@@ -9067,7 +9085,7 @@ def api_epic_name_check_fix():
                     conn.rollback()
                     return jsonify({"error": "Das hat nicht geklappt – bitte melde dich beim Support.",
                                     "code": "epic_support"}), 400
-            rescore_after_name_change(conn, user_id, rounds)
+            rescore_after_name_change(conn, user_id, user_recent_tournament_games(conn, user_id) or rounds)
             conn.commit()
             still = epic_name_check_rounds(conn, user_id)
             return jsonify({"ok": True, "resolved": len(rounds) - len(still), "stillMissing": len(still)})
@@ -14669,6 +14687,8 @@ def api_admin_epic_change_decide(request_id):
             (now_iso(), session["user_id"], note, request_id),
         )
         create_notification(conn, user_id, "epic_change_done", "Epic-Änderung übernommen", body, link="profile:connections")
+        if req["kind"] != "remove":
+            rescore_after_name_change(conn, user_id, user_recent_tournament_games(conn, user_id))
     else:
         conn.execute(
             "UPDATE epic_change_requests SET status = 'rejected', decided_at = ?, decided_by = ?, note = ? WHERE id = ?",
