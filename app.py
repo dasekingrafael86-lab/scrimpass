@@ -12467,6 +12467,31 @@ def api_admin_replay_reader_check():
     """Läuft der Replay-Leser auf diesem Server? (ohne Datei aufgerufen: Fehlermeldung + Code 1)"""
     if not REPLAY_READER_BIN.exists():
         return jsonify({"ok": False, "error": "nicht vorhanden", "path": str(REPLAY_READER_BIN)})
+    upload_id = request.args.get("upload", type=int)
+    if upload_id:
+        # Echter Test mit einem gespeicherten Web-Upload: Laufzeit, Speicher, gelesene Spieler.
+        conn = get_db()
+        row = conn.execute("SELECT stored_path FROM manual_replay_uploads WHERE id = ?", (upload_id,)).fetchone()
+        conn.close()
+        path = MANUAL_REPLAYS_DIR / row["stored_path"] if row else None
+        if not path or not path.exists():
+            return jsonify({"ok": False, "error": "Upload-Datei nicht vorhanden"})
+        import resource
+        t0 = time.monotonic()
+        try:
+            r = subprocess.run([str(REPLAY_READER_BIN), str(path)], capture_output=True, text=True,
+                               timeout=REPLAY_PLAYERS_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return jsonify({"ok": False, "error": str(e), "seconds": round(time.monotonic() - t0, 1)})
+        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss  # KB (Linux)
+        try:
+            players = json.loads(r.stdout).get("players") or []
+        except ValueError:
+            players = []
+        return jsonify({"ok": r.returncode == 0 and bool(players), "code": r.returncode,
+                        "seconds": round(time.monotonic() - t0, 1), "peakMB": round(peak / 1024),
+                        "players": len(players), "withPlace": sum(1 for p in players if p.get("place")),
+                        "fileMB": round(path.stat().st_size / 2**20, 1), "stderr": (r.stderr or "")[:300]})
     try:
         r = subprocess.run([str(REPLAY_READER_BIN)], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as e:
