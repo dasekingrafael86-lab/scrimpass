@@ -2128,6 +2128,11 @@ def init_db():
         )
         """
     )
+    # Platzierung (Team-Platz) laut Spielzustand im Replay -- ab dem C#-Leser (Fortnite 44+)
+    try:
+        conn.execute("ALTER TABLE round_lobby_players ADD COLUMN place INTEGER")
+    except sqlite3.OperationalError:
+        pass
     # "Ähnlicher Name in der Lobby -- ist das dein Account?" (siehe match_lobby_names)
     conn.execute(
         """
@@ -3558,6 +3563,14 @@ def replay_ranking(conn, round_row, participants):
         excluded |= split_lineup_teams(conn, round_row)
         if excluded:
             accepted = [p for p in accepted if p["team_id"] not in excluded]
+        places = {(r["epic_id"] or "").lower(): r["place"] for r in conn.execute(
+            "SELECT epic_id, place FROM round_lobby_players WHERE round_id = ? AND place IS NOT NULL",
+            (round_row["id"],)).fetchall()}
+        # nur, wenn die Liste des Replays vollständig ist (jeder Spieler mit Platz, also bis zum Matchende)
+        unplaced = conn.execute("SELECT 1 FROM round_lobby_players WHERE round_id = ? AND source = 'replay' "
+                                "AND place IS NULL LIMIT 1", (round_row["id"],)).fetchone()
+        if places and not unplaced:
+            return _team_place_ranks(accepted, epic, places, last_elim)
         return _team_replay_ranks(accepted, epic, last_elim, kill_times, final_killer, present)
     if reload:
         # Ohne Matchende keine Rangfolge (jedes Ausscheiden könnte ein Respawn sein);
@@ -3926,6 +3939,31 @@ def _solo_replay_ranks(accepted, epic, last_elim, kill_times, total, complete, p
             ranks[uid] = min(place, 1 + ahead + without_place + hidden)
     for uid, t in out.items():
         ranks[uid] = len(survivors) + hidden + 1 + sum(1 for other in out.values() if other > t)
+    return ranks
+
+
+def _team_place_ranks(accepted, epic, places, last_elim):
+    """Ränge aus den Platzierungen des Spielzustands (Lobby-Liste des Replays): maßgeblich
+    ist der Team-Platz in Fortnite. Bei gleichem Platz (der Platz des zuletzt ausgeschiedenen
+    Teams wird im Replay manchmal nicht mehr aktualisiert) gewinnt das Team, das nie ausschied,
+    sonst das später ausgeschiedene. Gezählt werden nur angemeldete Teams (die übrigen rücken auf)."""
+    groups = {}
+    for p in accepted:
+        if p["team_id"] is not None:
+            groups.setdefault(p["team_id"], []).append(p)
+    keys = {}
+    for tid, members in groups.items():
+        ids = [epic[m["user_id"]] for m in members if epic.get(m["user_id"]) in places]
+        if not ids:
+            continue                    # kein Mitglied nachweislich in dieser Lobby
+        out_times = [last_elim[i] for i in ids if i in last_elim]
+        never_out = len(out_times) < len(ids)
+        keys[tid] = (min(places[i] for i in ids), 0 if never_out else 1, -(max(out_times) if out_times else 0))
+    ranks = {}
+    for tid, key in keys.items():
+        rank = 1 + sum(1 for k in keys.values() if k < key)
+        for m in groups[tid]:
+            ranks[m["user_id"]] = rank
     return ranks
 
 
@@ -8487,13 +8525,16 @@ def record_lobby_players(conn, round_row, players, source):
             continue
         pid = str(p.get("id") or "").strip().lower()
         name = " ".join(str(p.get("name") or "").split())[:64]
+        place = p.get("place") if source == "replay" else None
+        place = place if isinstance(place, int) and not isinstance(place, bool) and place >= 1 else None
         if EPIC_ACCOUNT_ID_RE.match(pid) and name:
-            rows.append((round_row["id"], pid, name, source, now_iso()))
+            rows.append((round_row["id"], pid, name, source, now_iso(), place))
     if not rows:
         return False
     conn.executemany(
-        "INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at) VALUES (?, ?, ?, ?, ?) "
+        "INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) VALUES (?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(round_id, epic_id) DO UPDATE SET name = excluded.name, seen_at = excluded.seen_at, "
+        "place = COALESCE(excluded.place, round_lobby_players.place), "
         "source = CASE WHEN round_lobby_players.source = 'replay' THEN 'replay' ELSE excluded.source END",
         rows)
     if source == "replay":

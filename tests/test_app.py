@@ -8913,3 +8913,18 @@ def test_admin_can_reopen_a_completed_tournament_game(app_module, client):
     assert row["status"] == "open" and row["completed_at"] is None
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND placement IS NOT NULL", ids[0])["c"] == 0
     assert client.post(f"/api/admin/matches/{ids[1]}/reopen").status_code == 400
+
+
+def test_in_game_places_rank_teams_even_when_winners_appear_eliminated_at_the_end(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2), (5, 3, 3), (6, 3, 3))]
+    # T3 raus, T2 raus, danach "scheiden" auch die Sieger T1 aus (Fortnite nach dem Sieg)
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 2, 310), _ev(1, 1, 400), _ev(2, 2, 410)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["b"], r["c"], r["e"]) == (1, 1, 2, 3)
