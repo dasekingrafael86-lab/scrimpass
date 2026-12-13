@@ -14,6 +14,7 @@ import struct
 import subprocess
 import threading
 import time
+import unicodedata
 import urllib.parse
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -5244,8 +5245,11 @@ def epic_name_key(name):
     """Vergleichsschlüssel für Epic-Anzeigenamen: Groß-/Kleinschreibung und
     mehrfache Leerzeichen spielen keine Rolle ("KungFu  RAFI" == "kungfu rafi").
     Leerzeichen selbst bleiben erhalten -- "Pro Gamer" und "ProGamer" können bei
-    Epic zwei verschiedene Konten sein."""
-    return " ".join(str(name or "").split()).casefold()
+    Epic zwei verschiedene Konten sein.
+    Fortnite zeigt ein "!" im Namen als "ǃ" (U+01C3) an, Vollbreite-Zeichen ("ｙｏｑ")
+    tippt niemand ab -- beides wird vereinheitlicht (NFKC + ǃ -> !)."""
+    text = unicodedata.normalize("NFKC", str(name or "")).replace("\u01c3", "!")
+    return " ".join(text.split()).casefold()
 
 
 EPIC_CHANGE_KINDS = ("name", "id", "both", "remove")
@@ -12094,6 +12098,36 @@ def api_admin_reprocess_upload(upload_id):
     enqueue_replay(row["round_id"], path, row["user_id"], manual_upload_id=upload_id,
                    received_at=parse_iso(row["uploaded_at"]) if row["uploaded_at"] else None)
     return jsonify({"ok": True})
+
+
+@app.route("/api/admin/tournaments/<int:tid>/confirm-same-name-claims", methods=["POST"])
+@admin_required
+def api_admin_confirm_same_name_claims(tid):
+    """Offene Epic-Zuordnungen, bei denen eingetragener Name und Name in der Lobby nach der
+    Vereinheitlichung (z. B. "!" vs. "ǃ") identisch sind, bestätigen; Finalplätze neu rechnen."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            game_ids = [g["id"] for g in tournament_games(conn, tid)]
+            if not game_ids:
+                return jsonify({"error": "Turnier nicht gefunden."}), 404
+            marks = ",".join("?" * len(game_ids))
+            rows = conn.execute(
+                f"SELECT c.id, c.epic_name, ec.display_name FROM epic_claims c "
+                f"JOIN epic_connections ec ON ec.user_id = c.user_id "
+                f"WHERE c.status = 'open' AND c.round_id IN ({marks})", game_ids).fetchall()
+            confirmed = 0
+            for r in rows:
+                if r["display_name"] and epic_name_key(r["display_name"]) == epic_name_key(r["epic_name"]):
+                    ok, _err = decide_epic_claim(conn, r["id"], "confirm")
+                    confirmed += bool(ok)
+            trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+            if trow and trow["format"] == "qualifier":
+                process_qualifier(conn, trow)
+            conn.commit()
+            return jsonify({"ok": True, "confirmed": confirmed, "open": len(rows)})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/replay-reader-check")

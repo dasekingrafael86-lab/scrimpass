@@ -8928,3 +8928,9 @@ def test_in_game_places_rank_teams_even_when_winners_appear_eliminated_at_the_en
     c.close()
     r = _ranks(app_module, rid)
     assert (r["a"], r["b"], r["c"], r["e"]) == (1, 1, 2, 3)
+
+
+def test_epic_name_key_treats_fortnite_click_letter_as_exclamation_mark(app_module):
+    assert app_module.epic_name_key("zétea 19ǃ") == app_module.epic_name_key("zétea 19!")
+    assert app_module.epic_name_key("ｙｏｑ") == app_module.epic_name_key("yoq")
+    assert app_module.epic_name_key("Pro Gamer") != app_module.epic_name_key("ProGamer")
