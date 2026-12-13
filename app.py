@@ -12183,6 +12183,13 @@ def api_admin_match_rescore(round_id):
                 return jsonify({"error": "Nur abgeschlossene Turnierspiele."}), 400
             if players:
                 record_lobby_players(conn, r, players, "replay")
+            # Kurzform: [[Epic-ID-Anfang, Platz], ...] für schon gespeicherte Lobby-Listen
+            for pref, place in (request.get_json(silent=True) or {}).get("places") or []:
+                if isinstance(pref, str) and len(pref) >= 10 and isinstance(place, int) and place >= 1:
+                    conn.execute("UPDATE round_lobby_players SET place = ? WHERE round_id = ? AND source = 'replay' "
+                                 "AND epic_id LIKE ?", (place, round_id, pref.lower() + "%"))
+            if players or (request.get_json(silent=True) or {}).get("places"):
+                match_lobby_names(conn, round_id)
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             _finalize_round_automatically(conn, r)
             trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (r["tournament_id"],)).fetchone()
