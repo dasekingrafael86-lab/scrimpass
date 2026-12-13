@@ -6903,6 +6903,8 @@ def api_match_detail_player(round_id):
         "myTeam": team_entry_view(conn, row, user_id) if participant else None,
         "teamInvites": round_team_view(conn, row, user_id),
         "hasStarted": parse_iso(row["starts_at"]) <= datetime.now(timezone.utc),
+        # Schon gewertetes Turnierspiel, das noch Replays annimmt (verbessert das Leaderboard)
+        "lateUpload": bool(late_upload_round(conn, round_id)),
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
         # nie an Gäste oder nur angefragte/wartende Spieler.
@@ -10017,7 +10019,9 @@ def api_manual_upload_replay(round_id):
     arrived_at = datetime.now(timezone.utc)      # bevor die Datei empfangen wird
 
     conn = get_db()
-    round_row = open_entry_round(conn, round_id)
+    # Turnierspiel schon ausgewertet: ein Replay kann das Leaderboard trotzdem noch verbessern
+    late = late_upload_round(conn, round_id)
+    round_row = late or open_entry_round(conn, round_id)
     if not round_row:
         conn.close()
         return jsonify({"error": "Runde nicht gefunden oder bereits abgeschlossen."}), 404
@@ -10033,7 +10037,7 @@ def api_manual_upload_replay(round_id):
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
 
     lo, hi = replay_upload_window(conn, round_row)
-    if arrived_at < lo or arrived_at > hi:
+    if not late and (arrived_at < lo or arrived_at > hi):
         conn.close()
         return jsonify({"error": "Außerhalb des Zeitfensters dieser Runde."}), 400
     if not make_room_for_upload(request.content_length):
@@ -10548,6 +10552,8 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
     conn = get_db()
     try:
         needed = replay_still_needed(conn, round_id, latest_start, uploader_user_id, length_ms)
+        if not needed and manual_upload_id is not None and late_upload_round(conn, round_id):
+            needed = True                 # nachträglicher Upload für ein schon gewertetes Turnierspiel
         if needed and manual_upload_id is None:
             rr = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             if overflow_replay_unneeded(conn, rr, session_id, length_ms):
@@ -10844,6 +10850,24 @@ def replay_state(conn, round_row):
     return "complete" if round_row["replay_complete"] or solo_all_out else "partial"
 
 
+def late_upload_round(conn, round_id):
+    """Abgeschlossenes Turnierspiel, das noch nachträglich ein Replay annimmt (das Leaderboard
+    soll mit jedem besseren Replay besser werden): bis EPIC_NAME_CHECK_DAYS nach dem Spiel, ohne
+    ausgezahltes Preisgeld und solange das zugehörige Finale nicht begonnen hat. Sonst None."""
+    row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+    if not row or row["status"] != "completed" or not row["tournament_id"]:
+        return None
+    if parse_iso(row["starts_at"]) < datetime.now(timezone.utc) - timedelta(days=EPIC_NAME_CHECK_DAYS):
+        return None
+    if conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND COALESCE(credits_won, 0) > 0 LIMIT 1",
+                    (round_id,)).fetchone():
+        return None
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (row["tournament_id"],)).fetchone()
+    if trow and trow["final_id"] and tournament_started(conn, trow["final_id"]):
+        return None
+    return row
+
+
 def open_entry_round(conn, round_id):
     """Die offene Runde, über die eine Client-Meldung oder ein Replay angenommen
     wird. Bei Mehrspiel-Turnieren darf die angegebene Runde schon ausgewertet
@@ -10945,13 +10969,18 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
     elif round_row and round_row["tournament_id"] and isinstance(parsed.get("eliminations"), list) \
             and not fixed_round:
         target, reason = route_tournament_replay(conn, round_row, parsed, started)
+        if not target and late_upload_round(conn, round_id) and not conn.execute(
+                "SELECT 1 FROM round_eliminations WHERE round_id = ? LIMIT 1", (round_id,)).fetchone():
+            # Nachträglich auf der Seite eines gewerteten Spiels ohne eigenes Replay hochgeladen
+            target, reason = round_row, None
         if not target:
             app.logger.warning("Replay für Turnier-Runde #%s nicht zuordenbar: %s", round_id, reason)
             return "no_match_found", reason
         if target["id"] != round_id:
             app.logger.info("Replay für Runde #%s gehört zu Spiel %s (Runde #%s).", round_id, target["game_no"], target["id"])
         round_row, round_id = target, target["id"]
-    if not round_row or round_row["status"] != "open":
+    late_game = round_row is not None and round_row["status"] == "completed" and bool(late_upload_round(conn, round_id))
+    if not round_row or (round_row["status"] != "open" and not late_game):
         return "round_not_open", "Runde nicht gefunden oder bereits abgeschlossen."
     replay_sid = normalize_session_id(parsed.get("sessionId"))
     if by_session is not None and replay_sid and round_row["replay_session_id"] \
@@ -11353,6 +11382,17 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
             applied_count += cur.rowcount
     _mark_round_finished_if_winner_known(conn, round_id)
     conn.commit()
+    if late_game:
+        # Schon gewertetes Turnierspiel: mit dem neuen Replay neu werten, Finalplätze nachziehen.
+        adopt_similar_names(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone())
+        fresh = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        _finalize_round_automatically(conn, dict(fresh, status="open"))
+        trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (fresh["tournament_id"],)).fetchone()
+        if trow and trow["format"] == "qualifier":
+            process_qualifier(conn, trow)
+        _live_lb_cache.pop(round_id, None)
+        conn.commit()
+        return "applied", "Nachträglich ausgewertet – Leaderboard und Finalplätze wurden neu berechnet."
 
     if applied_count:
         return "applied", f"Platzierungen für {applied_count} Teilnehmer übernommen."

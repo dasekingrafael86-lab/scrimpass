@@ -9070,9 +9070,9 @@ def test_profile_name_change_days_later_rescores_completed_tournament_game(app_m
 
 def test_duo_round_counts_complete_teams_and_closes_when_full(app_module, client):
     rid = make_round(app_module, starts_at=iso(timedelta(hours=5)), entry_fee=0, min_players=1, team_size=2, max_players=4)
-    for u in ("fa", "fb", "fc", "fd", "fe"):
+    for i, u in enumerate(("fa", "fb", "fc", "fd", "fe")):
         make_user(app_module, u)
-        link_epic(app_module, u, _ep(hash(u) % 1000 + 100))
+        link_epic(app_module, u, _ep(600 + i))
     # fe meldet sich allein an (ohne Mate) -- belegt keinen Platz
     login_as(client, "fe")
     assert client.post(f"/api/matches/{rid}/join").status_code == 200
@@ -9097,3 +9097,24 @@ def test_duo_round_counts_complete_teams_and_closes_when_full(app_module, client
     make_user(app_module, "ff"); link_epic(app_module, "ff", _ep(990))
     login_as(client, "ff")
     assert client.post(f"/api/matches/{rid}/join").status_code == 400
+
+
+def test_late_replay_upload_rescores_a_completed_tournament_game(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999, status = 'completed', completed_at = ? WHERE id = ?",
+                 (iso(timedelta(hours=-1)), rid))
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    c = app_module.get_db()
+    assert app_module.late_upload_round(c, rid) is not None
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2), (5, 3, 3), (6, 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 1, 300), _ev(4, 2, 310)]}
+    st, _d = app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert st == "applied"
+    rows = {u: p for u, p in sqlite3.connect(app_module.DB_PATH).execute(
+        "SELECT user_id, placement FROM scrim_participants WHERE round_id = ?", (rid,)).fetchall()}
+    assert (rows["a"], rows["c"], rows["e"]) == (1, 2, 3)
