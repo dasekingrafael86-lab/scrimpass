@@ -3738,8 +3738,8 @@ def name_only_members_absent(conn, round_row, epic):
         "SELECT user_id FROM epic_name_suggestions WHERE round_id = ? AND status = 'open'", (round_row["id"],))}
     teams = {}
     for r in conn.execute(
-            "SELECT sp.user_id, sp.team_id, ec.epic_account_id, ec.display_name FROM scrim_participants sp "
-            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "SELECT sp.user_id, sp.team_id, ec.epic_account_id, ec.display_name, u.username FROM scrim_participants sp "
+            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id JOIN users u ON u.id = sp.user_id "
             "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.team_id IS NOT NULL", (round_row["id"],)):
         teams.setdefault(r["team_id"], []).append(r)
     place_of = {(r["epic_id"] or "").lower(): r["place"] for r in rows}
@@ -3764,7 +3764,9 @@ def name_only_members_absent(conn, round_row, epic):
                 continue
             # Name nur anders/veraltet eingetragen ("LLethal7" vs. "sunny_LLethal7"): der tatsächliche
             # Mitspieler hat einen deutlich ähnlichen Namen und gehört keinem anderen Angemeldeten.
-            if m["display_name"] and any(names_look_alike(m["display_name"], n) for n in unclaimed_mates):
+            # Ebenso, wenn der ScrimPass-Benutzername zum Namen im Spiel passt ("newxx11" -> "Newxx11").
+            if any(names_look_alike(m["display_name"] or "", n) or names_look_alike(m["username"] or "", n)
+                   for n in unclaimed_mates):
                 continue
             out.add(tid)
             break
