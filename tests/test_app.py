@@ -8883,3 +8883,18 @@ def test_lobby_list_with_places_maps_names_and_completes_the_match(app_module, c
     assert db_one(app_module, "SELECT replay_complete FROM scrim_rounds WHERE id=?", rid)["replay_complete"] == 1
     r = _ranks(app_module, rid)
     assert (r["a"], r["c"], r["e"]) == (1, 2, 3)
+
+
+def test_last_self_elimination_does_not_make_the_runner_up_the_winner(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2), (5, 3, 3), (6, 3, 3))]
+    # T3 raus durch T2, dann stirbt T2 selbst im Sturm (letzte Eliminierung ohne Gegner) -> T1 gewinnt
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 4, 60), _ev(3, 3, 300), _ev(4, 4, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    r = _ranks(app_module, rid)
+    assert (r["a"], r["c"], r["e"]) == (1, 2, 3)

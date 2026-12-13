@@ -3528,7 +3528,9 @@ def replay_ranking(conn, round_row, participants):
         if killer:
             kill_times.setdefault(killer, []).append(t)
         if final_time is None or t >= final_time:
-            final_time, final_killer = t, killer
+            # Selbst-Eliminierung (Sturm, Fall, eigene Granate) zum Schluss: der Ausgeschiedene ist
+            # NICHT der Sieger -- dann entscheidet die Lobby-Liste (wer nie ausschied).
+            final_time, final_killer = t, (killer if killer and killer != e else None)
     total = round_row["replay_total_players"]
     team_size = round_row["team_size"] or 1
     reload = is_reload(round_row)
