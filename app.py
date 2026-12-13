@@ -1302,7 +1302,7 @@ def match_code_view(conn, row, accepted, now=None, user_id=None):
             # frühestens kurz vor dem (geplanten) Start -- ein lange vorher eingetragener Code
             # bleibt bis dahin verborgen
             set_at = window(g)[1] - MATCH_CODE_SHOW_FOR
-            if set_at <= now <= set_at + MATCH_CODE_SHOW_FOR:
+            if set_at <= now <= set_at + TOURNAMENT_CODE_SHOW_FOR:
                 live.append((set_at, g))
         if not live:
             out["matchCodeIdle"] = True
@@ -1311,7 +1311,7 @@ def match_code_view(conn, row, accepted, now=None, user_id=None):
         out["matchCodeGame"] = target["game_no"]
         out["matchCode"] = target["match_code"]
         out["matchCodeAt"] = set_at.strftime("%Y-%m-%d %H:%M:%S")
-        out["matchCodeUntil"] = (set_at + MATCH_CODE_SHOW_FOR).strftime("%Y-%m-%d %H:%M:%S")
+        out["matchCodeUntil"] = (set_at + TOURNAMENT_CODE_SHOW_FOR).strftime("%Y-%m-%d %H:%M:%S")
         out["matchCodeStart"] = target["starts_at"]
         return out
     if target["status"] != "open":
@@ -9782,6 +9782,8 @@ REPLAY_MATCH_MIN_PLAYERS = 10
 MATCH_CODE_REVEAL_BEFORE = timedelta(minutes=2)
 # ... und nach so langer Anzeige wieder ausgeblendet (dann läuft das Spiel längst)
 MATCH_CODE_SHOW_FOR = timedelta(minutes=15)
+# Turnier: der Code eines Spiels ist 10 Minuten sichtbar, dann verschwindet die Karte bis zum nächsten Code
+TOURNAMENT_CODE_SHOW_FOR = timedelta(minutes=10)
 # Ist so lange nach dem Start noch kein Schlüssel eingetragen, wird die Runde
 # (statt storniert) um AUTO_POSTPONE verschoben -- beim Turnier samt Folgespielen.
 CODE_MISSING_GRACE = timedelta(minutes=10)
@@ -13590,7 +13592,7 @@ def admin_tournament_out(conn, trow):
         if tournament_format(trow) == "qualifier" else None,
         "games_detail": [{
             "id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"],
-            "matchCode": g["match_code"], "replayState": replay_state(conn, g),
+            "matchCode": g["match_code"], "matchCodeSetAt": g["match_code_set_at"], "replayState": replay_state(conn, g),
             "playerCount": conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (g["id"],)).fetchone()["c"],
             "lobbyLocked": bool(g["lobby_session_id"]),
             "lobbyConfirmNeeded": lobby_confirm_needed(conn, g),
@@ -13846,7 +13848,7 @@ def tournament_code_entered(conn, round_ids, notify=True):
                 if p["user_id"] in skip or p["user_id"] in quals:
                     continue
                 create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",
-                                    "Jetzt auf der Rundenseite kopieren und in Fortnite eingeben – er ist 15 Minuten sichtbar.",
+                                    "Jetzt auf der Rundenseite kopieren und in Fortnite eingeben – er ist 10 Minuten sichtbar.",
                                     link=f"round:{rid}")
 
 

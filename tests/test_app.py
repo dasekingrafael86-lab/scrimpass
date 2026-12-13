@@ -6058,7 +6058,8 @@ def test_four_game_tournament_codes_are_consistent_for_everyone(app_module, clie
     expected = [
         (-5, None, None, "idle"),   # vor Spiel 1: noch keine Karte (erscheint 2 Min. vorher)
         (-1, 1, "CODE1", "code"),   # 1 Min. vor Spiel 1: Code 1
-        (10, 1, "CODE1", "code"),   # Spiel 1 läuft
+        (7, 1, "CODE1", "code"),    # Spiel 1 läuft (Code 10 Min. sichtbar)
+        (10, None, None, "idle"),   # 12 Min. nach Erscheinen: Karte weg
         (20, None, None, "idle"),   # Code 1 abgelaufen -> Karte weg bis zum nächsten Code
         (34, 2, "CODE2", "code"),   # 1 Min. vor Spiel 2
         (69, 3, "CODE3", "code"),   # 1 Min. vor Spiel 3

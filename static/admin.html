@@ -774,8 +774,8 @@
         </div>
         ${qualifiedBlock(t)}
         <div class="form-row">
-          <div class="field"><label>START SPIEL 1 (DEUTSCHE ZEIT)</label><input type="datetime-local" id="t-start-${t.id}" value="${g1 ? utcToLocalInput(g1.startsAt) : ''}"></div>
-          <div class="field"><label>ABSTAND ZWISCHEN SPIELEN (MIN.)</label><input type="number" id="t-interval-${t.id}" min="15" max="180" value="${t.intervalMinutes}"></div>
+          <div class="field"><label>TURNIERSTART (DEUTSCHE ZEIT)</label><input type="datetime-local" id="t-start-${t.id}" value="${g1 ? utcToLocalInput(g1.startsAt) : ''}"></div>
+          <div class="field" hidden><label>ABSTAND ZWISCHEN SPIELEN (MIN.)</label><input type="number" id="t-interval-${t.id}" min="15" max="180" value="${t.intervalMinutes}"></div>
           <div class="field"><label>ANMELDESCHLUSS (DEUTSCHE ZEIT)</label><input type="datetime-local" id="t-closes-${t.id}" value="${utcToLocalInput(t.registrationClosesAt)}"></div>
         </div>
         <div class="form-row">
@@ -787,7 +787,9 @@
           ${t.games_detail.map(g => `
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
               <b style="color:var(--text); min-width:58px;">Spiel ${g.gameNo}</b>
-              <span style="min-width:205px;">${utcToShow(g.startsAt).replace(/\.20\d\d,/, '.,')} · ${status(g)}</span>
+              <span style="min-width:205px;">${g.gameNo === 1 && !g.matchCode ? utcToShow(g.startsAt).replace(/\.20\d\d,/, '.,')
+                : g.matchCode ? 'Code seit ' + new Date((g.matchCodeSetAt || g.startsAt).replace(' ', 'T') + 'Z').toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr'
+                : 'startet, sobald du den Code einträgst'} · ${status(g)}</span>
               <span style="min-width:128px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
               <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde #${g.id} in der Liste (Ergebnisse, Teilnehmer, Bearbeiten) – #${g.id} ist die interne Rundennummer">Zum Spiel → <span style="opacity:.55; font-weight:500; font-size:11px;">#${g.id}</span></button>
               <span>🔑</span>
@@ -797,7 +799,7 @@
             </div>
             <div data-lobby-panel="${g.id}" hidden></div>`).join('')}
           ${t.openLobby ? `<div style="margin-top:6px;"><b style="color:var(--gold);">Unbegrenzte Anmeldung:</b> Gewertet wird pro Spiel nur die Hauptlobby (die ersten 100 im Code). Laufen mehrere Lobbys mit Angemeldeten, wartet das Spiel mit dem Abschluss, bis du unter „Hauptlobby bestätigen“ die richtige wählst (z. B. anhand des Siegers im Stream).</div>` : ''}
-          <div style="margin-top:6px;"><b style="color:var(--text);">Ablauf:</b> Sobald du einen Code einträgst und speicherst, beginnt das Spiel: Die Spieler bekommen eine Benachrichtigung mit Ton, der Code ist 15 Minuten sichtbar und verschwindet dann wieder – bis du den Code fürs nächste Spiel einträgst. Muss ein Spiel neu gestartet werden: „🔄 Spiel neu starten“, dann den neuen Code eintragen.</div>
+          <div style="margin-top:6px;"><b style="color:var(--text);">Ablauf:</b> Sobald du einen Code einträgst und speicherst, beginnt das Spiel: Die Spieler bekommen eine Benachrichtigung mit Ton, der Code ist 10 Minuten sichtbar und verschwindet dann wieder – bis du den Code fürs nächste Spiel einträgst. Muss ein Spiel neu gestartet werden: „🔄 Spiel neu starten“, dann den neuen Code eintragen.</div>
           <div><b style="color:#46e08a;">✓ Replay vollständig</b> = ein Replay zeigt das Matchende, Platzierungen und Kills stehen fest. <b style="color:#f0b429;">⚠ unvollständig</b> = bisher nur der Anfang (Wertung vorsichtig, niemand rückt zu weit nach vorn) – es fehlt das Replay des Siegers oder Zweiten. <b>kein Replay</b> = nur Client-Meldungen, ohne Kills.</div>
           ${t.inviteLink ? `<div>Einladungslink: <input readonly value="${escapeHtml(t.inviteLink)}" style="width:100%; font-family:monospace;" onclick="this.select()"></div>` : ''}
           ${t.reservedSlots ? (() => {
@@ -893,7 +895,7 @@
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: code.trim()}),
       });
       if(!res.ok){ alert(data.error || 'Fehler.'); return; }
-      alert(code.trim() ? 'Spiel neu gestartet – der neue Code ist jetzt 15 Minuten sichtbar.' : 'Spiel zurückgesetzt – trag jetzt den neuen Code ein und speichere.');
+      alert(code.trim() ? 'Spiel neu gestartet – der neue Code ist jetzt 10 Minuten sichtbar.' : 'Spiel zurückgesetzt – trag jetzt den neuen Code ein und speichere.');
       loadMatches();
       loadTournaments();
     }));
