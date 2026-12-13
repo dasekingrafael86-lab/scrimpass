@@ -8679,11 +8679,19 @@ def lobby_roster_wanted(conn, round_id):
         round_ids = [r["id"] for r in conn.execute(
             "SELECT id FROM scrim_rounds WHERE tournament_id = ? AND status = 'open'", (row["tournament_id"],))]
     marks = ",".join("?" * len(round_ids))
+    # Eine Liste mit Platzierungen gilt erst als fertig, wenn JEDER Spieler darin eine hat (Replay
+    # bis zum Matchende). Das erste Replay stammt oft von jemandem, der früh ausschied -- dann wird
+    # beim nächsten weitergelesen.
+    partial = {rid for rid in round_ids if conn.execute(
+        "SELECT 1 FROM round_lobby_players WHERE round_id = ? AND source = 'replay' AND place IS NOT NULL LIMIT 1",
+        (rid,)).fetchone() and conn.execute(
+        "SELECT 1 FROM round_lobby_players WHERE round_id = ? AND source = 'replay' AND place IS NULL LIMIT 1",
+        (rid,)).fetchone()}
     for r in conn.execute(
         f"SELECT sr.id, sr.lobby_roster_replays, ec.epic_account_id, ec.verified_at FROM scrim_participants sp "
         f"JOIN scrim_rounds sr ON sr.id = sp.round_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
         f"WHERE sp.round_id IN ({marks}) AND sp.status = 'accepted'", round_ids):
-        if r["lobby_roster_replays"]:
+        if r["lobby_roster_replays"] and r["id"] not in partial:
             continue
         if r["epic_account_id"] and (not epic_id_known(r["epic_account_id"]) or not r["verified_at"]):
             return True

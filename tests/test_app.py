@@ -9027,3 +9027,17 @@ def test_slightly_different_epic_name_is_adopted_automatically(app_module, clien
     row = db_one(app_module, "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id='d'")
     assert (row["epic_account_id"], row["display_name"]) == (_ep(77), "sunny_LLethal7")
     assert _ranks(app_module, rid)["c"] == 2
+
+
+def test_roster_is_read_again_while_the_first_list_lacks_placements(app_module, client):
+    rid = _lobby_setup(app_module, {"lp1": "OnlyName"})
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET lobby_roster_replays = 1 WHERE id = ?", (rid,))
+    conn.execute("INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) VALUES (?, ?, 'x', 'replay', ?, 40)", (rid, _ep(90), iso(timedelta(0))))
+    conn.execute("INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) VALUES (?, ?, 'y', 'replay', ?, NULL)", (rid, _ep(91), iso(timedelta(0))))
+    conn.commit(); conn.close()
+    conn = app_module.get_db()
+    assert app_module.lobby_roster_wanted(conn, rid)                     # früh ausgeschieden: weiterlesen
+    conn.execute("UPDATE round_lobby_players SET place = 1 WHERE round_id = ?", (rid,))
+    assert not app_module.lobby_roster_wanted(conn, rid)                 # vollständig
+    conn.close()
