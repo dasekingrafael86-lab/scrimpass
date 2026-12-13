@@ -3742,19 +3742,46 @@ def name_only_members_absent(conn, round_row, epic):
             "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
             "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.team_id IS NOT NULL", (round_row["id"],)):
         teams.setdefault(r["team_id"], []).append(r)
+    place_of = {(r["epic_id"] or "").lower(): r["place"] for r in rows}
+    name_of = {(r["epic_id"] or "").lower(): r["name"] for r in rows}
+    # Lobby-Spieler, die schon einem Angemeldeten gehören (per ID oder genauem Namen)
+    registered_ids = {e for e in epic.values() if e in ids}
+    registered_names = {epic_name_key(m["display_name"]) for ms in teams.values() for m in ms if m["display_name"]}
     out = set()
     for tid, members in teams.items():
-        if not any((epic.get(m["user_id"]) or "") in ids for m in members):
+        present = [(epic.get(m["user_id"]) or "") for m in members if (epic.get(m["user_id"]) or "") in ids]
+        if not present:
             continue                                   # Team gar nicht in dieser Lobby
+        team_places = {place_of[e] for e in present}
+        # Wer laut Spielzustand mit den gefundenen Mitgliedern im Team war und sonst niemandem gehört
+        unclaimed_mates = [name_of[i] for i in ids if place_of.get(i) in team_places and i not in present
+                           and i not in registered_ids and epic_name_key(name_of[i]) not in registered_names]
         for m in members:
             eid = (m["epic_account_id"] or "").lower()
             if EPIC_ID_RE.match(eid) and eid in ids:
                 continue
             if m["user_id"] in pending or (m["display_name"] and epic_name_key(m["display_name"]) in names):
                 continue
+            # Name nur anders/veraltet eingetragen ("LLethal7" vs. "sunny_LLethal7"): der tatsächliche
+            # Mitspieler hat einen deutlich ähnlichen Namen und gehört keinem anderen Angemeldeten.
+            if m["display_name"] and any(names_look_alike(m["display_name"], n) for n in unclaimed_mates):
+                continue
             out.add(tid)
             break
     return out
+
+
+def names_look_alike(a, b, min_len=4):
+    """Zwei Epic-Namen teilen ein zusammenhängendes Stück aus mind. min_len Buchstaben/Ziffern
+    (Groß-/Kleinschreibung, Sonderzeichen und Leerzeichen egal)."""
+    def norm(x):
+        return "".join(ch for ch in epic_name_key(x) if ch.isalnum())
+    a, b = norm(a), norm(b)
+    if len(a) < min_len or len(b) < min_len:
+        return False
+    # mind. 2 Buchstaben im gemeinsamen Stück -- reine Zahlen ("2014") verbinden fremde Namen
+    return any(a[i:i + min_len] in b and sum(ch.isalpha() for ch in a[i:i + min_len]) >= 2
+               for i in range(len(a) - min_len + 1))
 
 
 def finished_out_users(conn, round_row, participants):
@@ -6942,6 +6969,13 @@ def api_match_detail_player(round_id):
                 return None
             return epic_to_username.get(epic_id) or lobby_names.get(epic_id) or "Unbekannter Spieler"
 
+        # Fortnite-Name je Teilnehmer (aus der Lobby-Liste, sonst der eingetragene) -- ScrimPass-
+        # Benutzernamen wie "Player1659" sagen im Leaderboard sonst niemandem etwas.
+        entered_names = {r["user_id"]: r["display_name"] for r in conn.execute(
+            "SELECT ec.user_id, ec.display_name, ec.epic_account_id FROM epic_connections ec "
+            "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_id,))}
+        lobby_name_by_epic = {r["epic_id"]: r["name"] for r in conn.execute(
+            "SELECT epic_id, name FROM round_lobby_players WHERE round_id = ?", (round_id,))}
         for e in placed + unresolved:
             unassigned = bool(e["epic_mismatch"]) and not e["placement"]
             my_epic = None if unassigned else epic_by_participant.get(e["user_id"])
@@ -6951,6 +6985,7 @@ def api_match_detail_player(round_id):
                 "placement": e["placement"],
                 "userId": e["user_id"],
                 "username": e["username"],
+                "epicName": (lobby_name_by_epic.get(my_epic) if my_epic else None) or entered_names.get(e["user_id"]),
                 "teamId": e["team_id"], "teamName": e["team_name"],
                 "creditsWon": e["credits_won"],
                 "epicMismatch": unassigned,

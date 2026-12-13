@@ -909,6 +909,8 @@
   .qx-name{flex:1; min-width:0;}
   .qx-name b{display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .qx-name small{display:block; font-size:12px; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .qx-name small.qx-mem{color:var(--text-dim); margin-top:1px;}
+  .qx-name small.qx-mem i{font-style:normal; color:var(--text-faint); font-size:11px;}
   .qx-kills{flex-shrink:0; text-align:right; font-size:12px; color:var(--text-dim); white-space:nowrap;}
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
   .qx-live-note{margin:0 0 12px; padding:9px 12px; border-radius:10px; font-size:12.5px; color:var(--text-dim);
@@ -6670,15 +6672,21 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function boardRowsHtml(rows, isTeam){
     return rows.map((r, i) => {
       const badge = boardRowBadge(r);
-      const members = isTeam ? r.entries.map(e => {
+      // Jedes Mitglied in einer eigenen Zeile: Fortnite-Name (wie im Spiel), daneben klein der ScrimPass-Name.
+      const memberLine = e => {
         const k = (e.kills || []).length;
         // "≥0" sagt nichts -- bei unvollständiger Aufzeichnung ohne bisherigen Kill nur den Namen
-        return escapeHtml(e.username) + (r.killsKnown && !(e.killsPartial && !k) ? ` (${e.killsPartial ? '≥' : ''}${k})` : '');
-      }).join(' · ') : '';
+        const kills = r.killsKnown && !(e.killsPartial && !k) ? ` · ${e.killsPartial ? '≥' : ''}${k} ${k === 1 ? t('Kill') : t('Kills')}` : '';
+        const epicName = e.epicName && e.epicName !== e.username ? e.epicName : null;
+        return `<small class="qx-mem">🎮 ${escapeHtml(epicName || e.username || '')}${epicName ? ` <i>@${escapeHtml(e.username || '')}</i>` : ''}${kills}</small>`;
+      };
+      const members = isTeam ? r.entries.map(memberLine).join('')
+        : (r.entries[0] && r.entries[0].epicName && r.entries[0].epicName !== r.entries[0].username
+           ? `<small class="qx-mem">🎮 ${escapeHtml(r.entries[0].epicName)}</small>` : '');
       return `
         <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
-          <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members ? `<small>${members}</small>` : ''}</span>
+          <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members}</span>
           ${r.killsKnown ? `<span class="qx-kills" ${r.partial ? `title="${t('Mindestens – die Aufzeichnung endet, bevor das Team ausschied')}"` : ''}><b>${r.partial ? '≥' : ''}${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : `<span class="qx-kills" title="${t('Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.')}"><b>–</b>${t('Kills')}</span>`}
         </div>`;
     }).join('');
@@ -6712,7 +6720,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         : e.killsPartial ? `⏱️ <span>${t('Die Aufzeichnung endet, bevor er ausschied – spätere Kills fehlen noch (kommen mit einem längeren Replay dazu).')}</span>`
         : r.killsKnown ? `❔ <span>${t('Kein Ausscheiden in der Aufzeichnung')}</span>` : '';
       return `<div class="lbd-member">
-          <div class="lbd-member-head"><b>${escapeHtml(e.username || '')}</b><span>${r.killsKnown ? (e.killsPartial ? t('mind.') + ' ' : '') + (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
+          <div class="lbd-member-head"><b>${escapeHtml(e.epicName && e.epicName !== e.username ? e.epicName : (e.username || ''))}${e.epicName && e.epicName !== e.username ? ` <small style="opacity:.6; font-weight:500;">@${escapeHtml(e.username || '')}</small>` : ''}</b><span>${r.killsKnown ? (e.killsPartial ? t('mind.') + ' ' : '') + (kills.length === 1 ? t('1 Kill') : t('{n} Kills', {n: kills.length})) : ''}${e.creditsWon ? ` · 🪙 ${e.creditsWon}` : ''}</span></div>
           ${out ? `<div class="lbd-line">${out}</div>` : ''}
           ${kills.length ? `<div class="lbd-kills">${knownKills.map(k => `<span>🎯 ${escapeHtml(k)}</span>`).join('')}${otherKills ? `<span>🎯 ${knownKills.length ? '+' : ''}${otherKills} ${otherKills === 1 ? t('weiterer Spieler') : t('weitere Spieler')}</span>` : ''}</div>` : ''}
         </div>`;
