@@ -1749,7 +1749,9 @@ window.SP_I18N_EN = {
 "Speichern": "Save",
 "Fehler.": "Error.",
 "Ist das dein richtiger Epic-Name? Trag ihn genau so ein, wie er in Fortnite steht:": "Is this your correct Epic name? Enter it exactly as shown in Fortnite:",
-"Platz {a}–{b}": "Places {a}–{b}"
+"Platz {a}–{b}": "Places {a}–{b}",
+"Mehr": "More",
+"Weniger": "Less"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

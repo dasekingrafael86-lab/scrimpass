@@ -569,6 +569,10 @@
   .notif-item.unread .notif-item-icon{background:var(--gold-soft); border-color:rgba(124,92,255,0.3);}
   .notif-item-title{font-weight:700; font-size:13px;}
   .notif-item-body{font-size:12.5px; color:var(--text-dim); margin-top:2px; line-height:1.45;}
+  /* Lange Texte: 2 Zeilen, "Mehr" klappt auf */
+  .notif-item-body, .notif-pop-body{display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .notif-item-body.open, .notif-pop-body.open{display:block; -webkit-line-clamp:unset;}
+  .notif-more{background:none; border:0; padding:0; margin-top:2px; color:var(--gold); font-size:12px; font-weight:700; cursor:pointer;}
   .notif-item-time{font-size:11px; color:var(--text-faint); margin-top:5px;}
   .notif-empty{padding:40px 20px; text-align:center; color:var(--text-faint); font-size:13px;}
   .notif-mark-read-btn{
@@ -11499,6 +11503,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   const NOTIF_ICONS = {match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
+  // Hängt ein "Mehr" an, wenn ein Benachrichtigungstext auf 2 Zeilen gekürzt ist.
+  function addNotifMore(body){
+    if(!body || body.scrollHeight <= body.clientHeight + 2) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'notif-more'; b.textContent = t('Mehr');
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = body.classList.toggle('open');
+      b.textContent = open ? t('Weniger') : t('Mehr');
+    });
+    body.after(b);
+  }
   function showNotifPopup(n){
     const stack = document.getElementById('notif-pop-stack');
     const el = document.createElement('div');
@@ -11513,6 +11529,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="notif-pop-bar"></div>`;
     el.querySelector('.notif-pop-title').textContent = n.title;
     if(n.body) el.querySelector('.notif-pop-body').textContent = n.body;
+    requestAnimationFrame(() => addNotifMore(el.querySelector('.notif-pop-body')));
     let timer;
     const dismiss = () => {
       clearTimeout(timer);
@@ -11596,6 +11613,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
       </div>
     `).join('');
+    requestAnimationFrame(() => list.querySelectorAll('.notif-item-body').forEach(addNotifMore));
   }
 
   async function pollNotifications(){

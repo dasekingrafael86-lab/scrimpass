@@ -915,12 +915,7 @@ def process_qualifier(conn, trow):
         for uid in t["users"]:
             create_notification(
                 conn, uid, "qualified", "🏆 Fürs Finale qualifiziert!",
-                f"{'Dein Team „' + t['name'] + '“' if t['team_id'] else 'Du'} "
-                f"{'hat' if t['team_id'] else 'hast'} dich mit Platz {t['place']} in Spiel {t['game_no']} von "
-                f"{title} fürs Finale qualifiziert"
-                + (f" ({final['title'] or 'Finale'}) – du bist automatisch angemeldet." if final else
-                   " – die Anmeldung fürs Finale folgt automatisch.")
-                + " Die restlichen Qualifier-Spiele musst du nicht mehr spielen.",
+                f"Platz {t['place']} in Spiel {t['game_no']} – du bist automatisch fürs Finale angemeldet.",
                 link=f"round:{t['round_id']}")
         if final:
             register_qualification(conn, conn.execute(
@@ -939,8 +934,7 @@ def process_qualifier(conn, trow):
         conn.execute("DELETE FROM tournament_qualifications WHERE id = ?", (q["id"],))
         for uid in json.loads(q["user_ids"]):
             create_notification(conn, uid, "qualified_revoked", "Qualifikation korrigiert",
-                                f"Nach einer Korrektur der Ergebnisse von {title} bist du leider nicht mehr fürs "
-                                f"Finale qualifiziert. Fragen? Melde dich über den Support.")
+                                "Nach einer Korrektur bist du leider nicht mehr fürs Finale qualifiziert.")
     # Qualifizierte spielen die übrigen, noch nicht begonnenen Qualifier-Spiele nicht mehr.
     drop_qualified_from_later_games(conn, tid)
 
@@ -983,12 +977,9 @@ def drop_from_other_qualifiers(conn, trow, user_ids):
                             tuple(qualified)).fetchone()
         for uid in users:
             if uid in qualified:
-                text = ("Du bist schon fürs Finale qualifiziert – deshalb haben wir dich von diesem Quali-Tag "
-                        "abgemeldet und den Platz freigegeben.")
+                text = "Du bist schon im Finale – für diesen Quali-Tag bist du abgemeldet."
             else:
-                text = (f"Dein Teammate {(mate['username'] if mate else None) or ''} ist schon fürs Finale qualifiziert "
-                        f"– eure Team-Anmeldung für diesen Quali-Tag wurde deshalb zurückgezogen. Du kannst dich mit "
-                        f"einem anderen Team neu anmelden.")
+                text = "Dein Mate ist schon im Finale – melde dich gern mit einem anderen Mate neu an."
             create_notification(
                 conn, uid, "qualified", f"{q['title'] or 'Qualifier'}: Anmeldung entfernt",
                 text + (" Deine Teilnahmegebühr wurde erstattet." if uid in refunded else ""), link=f"round:{first['id']}")
@@ -3010,8 +3001,7 @@ def send_round_reminders_if_needed(conn):
                 if cur.rowcount:
                     create_notification(
                         conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)}: Mate fehlt noch",
-                        f"Start in {shown} Min. – dein Team ist noch nicht vollständig. Lade deinen Mate in der Runde "
-                        f"über ＋ ein – " + ("ohne Mate bekommst du keinen Code." if r["tournament_id"] else "ohne Mate wirst du beim Start abgemeldet."), link=f"round:{r['id']}")
+                        "Lade deinen Mate über ＋ ein – " + ("sonst bekommst du keinen Code." if r["tournament_id"] else "sonst wirst du abgemeldet."), link=f"round:{r['id']}")
                     changed = True
         participants = conn.execute(
             "SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", (r["id"],)
@@ -3024,7 +3014,7 @@ def send_round_reminders_if_needed(conn):
             if cur.rowcount:
                 create_notification(
                     conn, p["user_id"], "round_reminder", f"{round_display_name(r)} startet in {shown} Min.",
-                    "Viel Erfolg! Denk dran: Cheaten und Teamen sind verboten.", link=f"round:{r['id']}",
+                    "Viel Erfolg!", link=f"round:{r['id']}",
         )
                 changed = True
     # Immer abschließen -- auch ein ignoriertes INSERT öffnet eine Transaktion, und
@@ -3166,11 +3156,9 @@ def lock_round_teams(conn, first, reason="start"):
             refund_welcome_entry(conn, first["id"], uid)
             create_notification(
                 conn, uid, "round_cancelled", f"{name}: nicht dabei – Team unvollständig",
-                ("Die Runde ist jetzt mit vollständigen Teams voll, und dein Team hatte noch keinen Mate. "
-                 if reason == "full" else
-                 "Beim Start war dein Team nicht vollständig (kein Mate hat die Einladung angenommen). ")
-                + "Allein kannst du in einer Duo-Runde nicht mitspielen, deshalb wurdest du abgemeldet."
-                + (" Deine Teilnahmegebühr wurde dir zurückerstattet." if uid in refunded else ""),
+                ("Die Runde ist voll und du hattest noch keinen Mate." if reason == "full"
+                 else "Ohne Mate kannst du nicht mitspielen.")
+                + (" Gebühr erstattet." if uid in refunded else ""),
                 link=f"round:{first['id']}")
             conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (first["id"], uid))
         for tid in {t for t in dropped.values() if t is not None}:
@@ -4341,10 +4329,7 @@ def notify_round_result(conn, user_id, round_id, placement, credits_won):
     if trow and tournament_format(trow) == "qualifier":
         # Qualifier: keine Punkte -- jedes Spiel zählt einzeln, ob es fürs Finale reicht,
         # sagt die eigene Benachrichtigung "Fürs Finale qualifiziert".
-        create_notification(conn, user_id, "match_result", f"{name} ausgewertet",
-                            f"Platz {placement}. Alle Spiele und Leaderboards findest du im Reiter "
-                            f"„Spiele & Leaderboard“.", link=f"round:{round_id}")
-        return
+        return      # Qualifier: kein Hinweis pro Spiel (das Leaderboard steht auf der Seite)
     if trow:
         placement_pts = {int(k): int(v) for k, v in json.loads(trow["placement_json"]).items()}
         mine = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
@@ -4361,8 +4346,7 @@ def notify_round_result(conn, user_id, round_id, placement, credits_won):
             f"JOIN scrim_participants sp ON sp.user_id = ec.user_id AND sp.round_id = e.round_id "
             f"WHERE e.round_id = ? AND {who}", (round_id, arg)).fetchone()["c"]
         points = placement_pts.get(placement, 0) + (trow["kill_points"] or 0) * kills
-        body = f"Platz {placement} · {points} Punkte" + (f" (davon {(trow['kill_points'] or 0) * kills} für {kills} Kills)" if kills else "") \
-            + ". Den Zwischenstand findest du im Turnier-Reiter."
+        body = f"Platz {placement} · {points} Punkte"
         create_notification(conn, user_id, "match_result", f"{name} ausgewertet", body, link=f"round:{round_id}")
         return
     body = f"Du hast Platz {placement} erreicht" + (
@@ -4509,8 +4493,7 @@ def decide_epic_claim(conn, claim_id, decision):
         conn.execute("UPDATE epic_claims SET status = 'rejected', decided_at = ? WHERE status = 'open' "
                      "AND (epic_id = ? OR user_id = ?)", (now, c["epic_id"], c["user_id"]))
         create_notification(conn, c["user_id"], "epic_claim_done", "Epic-Konto bestätigt",
-                            f"Das Epic-Konto „{c['epic_name']}“ ist jetzt mit deinem ScrimPass-Konto verknüpft – "
-                            f"deine Platzierung wurde zugeordnet.", link=f"round:{c['round_id']}")
+                            "Deine Platzierung wurde zugeordnet.", link=f"round:{c['round_id']}")
     else:
         conn.execute("UPDATE epic_claims SET status = ?, decided_at = ? WHERE id = ?",
                      ("declined" if decision == "decline" else "rejected", now, claim_id))
@@ -4536,15 +4519,13 @@ def notify_missing_placements(conn, round_row, participants, resolve):
     if not missing:
         return
     for uid, issue in placement_issues(conn, round_row, missing).items():
-        if issue in ("epic_mismatch", "team_incomplete") or not issue_visible(conn, round_row, issue):
-            continue                      # team_incomplete: steht schon auf der Code-Karte, keine Extra-Glocke
-        text = PLACEMENT_ISSUE_TEXT.get(issue, "")
-        if issue in PLACEMENT_ISSUE_REPLAY_HELPS:
-            text += " Schreib dem Support über die Runde (Knopf „Support kontaktieren“), dann tragen wir deine Platzierung nach."
-        else:
-            text += " Bei Fragen: Knopf „Support kontaktieren“ in der Runde."
+        # Nur, wenn der Spieler selbst etwas tun kann (sein Replay hochladen). Alles andere
+        # (Mate fehlte, Überlauf-Lobby, Epic-Fragen ...) steht auf der Spielseite -- keine Glocke.
+        if issue not in PLACEMENT_ISSUE_REPLAY_HELPS or not issue_visible(conn, round_row, issue):
+            continue
         create_notification(
-            conn, uid, "placement_missing", f"Keine Platzierung in {round_display_name(round_row)}", text, link=f"round:{round_row['id']}",
+            conn, uid, "placement_missing", f"{round_display_name(round_row)}: Platz fehlt noch",
+            "Lade dein Replay hoch, dann wird dein Platz angezeigt.", link=f"round:{round_row['id']}",
         )
 
 
@@ -5245,9 +5226,8 @@ def link_epic_account(conn, user_id, account_id, display_name, verified=True):
         close_epic_verifications(conn, other["user_id"], "closed", "Epic-Konto vom Besitzer per Login übernommen")
         create_notification(
             conn, other["user_id"], "epic_removed", "Epic-Konto entfernt",
-            f"Das eingetragene Epic-Konto „{other['display_name']}“ wurde von seinem Besitzer per "
-            f"Epic-Login bestätigt und deshalb von deinem Konto entfernt. Falls das ein Fehler ist, "
-            f"schreib uns über „Support“ im Profilmenü.", link="profile:connections",
+            f"„{other['display_name']}“ gehört einem anderen Spieler – bitte trag deinen eigenen Epic-Namen ein.",
+            link="profile:connections",
         )
     verified_at = now_iso() if verified else None
     try:
@@ -7347,9 +7327,8 @@ def api_matches_join(round_id):
                 create_notification(
                     conn, member_id, "match_joined",
                     f"Angemeldet: {round_display_name(round_row, with_game=False)}",
-                    f"{(owner['username'] if owner else None) or 'Dein Team-Owner'} hat euch als „{team_row['name']}“ "
-                    f"angemeldet – du bist dabei, nichts weiter zu tun. Kannst du nicht? Dann zieh die Anmeldung in "
-                    f"der Runde zurück.", link=f"round:{round_id}")
+                    f"{(owner['username'] if owner else None) or 'Dein Mate'} hat euch angemeldet – du bist dabei.",
+                    link=f"round:{round_id}")
                 continue
             conn.execute(
                 "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, via_invite) VALUES (?, ?, 0, ?, 'pending', ?)",
@@ -7544,8 +7523,7 @@ def api_round_team_invite(round_id):
             inviter = get_or_create_username(conn, user_id) or "Ein Spieler"
             create_notification(
                 conn, target["id"], "round_invite", f"Einladung: {round_display_name(first, with_game=False)}",
-                f"{inviter} will mit dir als {'Duo' if size == 2 else 'Team'} spielen. Öffne die Runde und nimm die "
-                f"Einladung an – dann seid ihr zusammen angemeldet.", link=f"round:{first['id']}")
+                f"{inviter} will mit dir spielen – nimm die Einladung in der Runde an.", link=f"round:{first['id']}")
             conn.commit()
             return jsonify({"ok": True})
         finally:
@@ -8068,8 +8046,7 @@ def notify_client_outdated(conn, user_id):
     if not recent:
         create_notification(
             conn, user_id, "client_outdated", "SP-Client veraltet – bitte neu herunterladen",
-            "Dein SP-Client ist veraltet. Seine Platzierungen und Replays werden nicht mehr gewertet. "
-            "Lade auf der SP-Client-Seite die neue Version herunter und starte sie – danach zählt wieder alles.",
+            "Lade die neue Version herunter, sonst wird nichts gewertet.",
             link="spclient",
         )
 
@@ -8487,10 +8464,8 @@ def flag_epic_mismatch(conn, round_row, user_id):
     if cur.rowcount:
         create_notification(
             conn, user_id, "epic_mismatch", "Spieler-ID nicht zugeordnet",
-            f"Deine Spieler-ID konnte in {round_display_name(round_row)} nicht zugeordnet werden: Das mit "
-            f"ScrimPass verknüpfte Epic-Konto passt nicht zu dem Konto, mit dem gespielt wurde, oder kommt "
-            f"in der Aufzeichnung nicht vor. Deine Platzierung wird deshalb vorerst nicht gewertet. Prüf die "
-            f"Epic-Konto-ID in deinem Profil und melde dich über „Support kontaktieren“ in der Runde.", link=f"round:{round_row['id']}",
+            "Dein Epic-Konto passt nicht zu dem, mit dem gespielt wurde. Bitte im Profil prüfen.",
+            link=f"round:{round_row['id']}",
         )
 
 
@@ -8576,11 +8551,7 @@ def reconcile_epic_identity(conn, user_id, account_id, display_name):
         conn.execute(
             "UPDATE scrim_participants SET epic_mismatch = 0 WHERE user_id = ? AND round_id IN "
             "(SELECT id FROM scrim_rounds WHERE status = 'open')", (user_id,))
-        create_notification(
-            conn, user_id, "epic_corrected", "Epic-Konto-ID automatisch korrigiert",
-            "Die Epic-Konto-ID in deinem Profil passte nicht zu deinem Epic-Anzeigenamen. Der SP-Client hat "
-            "die richtige ID erkannt und eingetragen – deine Platzierungen und Kills werden jetzt normal gewertet.",
-            link="profile:connections")
+        # still korrigiert -- keine Benachrichtigung nötig
         app.logger.warning("Epic-ID von %s automatisch korrigiert (%s -> %s, Name %r).",
                            user_id, link["epic_account_id"], account_id, name)
         return "corrected"
@@ -8600,9 +8571,7 @@ def drop_pending_name_duplicates(conn, user_id, display_name):
         close_epic_verifications(conn, row["user_id"], "closed", "Epic-Name gehört einem anderen Konto")
         create_notification(
             conn, row["user_id"], "epic_removed", "Epic-Name gehört einem anderen Spieler",
-            f"Der Epic-Name „{row['display_name']}“ wurde gerade einem anderen ScrimPass-Konto zugeordnet: "
-            f"Dessen SP-Client hat nachgewiesen, dass er in Fortnite mit diesem Konto spielt. Dein Eintrag "
-            f"wurde deshalb entfernt. Trag bitte deinen eigenen Epic-Namen ein (Profil → Verbindungen).",
+            f"„{row['display_name']}“ gehört einem anderen Spieler – bitte trag deinen eigenen Epic-Namen ein.",
             link="profile:connections")
 
 
@@ -8640,12 +8609,7 @@ def fill_epic_account_id(conn, user_id, account_id, name, source):
     conn.execute("UPDATE epic_name_suggestions SET status = 'superseded', decided_at = ? "
                  "WHERE status = 'open' AND (user_id = ? OR epic_id = ?)", (now_iso(), user_id, account_id))
     drop_pending_name_duplicates(conn, user_id, name or link["display_name"])
-    create_notification(
-        conn, user_id, "epic_filled", "Epic-Konto zugeordnet",
-        f"Dein Epic-Konto „{name or link['display_name']}“ ist jetzt eindeutig zugeordnet"
-        + (" – erkannt über den SP-Client." if source == "client" else ".")
-        + " Deine Platzierungen und Kills werden ab jetzt automatisch gewertet.",
-        link="profile:connections")
+    # still zugeordnet -- keine Benachrichtigung nötig
     app.logger.info("Epic-ID von %s zugeordnet (%s, Name %r, Quelle %s).", user_id, account_id, name, source)
     return True
 
@@ -8903,9 +8867,7 @@ def match_lobby_names(conn, round_id):
             if cur.rowcount:
                 create_notification(
                     conn, uid, "epic_name_suggestion", "Ist das dein Account?",
-                    f"In {round_display_name(rnd)} hat „{n}“ gespielt – das ähnelt deinem eingetragenen "
-                    f"Epic-Namen „{entered}“. Wenn das dein Account ist, bestätige es mit einem Klick, "
-                    f"dann zählt deine Platzierung.", link=f"round:{round_id}")
+                    f"„{n}“ hat gespielt – bist du das? Ein Klick in der Runde genügt.", link=f"round:{round_id}")
             continue
         if full and not l["epic_unmatched"]:
             conn.execute("UPDATE scrim_participants SET epic_unmatched = 1 WHERE round_id = ? AND user_id = ?",
@@ -8916,10 +8878,7 @@ def match_lobby_names(conn, round_id):
             if not recent:
                 create_notification(
                     conn, uid, "epic_unmatched", "Platzierung noch nicht zuordenbar",
-                    f"Dein eingetragener Epic-Name „{entered}“ kommt in der Lobby von {round_display_name(rnd)} "
-                    f"nicht vor – deshalb können wir dir noch keine Platzierung zuordnen. Prüf, ob dein "
-                    f"Fortnite-Name genau so heißt (vielleicht hast du ihn geändert?), und korrigier ihn unter "
-                    f"Profil → Verbindungen.", link=f"round:{round_id}")
+                    f"„{entered}“ war nicht in der Lobby – stimmt dein Epic-Name?", link=f"round:{round_id}")
 
 
 def create_epic_claims(conn, rnd, fuzzy, free, claims):
@@ -8945,10 +8904,8 @@ def create_epic_claims(conn, rnd, fuzzy, free, claims):
             if cur.rowcount:
                 create_notification(
                     conn, uid, "epic_claim", f"Hast du in {round_display_name(rnd)} gespielt?",
-                    f"In der Lobby war das Epic-Konto „{n}“ – sein Name ähnelt deinem eingetragenen Namen „{entered}“. "
-                    f"Sein Platz ist reserviert. Warst du das? Dann melde dich beim Support (gern auch nach dem Turnier) "
-                    f"und bestätige, dass das Konto dir gehört – danach wird dir die Platzierung zugeordnet. "
-                    f"Warst du es nicht, tippe in der Runde auf „Nein, war ich nicht“.", link=f"round:{rnd['id']}")
+                    f"„{n}“ ähnelt deinem Epic-Namen – warst du das? Dann kurz beim Support melden.",
+                    link=f"round:{rnd['id']}")
 
 
 def open_claims_by_epic(conn, round_id):
@@ -8999,9 +8956,7 @@ def flag_epic_ambiguous(conn, rnd, user_id, entered, candidates=None):
         return
     create_notification(
         conn, user_id, "epic_ambiguous", "Platzierung braucht eine Bestätigung",
-        f"Zu deinem Epic-Namen „{entered}“ passen in der Lobby von {round_display_name(rnd)} mehrere Konten bzw. "
-        f"mehrere Spieler – deshalb ordnen wir dir die Platzierung nicht automatisch zu. Melde dich beim Support, "
-        f"damit wir bestätigen, dass das Konto in der Runde deins ist.", link=f"round:{round_id}")
+        f"Zu „{entered}“ passen mehrere Spieler – bitte kurz beim Support melden.", link=f"round:{round_id}")
     user = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
     notify_admins(
         conn, "epic_ambiguous", f"Aktion nötig: Epic-Name mehrdeutig ({round_display_name(rnd)})",
@@ -9992,9 +9947,7 @@ def api_client_replay_recording():
         if not recent:
             create_notification(
                 conn, user_id, "replays_off", "Wiederholungen sind aus!",
-                "Dein SP-Client hat ein Match ohne Aufnahme bemerkt: In Fortnite ist „Wiederholungen aufzeichnen“ "
-                "vermutlich ausgeschaltet. Ohne Aufnahme können wir deine Platzierung nicht werten (bei Duos gar "
-                "nicht). Einstellungen → Spiel → Wiederholungen → „Wiederholungen aufzeichnen“ einschalten.")
+                "Schalte in Fortnite „Wiederholungen aufzeichnen“ ein, sonst können wir dich nicht werten.")
             conn.commit()
         return jsonify({"ok": True})
     finally:
@@ -14093,7 +14046,7 @@ def tournament_code_entered(conn, round_ids, notify=True):
                 if p["user_id"] in skip or p["user_id"] in quals:
                     continue
                 create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",
-                                    "Jetzt auf der Rundenseite kopieren und in Fortnite eingeben – er ist 10 Minuten sichtbar.",
+                                    "Jetzt kopieren – 10 Minuten sichtbar.",
                                     link=f"round:{rid}")
 
 

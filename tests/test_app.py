@@ -4707,8 +4707,8 @@ def test_full_tournament_lifecycle(app_module, client):
     _advance(app_module, 2)
     client.get("/api/matches")
     assert status(ids[0]) == "completed"                         # 16 Minuten nach Matchende: ausgewertet
-    assert "Nosam Turnier · Spiel 1 ausgewertet | Platz 1 · 72 Punkte (davon 12 für 3 Kills). Den Zwischenstand findest du im Turnier-Reiter." in _titles(app_module, "p1")
-    assert "Nosam Turnier · Spiel 1 ausgewertet | Platz 2 · 53 Punkte. Den Zwischenstand findest du im Turnier-Reiter." in _titles(app_module, "p2")
+    assert "Nosam Turnier · Spiel 1 ausgewertet | Platz 1 · 72 Punkte" in _titles(app_module, "p1")
+    assert "Nosam Turnier · Spiel 1 ausgewertet | Platz 2 · 53 Punkte" in _titles(app_module, "p2")
     assert db_one(app_module, "SELECT credits FROM users WHERE id='p1'")["credits"] == 0    # Preisgeld erst am Ende
     c = card()
     assert c["phase"] == "live" and c["tournament"]["currentGameNo"] == 2 and c["tournament"]["currentRoundId"] == ids[1]
@@ -5551,7 +5551,7 @@ def test_wrong_epic_account_keeps_player_in_round_but_without_placement(app_modu
     row = db_one(app_module, "SELECT status, placement, epic_mismatch FROM scrim_participants WHERE round_id=? AND user_id='mm1'", rid)
     assert row["status"] == "accepted" and row["placement"] is None and row["epic_mismatch"] == 1
     note = db_one(app_module, "SELECT body FROM notifications WHERE user_id='mm1' AND type='epic_mismatch'")["body"]
-    assert "Support" in note
+    assert "Epic-Konto" in note
     login_as(client, "admin_test_user")
     p = next(x for x in client.get(f"/api/admin/matches/{rid}").get_json()["participants"] if x["userId"] == "mm1")
     assert p["placement"] is None and p["placementSource"] == "epic_mismatch"
@@ -5938,9 +5938,11 @@ def test_missing_placement_causes_are_told_apart_and_players_notified(app_module
     _finalize(app_module, rid)
     _finalize(app_module, rid2)
     body = lambda uid: db_one(app_module, "SELECT body FROM notifications WHERE user_id=? AND type='placement_missing'", uid)["body"]
-    assert body("kein").startswith("Dein Epic-Konto kommt in der Aufzeichnung der Runde nicht vor.")
-    assert "Support kontaktieren" in body("x1") and "Wiederholungen aufzeichnen" in body("x1")
-    assert body("x3").startswith("Dein SP-Client ist veraltet")
+    # Glocke nur, wenn ein eigenes Replay hilft -- kurz; "nicht in der Aufzeichnung" steht nur auf der Seite
+    n = lambda uid: db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id=? AND type='placement_missing'", uid)["c"]
+    assert n("kein") == 0
+    assert body("x1") == "Lade dein Replay hoch, dann wird dein Platz angezeigt."
+    assert body("x3") == "Lade dein Replay hoch, dann wird dein Platz angezeigt."
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='a' AND type='placement_missing'")["c"] == 0
 
 
@@ -5990,7 +5992,7 @@ def test_manual_completion_notifies_players_without_placement(app_module, client
     res = client.post(f"/api/admin/matches/{rid}/results", json={"placements": [{"userId": "m1", "placement": 1}]})
     assert res.status_code == 200
     n = db_one(app_module, "SELECT title, link FROM notifications WHERE user_id='m2' AND type='placement_missing'")
-    assert n["title"].startswith("Keine Platzierung in") and n["link"] == f"round:{rid}"
+    assert n["title"].endswith("Platz fehlt noch") and n["link"] == f"round:{rid}"
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='m1' AND type='placement_missing'")["c"] == 0
     # Spätere Korrektur derselben Runde schickt keine zweite Meldung.
     client.post(f"/api/admin/matches/{rid}/results", json={"placements": [{"userId": "m1", "placement": 1}]})
@@ -6264,7 +6266,7 @@ def test_wrong_epic_id_but_right_display_name_is_corrected_and_counts(app_module
     assert res.status_code == 200, res.get_json()
     assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='p1'")["epic_account_id"] == real
     assert _placements(app_module, ids[1])["p1"] == 4
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='p1' AND type='epic_corrected'")["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='p1' AND type='epic_corrected'")["c"] == 0
 
 
 def test_right_epic_id_with_new_display_name_updates_the_name(app_module, client):
@@ -6641,7 +6643,7 @@ def test_epic_name_only_link_is_filled_by_the_client(app_module, client):
     assert _client_get_matches(client, token, real, "kungfu räfi").status_code == 200
     row = db_one(app_module, "SELECT epic_account_id, display_name FROM epic_connections WHERE user_id='n1'")
     assert row["epic_account_id"] == real and row["display_name"] == "kungfu räfi"
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='n1' AND type='epic_filled'")["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='n1' AND type='epic_filled'")["c"] == 0
     epic = client.get("/api/connections").get_json()["epic"]
     assert epic["idKnown"] is True and epic["epicAccountId"] == real
     # Danach ändert sich nichts mehr per Namen-Eintrag -- nur noch per Änderungsanfrage.
@@ -6786,7 +6788,7 @@ def test_lobby_list_assigns_an_exactly_entered_name(app_module, client):
     rid = _lobby_setup(app_module, {"ln1": "Exact Name", "ln2": ("e" * 32, "Known")})
     _roster(app_module, rid, [(_ep(11), "exact name"), ("e" * 32, "Known Renamed"), (_ep(12), "Stranger")])
     assert _epic_of(app_module, "ln1") == _ep(11)
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ln1' AND type='epic_filled'")["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ln1' AND type='epic_filled'")["c"] == 0
     # Bekannte ID mit neuem Namen: Name wird nachgezogen.
     assert db_one(app_module, "SELECT display_name FROM epic_connections WHERE user_id='ln2'")["display_name"] == "Known Renamed"
     # Eliminierungen mit seiner ID zählen jetzt für ihn.
