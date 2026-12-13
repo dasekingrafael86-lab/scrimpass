@@ -3561,7 +3561,7 @@ def replay_ranking(conn, round_row, participants):
         counts, unverifiable = lineup_context(conn, round_row["id"])
         excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present,
                                                    counts, unverifiable)
-        excluded |= split_lineup_teams(conn, round_row)
+        excluded |= split_lineup_teams(conn, round_row) | name_only_members_absent(conn, round_row, epic)
         if excluded:
             accepted = [p for p in accepted if p["team_id"] not in excluded]
         places = {(r["epic_id"] or "").lower(): r["place"] for r in conn.execute(
@@ -3716,8 +3716,45 @@ def lineup_excluded_teams(conn, round_row):
     present = {(r["epic_id"] or "").lower() for r in conn.execute(
         "SELECT epic_id FROM round_lobby_players WHERE round_id = ?", (round_row["id"],)).fetchall()}
     counts, unverifiable = lineup_context(conn, round_row["id"])
-    return teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times,
-                                           round_row["replay_total_players"], present, counts, unverifiable)
+    out = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times,
+                                          round_row["replay_total_players"], present, counts, unverifiable)
+    return out | name_only_members_absent(conn, round_row, epic)
+
+
+def name_only_members_absent(conn, round_row, epic):
+    """Teams, von denen ein Mitglied nur seinen Epic-Namen eingetragen hat (keine feste ID) und
+    dieser Name in der VOLLSTÄNDIGEN Spielerliste des Replays (jeder mit Platz) nicht vorkommt
+    -- auch nicht als offene, ähnliche Zuordnung. Dann hat der Mitspieler mit jemand anderem
+    gespielt. Nur Teams, die selbst in der Lobby waren."""
+    rows = conn.execute("SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
+                        (round_row["id"],)).fetchall()
+    if not rows or any(r["place"] is None for r in rows):
+        return set()
+    names = {epic_name_key(r["name"]) for r in rows}
+    ids = {(r["epic_id"] or "").lower() for r in rows}
+    pending = {r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM epic_claims WHERE round_id = ? AND status = 'open'", (round_row["id"],))} | {
+        r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM epic_name_suggestions WHERE round_id = ? AND status = 'open'", (round_row["id"],))}
+    teams = {}
+    for r in conn.execute(
+            "SELECT sp.user_id, sp.team_id, ec.epic_account_id, ec.display_name FROM scrim_participants sp "
+            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.team_id IS NOT NULL", (round_row["id"],)):
+        teams.setdefault(r["team_id"], []).append(r)
+    out = set()
+    for tid, members in teams.items():
+        if not any((epic.get(m["user_id"]) or "") in ids for m in members):
+            continue                                   # Team gar nicht in dieser Lobby
+        for m in members:
+            eid = (m["epic_account_id"] or "").lower()
+            if EPIC_ID_RE.match(eid) and eid in ids:
+                continue
+            if m["user_id"] in pending or (m["display_name"] and epic_name_key(m["display_name"]) in names):
+                continue
+            out.add(tid)
+            break
+    return out
 
 
 def finished_out_users(conn, round_row, participants):
