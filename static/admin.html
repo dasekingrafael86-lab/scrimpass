@@ -998,7 +998,8 @@
     });
     const payload = {
       title: v('title').trim(), prizeBreakdown: v('prizes').trim(), killPoints: v('kill'),
-      startsAt: localToUtc(v('start')), intervalMinutes: v('interval'), registrationClosesAt: localToUtc(v('closes')),
+      // Start nur schicken, wenn er hier wirklich geändert wurde (sonst plant der Server nichts um)
+      startsAt: startInput.value !== startInput.defaultValue ? localToUtc(v('start')) : '', intervalMinutes: v('interval'), registrationClosesAt: localToUtc(v('closes')),
       minPlayers: v('min'), reservedSlots: v('reserved'), placementPoints: v('points').trim(), codes,
       gameMode: v('mode'), format: v('format'), gameWinPrize: v('winprize'),
     };
@@ -1098,7 +1099,10 @@
           <div class="mx-facts">
             <span><i>Modus</i>${escapeHtml(m.mode)}</span>
             <span><i>Region</i>${escapeHtml(m.region)}</span>
-            <span><i>Start</i>${utcToShow(m.startsAt)}</span>
+            <span><i>Start</i>${m.tournamentId && (m.gameNo || 1) > 1
+              ? (m.matchCode && m.matchCodeSetAt ? 'Code seit ' + new Date(m.matchCodeSetAt.replace(' ', 'T') + 'Z').toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr'
+                 : 'startet mit Code (nach Spiel ' + ((m.gameNo || 2) - 1) + ')')
+              : utcToShow(m.startsAt)}</span>
             <span><i>Spieler</i>min. ${m.minPlayers} / max. ${m.maxPlayers}${m.teamSize > 1 ? ` (${Math.floor(m.maxPlayers / m.teamSize)} Teams)` : ''}</span>
             <span><i>Teilnahme</i>${m.entryFee} Tokens/Spieler</span>
             ${m.tournamentId ? `<span><i>Turnier</i>#${m.tournamentId} · Spiel ${m.gameNo}</span>` : `<span><i>Preispool</i>${m.prizePool} Tokens</span>`}
@@ -2231,7 +2235,7 @@
     grp.items.forEach(t => t.games_detail.forEach(g => {
       if(g.lobbyConfirmNeeded) out.push(`${name(t)}, Spiel ${g.gameNo}: Hauptlobby bestätigen (Turniere → Lobbys)`);
       const at = new Date(g.startsAt.replace(' ', 'T') + 'Z').getTime();
-      if(g.status === 'open' && !g.matchCode && at <= soon) out.push(`${name(t)}, Spiel ${g.gameNo} (${utcToShow(g.startsAt)}): noch kein Schlüssel eingetragen`);
+      if(g.status === 'open' && !g.matchCode && at <= soon && (g.gameNo || 1) === 1) out.push(`${name(t)}, Spiel ${g.gameNo} (${utcToShow(g.startsAt)}): noch kein Schlüssel eingetragen`);
     }));
     if(grp.quals.length && !grp.final) out.push('Qualifier ohne verknüpftes Finale');
     const claims = grp.items.reduce((a, t) => a + (t.epicClaims || []).length, 0);

@@ -9133,3 +9133,18 @@ def test_partial_replay_shows_in_game_places_of_teams_already_out(app_module, cl
     c.close()
     r = _ranks(app_module, rid)
     assert r["e"] == 40 and r["f"] == 40 and r["a"] is None and r["c"] is None
+
+
+def test_saving_a_code_in_the_tournament_form_never_reschedules_a_running_tournament(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["sc1", "sc2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    # Spiel 1 und 2 gelaufen, alter Plan von Spiel 4 liegt in der Vergangenheit
+    conn.execute("UPDATE scrim_rounds SET status='completed', starts_at=? WHERE id IN (?, ?)", (iso(timedelta(hours=-3)), ids[0], ids[1]))
+    conn.execute("UPDATE scrim_rounds SET starts_at=?, match_code='C3', match_code_set_at=? WHERE id=?", (iso(timedelta(minutes=-40)), iso(timedelta(minutes=-42)), ids[2]))
+    conn.execute("UPDATE scrim_rounds SET starts_at=?, match_code=NULL WHERE id=?", (iso(timedelta(minutes=-10)), ids[3]))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    g1 = db_one(app_module, "SELECT starts_at FROM scrim_rounds WHERE id=?", ids[0])["starts_at"]
+    res = client.post(f"/api/admin/tournaments/{t['id']}", json={"startsAt": g1[:16] + ":00", "intervalMinutes": 35, "codes": {"4": "C4"}})
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT match_code FROM scrim_rounds WHERE id=?", ids[3])["match_code"] == "C4"

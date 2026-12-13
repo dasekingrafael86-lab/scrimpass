@@ -13916,7 +13916,13 @@ def api_admin_tournament_update(tid):
     # Neu terminiert wird nur, wenn Start oder Abstand wirklich geändert wurden --
     # sonst sprängen automatisch verschobene Spiele beim Speichern (z. B. nur
     # eines Schlüssels) auf ihre alte Uhrzeit zurück.
-    reschedule = start != parse_iso(g1["starts_at"]) or interval != (trow["interval_minutes"] or 35)
+    # Minutengenau vergleichen (das Formular kennt keine Sekunden). Sobald das Turnier läuft
+    # (ein Code ist eingetragen oder ein Spiel ist vorbei), bestimmen die Codes den Ablauf --
+    # Speichern (z. B. eines neuen Codes) plant dann nie etwas neu.
+    started_by_code = any(g["match_code"] or g["status"] != "open" for g in games)
+    reschedule = not started_by_code and (
+        start.replace(second=0, microsecond=0) != parse_iso(g1["starts_at"]).replace(second=0, microsecond=0)
+        or interval != (trow["interval_minutes"] or 35))
     if reschedule and any(g["status"] == "open" for g in games):
         first_open = min((g for g in games if g["status"] == "open"), key=lambda g: g["game_no"] or 1)
         error = past_start_error(tournament_schedule(games, start, interval)[first_open["id"]])
@@ -14089,6 +14095,7 @@ def api_admin_matches_list():
                 "maxPlayers": r["max_players"], "minPlayers": r["min_players"], "entryFee": r["entry_fee"],
                 "teamSize": r["team_size"], "reload": is_reload(r), "status": r["status"], "createdAt": r["created_at"],
                 "completedAt": r["completed_at"], "cancelledAt": r["cancelled_at"], "matchCode": r["match_code"],
+                "matchCodeSetAt": r["match_code_set_at"],
                 "heldReason": HOLD_REASONS.get(r["held_reason"]) if r["status"] == "open" and r["held_reason"] else None,
                 **admin_tournament_info(r),
                 "prizePool": sum(round_prize_table(r).values()),

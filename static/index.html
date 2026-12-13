@@ -7149,8 +7149,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     closeElimDrawer();
 
     const startsAtDate = new Date(m.startsAt.replace(' ', 'T') + 'Z');
-    const startsAtLabel = startsAtDate.toLocaleDateString(UI_LOCALE, {weekday:'short', day:'numeric', month:'short', year:'numeric'}) +
-      ', ' + startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX;
+    // Turnier ab Spiel 2: keine geplante Uhrzeit (das Spiel startet, sobald der Code kommt)
+    const laterGame = m.tournament && (m.tournament.gameNo || 1) > 1;
+    const startsAtLabel = laterGame && m.status === 'open' && !m.matchCodeStart && !m.matchCode
+      ? t('Nach Spiel {n}', {n: m.tournament.gameNo - 1})
+      : startsAtDate.toLocaleDateString(UI_LOCALE, {weekday:'short', day:'numeric', month:'short', year:'numeric'}) +
+        ', ' + startsAtDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX;
     const isLive = m.status === 'open' && formatStartsIn(m.startsAt) === 'Live';
     const isFull = !isOpenLobby(m) && m.playerCount >= m.maxPlayers;
 
