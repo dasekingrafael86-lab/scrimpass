@@ -8935,7 +8935,10 @@ def epic_name_check_rounds(conn, user_id):
             "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (r["id"],))}
         for members in absent_name_only_members(conn, r, epic).values():
             for uid, entered, cands in members:
-                if uid == user_id:
+                # Nur wenn der Mate mit jemandem gespielt hat, der nirgends angemeldet ist -- dann kann es
+                # ein falsch eingetragener Name sein. Spielte er mit einem anderweitig Angemeldeten,
+                # waren es nachweislich nicht die beiden -- das Team bleibt draußen, kein Hinweis.
+                if uid == user_id and cands:
                     out.append((r, entered, cands))
     return out
 
@@ -8967,14 +8970,11 @@ def api_epic_name_check():
         found = epic_name_check_rounds(conn, session["user_id"])
         link = conn.execute("SELECT display_name FROM epic_connections WHERE user_id = ?",
                             (session["user_id"],)).fetchone()
-        sugg = {}
-        for _r, _e, cands in found:
-            for i, n in cands:
-                sugg[i] = n
+        # Bewusst OHNE Namensvorschlag: sonst könnte jemand, der gar nicht mitgespielt hat, einfach
+        # den Namen des Fremden übernehmen. Er muss seinen Epic-Namen selbst richtig angeben.
         return jsonify({
             "entered": link["display_name"] if link else None,
             "games": [{"roundId": r["id"], "label": round_display_name(r)} for r, _e, _c in found],
-            "suggestions": [{"epicId": i, "name": n} for i, n in sugg.items()],
         })
     finally:
         conn.close()
@@ -8994,15 +8994,15 @@ def api_epic_name_check_fix():
             found = epic_name_check_rounds(conn, user_id)
             rounds = [r for r, _e, _c in found]
             cands = {i: n for _r, _e, c in found for i, n in c}
-            epic_id = str(data.get("epicId") or "").lower()
-            if epic_id:
-                if epic_id not in cands:
-                    return jsonify({"error": "Dieser Vorschlag ist nicht mehr gültig.", "code": "not_open"}), 400
-                if not fill_epic_account_id(conn, user_id, epic_id, cands[epic_id], "lobby"):
+            name = " ".join(str(data.get("name") or "").split())
+            # Stimmt der angegebene Name genau mit dem Spieler überein, der mit dem Mate gespielt hat,
+            # gehört dieses Lobby-Konto ihm (ID wird zugeordnet).
+            match = next((i for i, n in cands.items() if epic_name_key(n) == epic_name_key(name)), None)
+            if match:
+                if not fill_epic_account_id(conn, user_id, match, cands[match], "lobby"):
                     return jsonify({"error": "Dieses Epic-Konto ist bereits mit einem anderen ScrimPass-Konto "
                                              "verknüpft. Bitte melde dich beim Support.", "code": "epic_taken"}), 409
             else:
-                name = " ".join(str(data.get("name") or "").split())
                 if not 3 <= len(name) <= 32:
                     return jsonify({"error": "Bitte gib deinen Epic-Namen so ein, wie er in Fortnite angezeigt wird "
                                              "(3 bis 32 Zeichen).", "code": "epic_name_invalid"}), 400

@@ -1747,7 +1747,8 @@ window.SP_I18N_EN = {
 "Gespeichert – der Name wurde in der Lobby aber noch nicht gefunden.": "Saved – but the name was still not found in the lobby.",
 "Danke! Dein Epic-Name ist korrigiert und das Spiel neu gewertet.": "Thanks! Your Epic name is fixed and the game was re-scored.",
 "Speichern": "Save",
-"Fehler.": "Error."
+"Fehler.": "Error.",
+"Ist das dein richtiger Epic-Name? Trag ihn genau so ein, wie er in Fortnite steht:": "Is this your correct Epic name? Enter it exactly as shown in Fortnite:"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

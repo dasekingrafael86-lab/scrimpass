@@ -8979,9 +8979,30 @@ def test_wrong_epic_name_popup_suggests_the_in_game_mate_and_rescoring_counts_th
     login_as(client, "d")
     d = client.get("/api/epic/name-check").get_json()
     assert [g["roundId"] for g in d["games"]] == [rid]
-    assert d["suggestions"] == [{"epicId": _ep(77), "name": "RealMate"}]
-    r = client.post("/api/epic/name-check", json={"epicId": _ep(77)}).get_json()
+    assert "suggestions" not in d                      # kein Namensvorschlag (Missbrauch)
+    r = client.post("/api/epic/name-check", json={"name": "realmate"}).get_json()
     assert r["ok"] and r["stillMissing"] == 0
     assert client.get("/api/epic/name-check").get_json()["games"] == []
     assert db_one(app_module, "SELECT display_name FROM epic_connections WHERE user_id='d'")["display_name"] == "RealMate"
     assert _ranks(app_module, rid)["c"] == 2
+
+
+
+def test_no_name_hint_when_the_mate_played_with_someone_registered_in_another_team(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'Voll Falsch' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    # c spielt mit f (angemeldet in Team T3), e spielt allein -- c's Mate d war nicht dabei
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (6, 2, 2), (5, 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(3, 1, 300), _ev(6, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    login_as(client, "d")
+    assert client.get("/api/epic/name-check").get_json()["games"] == []
+    assert _ranks(app_module, rid)["c"] is None

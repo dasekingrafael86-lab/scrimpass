@@ -9610,9 +9610,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     box.innerHTML = `
       <div class="enc-title">⚠️ ${t('Ist dein Epic-Name richtig?')}</div>
       <div class="enc-text">${t('In {g} haben wir deinen Epic-Namen „{n}“ nicht in der Lobby gefunden – dein Mate war aber dabei. Deshalb wurde euer Team nicht gewertet.', {g: list, n: escapeHtml(d.entered || '')})}</div>
-      ${(d.suggestions || []).length ? `<div class="enc-sub">${t('Mit deinem Mate hat gespielt:')}</div>
-        ${d.suggestions.map(x => `<button type="button" class="enc-sugg" data-enc-id="${escapeHtml(x.epicId)}">${t('Das bin ich:')} <b>${escapeHtml(x.name)}</b></button>`).join('')}` : ''}
-      <div class="enc-sub">${t('Oder trag deinen Epic-Namen genau so ein, wie er in Fortnite steht:')}</div>
+      <div class="enc-sub">${t('Ist das dein richtiger Epic-Name? Trag ihn genau so ein, wie er in Fortnite steht:')}</div>
       <div class="enc-row"><input type="text" id="enc-name" maxlength="32" placeholder="${t('Epic-Name')}" value="${escapeHtml(d.entered || '')}"><button type="button" class="enc-save" id="enc-save">${t('Speichern')}</button></div>
       <div class="enc-msg" id="enc-msg"></div>
       <button type="button" class="enc-skip" id="enc-skip">${t('Ich habe nicht mitgespielt')}</button>`;
@@ -9628,7 +9626,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         checkEpicName();
       } catch(e){ msg.textContent = t('Fehler.'); }
     };
-    box.querySelectorAll('[data-enc-id]').forEach(b => b.addEventListener('click', () => send({epicId: b.dataset.encId})));
     document.getElementById('enc-save').addEventListener('click', () => send({name: document.getElementById('enc-name').value}));
     document.getElementById('enc-skip').addEventListener('click', () => {
       localStorage.setItem('epicNameCheckHidden', JSON.stringify(hidden.concat(games.map(g => g.roundId))));

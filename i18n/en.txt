@@ -1877,3 +1877,4 @@ Gespeichert – der Name wurde in der Lobby aber noch nicht gefunden. ||| Saved 
 Danke! Dein Epic-Name ist korrigiert und das Spiel neu gewertet. ||| Thanks! Your Epic name is fixed and the game was re-scored.
 Speichern ||| Save
 Fehler. ||| Error.
+Ist das dein richtiger Epic-Name? Trag ihn genau so ein, wie er in Fortnite steht: ||| Is this your correct Epic name? Enter it exactly as shown in Fortnite:
