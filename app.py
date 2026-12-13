@@ -12191,7 +12191,8 @@ def api_admin_match_rescore(round_id):
             if players or (request.get_json(silent=True) or {}).get("places"):
                 match_lobby_names(conn, round_id)
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-            _finalize_round_automatically(conn, r)
+            # Wie ein offenes Spiel neu berechnen (abgeschlossene gelten sonst als endgültig).
+            _finalize_round_automatically(conn, dict(r, status="open"))
             trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (r["tournament_id"],)).fetchone()
             if trow and trow["format"] == "qualifier":
                 process_qualifier(conn, trow)
