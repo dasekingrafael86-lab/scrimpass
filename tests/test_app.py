@@ -8952,3 +8952,36 @@ def test_team_whose_name_only_mate_is_missing_from_the_full_lobby_list_is_not_ra
     c.close()
     r = _ranks(app_module, rid)
     assert r["a"] == 1 and r["c"] is None and r["e"] == 2
+
+
+def test_names_look_alike(app_module):
+    f = app_module.names_look_alike
+    assert f("LLethal7", "sunny_LLethal7") and f("DXR Noah", "DXR_Noah24") and f("Wave Levin6793", "Levin6793")
+    assert not f("fabiloco_11", "Hunter21071975") and not f("Omar2014cool", "Lenotho2014")
+
+
+def test_wrong_epic_name_popup_suggests_the_in_game_mate_and_rescoring_counts_the_team(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    # "d" (Team T2) hat einen völlig falschen Namen eingetragen; gespielt hat er als "RealMate" (Epic 77)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'Voll Falsch' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl}
+               for n, nm, tm, pl in ((1, "n1", 1, 1), (2, "n2", 1, 1), (3, "n3", 2, 2), (77, "RealMate", 2, 2), (5, "n5", 3, 3), (6, "n6", 3, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 77, 60), _ev(3, 1, 300), _ev(77, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert _ranks(app_module, rid)["c"] is None
+    login_as(client, "d")
+    d = client.get("/api/epic/name-check").get_json()
+    assert [g["roundId"] for g in d["games"]] == [rid]
+    assert d["suggestions"] == [{"epicId": _ep(77), "name": "RealMate"}]
+    r = client.post("/api/epic/name-check", json={"epicId": _ep(77)}).get_json()
+    assert r["ok"] and r["stillMissing"] == 0
+    assert client.get("/api/epic/name-check").get_json()["games"] == []
+    assert db_one(app_module, "SELECT display_name FROM epic_connections WHERE user_id='d'")["display_name"] == "RealMate"
+    assert _ranks(app_module, rid)["c"] == 2

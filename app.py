@@ -3722,7 +3722,13 @@ def lineup_excluded_teams(conn, round_row):
 
 
 def name_only_members_absent(conn, round_row, epic):
-    """Teams, von denen ein Mitglied nur seinen Epic-Namen eingetragen hat (keine feste ID) und
+    """Team-IDs aus absent_name_only_members (siehe dort)."""
+    return set(absent_name_only_members(conn, round_row, epic))
+
+
+def absent_name_only_members(conn, round_row, epic):
+    """{team_id: [(user_id, eingetragener Name, [(epic_id, Name) mögliche echte Namen])]} --
+    Teams, von denen ein Mitglied nur seinen Epic-Namen eingetragen hat (keine feste ID) und
     dieser Name in der VOLLSTÄNDIGEN Spielerliste des Replays (jeder mit Platz) nicht vorkommt
     -- auch nicht als offene, ähnliche Zuordnung. Dann hat der Mitspieler mit jemand anderem
     gespielt. Nur Teams, die selbst in der Lobby waren."""
@@ -3747,15 +3753,16 @@ def name_only_members_absent(conn, round_row, epic):
     # Lobby-Spieler, die schon einem Angemeldeten gehören (per ID oder genauem Namen)
     registered_ids = {e for e in epic.values() if e in ids}
     registered_names = {epic_name_key(m["display_name"]) for ms in teams.values() for m in ms if m["display_name"]}
-    out = set()
+    out = {}
     for tid, members in teams.items():
         present = [(epic.get(m["user_id"]) or "") for m in members if (epic.get(m["user_id"]) or "") in ids]
         if not present:
             continue                                   # Team gar nicht in dieser Lobby
         team_places = {place_of[e] for e in present}
         # Wer laut Spielzustand mit den gefundenen Mitgliedern im Team war und sonst niemandem gehört
-        unclaimed_mates = [name_of[i] for i in ids if place_of.get(i) in team_places and i not in present
-                           and i not in registered_ids and epic_name_key(name_of[i]) not in registered_names]
+        mate_ids = [i for i in ids if place_of.get(i) in team_places and i not in present
+                    and i not in registered_ids and epic_name_key(name_of[i]) not in registered_names]
+        unclaimed_mates = [name_of[i] for i in mate_ids]
         for m in members:
             eid = (m["epic_account_id"] or "").lower()
             if EPIC_ID_RE.match(eid) and eid in ids:
@@ -3768,8 +3775,7 @@ def name_only_members_absent(conn, round_row, epic):
             if any(names_look_alike(m["display_name"] or "", n) or names_look_alike(m["username"] or "", n)
                    for n in unclaimed_mates):
                 continue
-            out.add(tid)
-            break
+            out.setdefault(tid, []).append((m["user_id"], m["display_name"], [(i, name_of[i]) for i in mate_ids]))
     return out
 
 
@@ -8346,7 +8352,8 @@ PLACEMENT_ISSUE_TEXT = {
                        "Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.",
     "mate_missing": "Euer Team wurde in diesem Spiel nicht gewertet: Laut Aufzeichnung war nicht eure angemeldete "
                     "Besetzung in der Lobby (allein oder mit jemand anderem gespielt). Duos zählen nur, wenn beide "
-                    "angemeldeten Spieler zusammen spielen.",
+                    "angemeldeten Spieler zusammen spielen. Habt ihr zusammen gespielt? Dann ist meist ein Epic-Name "
+                    "falsch eingetragen – korrigiert ihn, danach wird das Spiel automatisch neu gewertet.",
 }
 # Bei diesen Ursachen hilft das eigene Replay weiter.
 PLACEMENT_ISSUE_REPLAY_HELPS = {"name_pending", "partial_recording", "client_outdated", "no_recording_client", "no_recording"}
@@ -8901,6 +8908,127 @@ def open_name_suggestions(conn, user_id, round_id=None):
         sql += " AND s.round_id = ?"
         args.append(round_id)
     return conn.execute(sql + " ORDER BY s.id ASC", args).fetchall()
+
+
+EPIC_NAME_CHECK_DAYS = 4
+
+
+def epic_name_check_rounds(conn, user_id):
+    """Turnierspiele der letzten Tage, in denen der Spieler mit seinem eingetragenen Epic-Namen
+    nicht in der (vollständigen) Lobby-Liste vorkam, sein Mate aber schon -- vermutlich ist der
+    Name falsch. [(round_row, eingetragener Name, [(epic_id, Name)])]"""
+    link = conn.execute("SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+    if link and epic_id_known(link["epic_account_id"]) and EPIC_ID_RE.match(link["epic_account_id"].lower()):
+        # feste ID: ob er dabei war, steht fest -- hier hilft keine Namensänderung
+        known = conn.execute("SELECT verified_at FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+        if known and known["verified_at"]:
+            return []
+    since = (datetime.now(timezone.utc) - timedelta(days=EPIC_NAME_CHECK_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    out = []
+    for r in conn.execute(
+            "SELECT sr.* FROM scrim_rounds sr JOIN scrim_participants sp ON sp.round_id = sr.id "
+            "WHERE sp.user_id = ? AND sp.status = 'accepted' AND sr.tournament_id IS NOT NULL AND sr.team_size > 1 "
+            "AND sr.status != 'cancelled' AND sr.starts_at >= ? AND sr.replay_complete = 1 ORDER BY sr.starts_at",
+            (user_id, since)).fetchall():
+        epic = {x["user_id"]: (x["epic_account_id"] or "").lower() for x in conn.execute(
+            "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec "
+            "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (r["id"],))}
+        for members in absent_name_only_members(conn, r, epic).values():
+            for uid, entered, cands in members:
+                if uid == user_id:
+                    out.append((r, entered, cands))
+    return out
+
+
+def rescore_after_name_change(conn, user_id, rounds):
+    """Nach einer Namenskorrektur: Lobby-Listen neu abgleichen, abgeschlossene Spiele neu werten,
+    Finalplätze nachziehen. Committet nicht."""
+    rematch_user_lobbies(conn, user_id)
+    tids = set()
+    for r in rounds:
+        match_lobby_names(conn, r["id"])
+        fresh = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (r["id"],)).fetchone()
+        if fresh["status"] == "completed":
+            _finalize_round_automatically(conn, dict(fresh, status="open"))
+        _live_lb_cache.pop(r["id"], None)
+        tids.add(fresh["tournament_id"])
+    for tid in tids:
+        trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+        if trow and trow["format"] == "qualifier":
+            process_qualifier(conn, trow)
+
+
+@app.route("/api/epic/name-check")
+@login_required
+def api_epic_name_check():
+    """Hinweis-Popup: "Ist dein Epic-Name falsch eingetragen?" mit Vorschlägen aus dem Replay."""
+    conn = get_db()
+    try:
+        found = epic_name_check_rounds(conn, session["user_id"])
+        link = conn.execute("SELECT display_name FROM epic_connections WHERE user_id = ?",
+                            (session["user_id"],)).fetchone()
+        sugg = {}
+        for _r, _e, cands in found:
+            for i, n in cands:
+                sugg[i] = n
+        return jsonify({
+            "entered": link["display_name"] if link else None,
+            "games": [{"roundId": r["id"], "label": round_display_name(r)} for r, _e, _c in found],
+            "suggestions": [{"epicId": i, "name": n} for i, n in sugg.items()],
+        })
+    finally:
+        conn.close()
+
+
+@app.route("/api/epic/name-check", methods=["POST"])
+@limiter.limit("20 per hour")
+@login_required
+def api_epic_name_check_fix():
+    """Spieler korrigiert seinen Epic-Namen: einen Vorschlag aus dem Replay bestätigen
+    ({"epicId"}) oder einen Namen eintragen ({"name"}). Danach werden die Spiele neu gewertet."""
+    user_id = session["user_id"]
+    data = request.get_json(silent=True) or {}
+    with _write_lock:
+        conn = get_db()
+        try:
+            found = epic_name_check_rounds(conn, user_id)
+            rounds = [r for r, _e, _c in found]
+            cands = {i: n for _r, _e, c in found for i, n in c}
+            epic_id = str(data.get("epicId") or "").lower()
+            if epic_id:
+                if epic_id not in cands:
+                    return jsonify({"error": "Dieser Vorschlag ist nicht mehr gültig.", "code": "not_open"}), 400
+                if not fill_epic_account_id(conn, user_id, epic_id, cands[epic_id], "lobby"):
+                    return jsonify({"error": "Dieses Epic-Konto ist bereits mit einem anderen ScrimPass-Konto "
+                                             "verknüpft. Bitte melde dich beim Support.", "code": "epic_taken"}), 409
+            else:
+                name = " ".join(str(data.get("name") or "").split())
+                if not 3 <= len(name) <= 32:
+                    return jsonify({"error": "Bitte gib deinen Epic-Namen so ein, wie er in Fortnite angezeigt wird "
+                                             "(3 bis 32 Zeichen).", "code": "epic_name_invalid"}), 400
+                link = conn.execute("SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+                if link and epic_id_known(link["epic_account_id"]) and \
+                        conn.execute("SELECT verified_at FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()["verified_at"]:
+                    return jsonify({"error": "Dein Epic-Konto ist bestätigt – Änderungen gehen über den Support.",
+                                    "code": "epic_support"}), 400
+                conn.execute("UPDATE epic_connections SET epic_account_id = ?, verified_at = NULL WHERE user_id = ?",
+                             (new_pending_epic_id(), user_id))
+                outcome = link_epic_account(conn, user_id, new_pending_epic_id(), name, verified=False)
+                if outcome == "name_taken":
+                    conn.rollback()
+                    return jsonify({"error": "Dieser Epic-Name ist bereits mit einem anderen ScrimPass-Konto verknüpft. "
+                                             "Prüf die Schreibweise – sonst melde dich beim Support.",
+                                    "code": "epic_name_taken"}), 409
+                if outcome not in ("linked", "unchanged"):
+                    conn.rollback()
+                    return jsonify({"error": "Das hat nicht geklappt – bitte melde dich beim Support.",
+                                    "code": "epic_support"}), 400
+            rescore_after_name_change(conn, user_id, rounds)
+            conn.commit()
+            still = epic_name_check_rounds(conn, user_id)
+            return jsonify({"ok": True, "resolved": len(rounds) - len(still), "stillMissing": len(still)})
+        finally:
+            conn.close()
 
 
 @app.route("/api/epic/name-suggestions/<int:suggestion_id>", methods=["POST"])

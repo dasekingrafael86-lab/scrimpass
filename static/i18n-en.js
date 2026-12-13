@@ -1735,7 +1735,19 @@ window.SP_I18N_EN = {
 "danach": "after",
 "Gleich": "Soon",
 "Nach Spiel {n}": "After game {n}",
-"Spiel {n} startet, sobald das Spiel davor vorbei ist – der Code erscheint dann oben mit Ton.": "Game {n} starts as soon as the previous game is over – the code then appears above with a sound."
+"Spiel {n} startet, sobald das Spiel davor vorbei ist – der Code erscheint dann oben mit Ton.": "Game {n} starts as soon as the previous game is over – the code then appears above with a sound.",
+"Ist dein Epic-Name richtig?": "Is your Epic name correct?",
+"In {g} haben wir deinen Epic-Namen „{n}“ nicht in der Lobby gefunden – dein Mate war aber dabei. Deshalb wurde euer Team nicht gewertet.": "In {g} we could not find your Epic name “{n}” in the lobby – but your mate was there. That's why your team was not ranked.",
+"Mit deinem Mate hat gespielt:": "Playing with your mate was:",
+"Das bin ich:": "That's me:",
+"Oder trag deinen Epic-Namen genau so ein, wie er in Fortnite steht:": "Or enter your Epic name exactly as shown in Fortnite:",
+"Epic-Name": "Epic name",
+"Ich habe nicht mitgespielt": "I did not play",
+"Wird gespeichert …": "Saving …",
+"Gespeichert – der Name wurde in der Lobby aber noch nicht gefunden.": "Saved – but the name was still not found in the lobby.",
+"Danke! Dein Epic-Name ist korrigiert und das Spiel neu gewertet.": "Thanks! Your Epic name is fixed and the game was re-scored.",
+"Speichern": "Save",
+"Fehler.": "Error."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
