@@ -12226,7 +12226,30 @@ def api_admin_lineup_debug(round_id):
                                                (round_id, who["user_id"])).fetchone()),
                     "suggestion": bool(conn.execute("SELECT 1 FROM epic_name_suggestions WHERE round_id = ? AND user_id = ? "
                                                     "AND status = 'open'", (round_id, who["user_id"])).fetchone())}
-        return jsonify({"lobby": dict(rows), "complete": r["replay_complete"],
+        # Ausführliche Liste: je ausgeschlossenem Team die Mitglieder (eingetragener Epic-Name,
+        # in der Lobby gefunden?) und mit wem der gefundene Spieler laut Replay gespielt hat.
+        lobby = {x["epic_id"]: x for x in conn.execute(
+            "SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'", (round_id,))}
+        excluded = name_only_members_absent(conn, r, epic) | lineup_excluded_teams(conn, r)
+        detail = []
+        for tid in sorted(excluded):
+            members = conn.execute(
+                "SELECT u.username, ec.display_name, ec.epic_account_id FROM scrim_participants sp "
+                "JOIN users u ON u.id = sp.user_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+                "WHERE sp.round_id = ? AND sp.team_id = ? AND sp.status = 'accepted'", (round_id, tid)).fetchall()
+            ms, places = [], set()
+            for m in members:
+                eid = (m["epic_account_id"] or "").lower()
+                hit = lobby.get(eid)
+                if hit:
+                    places.add(hit["place"])
+                ms.append({"user": m["username"], "entered": m["display_name"], "inLobby": bool(hit),
+                           "lobbyName": hit["name"] if hit else None})
+            found = {m["lobbyName"] for m in ms if m["lobbyName"]}
+            mates = [x["name"] for x in lobby.values() if x["place"] in places and x["name"] not in found]
+            detail.append({"team": tid, "members": ms, "playedWith": mates,
+                           "place": min(places) if places else None})
+        return jsonify({"lobby": dict(rows), "complete": r["replay_complete"], "excludedDetail": detail,
                         "nameOnlyAbsent": sorted(name_only_members_absent(conn, r, epic)),
                         "lineupExcluded": sorted(lineup_excluded_teams(conn, r)), "user": info})
     finally:
