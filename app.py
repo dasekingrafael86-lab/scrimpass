@@ -12167,6 +12167,34 @@ def api_admin_confirm_same_name_claims(tid):
             conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/rescore", methods=["POST"])
+@admin_required
+def api_admin_match_rescore(round_id):
+    """Abgeschlossenes Turnierspiel neu werten -- ohne es wieder zu öffnen: optional die
+    Spielerliste des Replays (mit Platzierungen) nachtragen, dann Platzierungen nach den
+    aktuellen Regeln neu berechnen; Finalplätze ändern sich nur, wo sich etwas ändert.
+    {"players": [{"id", "name", "place"}, ...]} (optional)"""
+    players = (request.get_json(silent=True) or {}).get("players") or []
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r or not r["tournament_id"] or r["status"] != "completed":
+                return jsonify({"error": "Nur abgeschlossene Turnierspiele."}), 400
+            if players:
+                record_lobby_players(conn, r, players, "replay")
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            _finalize_round_automatically(conn, r)
+            trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (r["tournament_id"],)).fetchone()
+            if trow and trow["format"] == "qualifier":
+                process_qualifier(conn, trow)
+            _live_lb_cache.pop(round_id, None)
+            conn.commit()
+            return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
