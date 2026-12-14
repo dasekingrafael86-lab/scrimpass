@@ -1752,7 +1752,8 @@ window.SP_I18N_EN = {
 "Platz {a}–{b}": "Places {a}–{b}",
 "Mehr": "More",
 "Weniger": "Less",
-"Team verlassen – du bist weiter angemeldet und kannst einen neuen Mate einladen.": "Left the team – you're still registered and can invite a new mate."
+"Team verlassen – du bist weiter angemeldet und kannst einen neuen Mate einladen.": "Left the team – you're still registered and can invite a new mate.",
+"Tokens holen": "Get tokens"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
