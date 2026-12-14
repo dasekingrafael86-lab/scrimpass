@@ -1891,3 +1891,6 @@ gewertet: erste {n} in der Lobby ||| counted: first {n} in the lobby
 Kein Code – Mate fehlt ||| No code – mate missing
 Ohne Mate gibt es keinen Code. Sobald er annimmt, bekommst du den Code fürs nächste Spiel. ||| No code without a mate. As soon as they accept, you get the code for the next game.
 Ohne Mate gibt es keinen Code – und beim Start wirst du abgemeldet. ||| No code without a mate – and you'll be removed at the start.
+Dropmaps freischalten · Tokens holen ||| Unlock dropmaps · get tokens
+Mehr Tokens? ||| More tokens?
+Jeder Masterclass-Plan bringt Tokens mit ||| Every Masterclass plan comes with tokens
