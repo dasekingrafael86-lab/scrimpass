@@ -1770,7 +1770,10 @@ window.SP_I18N_EN = {
 "nicht angemeldet": "not registered",
 "andere Besetzung": "different lineup",
 "Nicht gewertet: {n} weitere Teams im Spiel": "Not ranked: {n} more teams in the game",
-"Nicht bei ScrimPass angemeldet oder nicht mit dem angemeldeten Mate gespielt. Die Zahl links ist ihr Platz im Spiel.": "Not registered on ScrimPass or didn't play with their registered mate. The number on the left is their in-game place."
+"Nicht bei ScrimPass angemeldet oder nicht mit dem angemeldeten Mate gespielt. Die Zahl links ist ihr Platz im Spiel.": "Not registered on ScrimPass or didn't play with their registered mate. The number on the left is their in-game place.",
+"+{n} Tokens für jeden Teilnehmer": "+{n} tokens for every player",
+"Einmalig, sobald du in einem Quali-Spiel mitgespielt hast – frei verwendbar.": "Once, as soon as you've played a qualifier game – use them for anything.",
+"Jeder Teilnehmer": "Every player"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
