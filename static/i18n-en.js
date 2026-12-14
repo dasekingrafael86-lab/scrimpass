@@ -1758,7 +1758,10 @@ window.SP_I18N_EN = {
 "Mitspielen lohnt sich: einmalig {n} Tokens für deine Quali-Teilnahme": "Playing pays off: {n} tokens once for taking part in a qualifier",
 "Unbegrenzte Plätze · pro Spiel zählen die ersten {n} in der Lobby": "Unlimited spots · the first {n} in the lobby count per game",
 "Unbegrenzt": "Unlimited",
-"gewertet: erste {n} in der Lobby": "counted: first {n} in the lobby"
+"gewertet: erste {n} in der Lobby": "counted: first {n} in the lobby",
+"Kein Code – Mate fehlt": "No code – mate missing",
+"Ohne Mate gibt es keinen Code. Sobald er annimmt, bekommst du den Code fürs nächste Spiel.": "No code without a mate. As soon as they accept, you get the code for the next game.",
+"Ohne Mate gibt es keinen Code – und beim Start wirst du abgemeldet.": "No code without a mate – and you'll be removed at the start."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

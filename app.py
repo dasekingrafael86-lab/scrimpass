@@ -14189,8 +14189,15 @@ def tournament_code_entered(conn, round_ids, notify=True):
             skip = incomplete_team_users(conn, first_game(conn, full)) if (full["team_size"] or 1) > 1 else {}
             quals = qualified_users(conn, full["tournament_id"]) if round_open_lobby(conn, full) else set()
             name = round_display_name(full)
+            g1_link = f"round:{first_game(conn, full)['id']}"
             for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                                   (rid,)).fetchall():
+                if p["user_id"] in skip and p["user_id"] not in quals and not conn.execute(
+                        "SELECT 1 FROM notifications WHERE user_id = ? AND type = 'match_code_nomate' AND link = ?",
+                        (p["user_id"], g1_link)).fetchone():
+                    # Einmal pro Turnier: der Code läuft, aber ohne Mate gibt es keinen
+                    create_notification(conn, p["user_id"], "match_code_nomate", f"🔑 {name}: Code ist raus – dein Mate fehlt",
+                                        "Lade ihn ein, dann bekommst du den Code fürs nächste Spiel.", link=g1_link)
                 if p["user_id"] in skip or p["user_id"] in quals:
                     continue
                 create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",

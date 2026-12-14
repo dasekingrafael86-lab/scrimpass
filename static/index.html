@@ -1295,6 +1295,9 @@
   .md-row .k{color:var(--text-dim);}
   .md-row .v{font-weight:700; text-align:right;}
   .md-row .k{flex-shrink:0; margin-right:14px;}
+  .md-code-card.locked .mdc-masked{flex-direction:column; text-align:center;}
+  .mdc-invite{display:inline-flex; margin-top:10px; padding:9px 14px; border-radius:10px; border:0; cursor:pointer;
+    background:var(--gold); color:#fff; font-weight:700; font-size:13px; letter-spacing:0;}
   .md-row-sub{display:block; font-weight:500; font-size:11.5px; color:var(--text-faint); margin-top:2px;}
 
   .md-prize-row{display:flex; align-items:center; gap:12px; padding:9px 0;}
@@ -6674,7 +6677,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
       </div>`;
     document.querySelector('[data-tn-final]')?.addEventListener('click', ev => { ev.preventDefault(); if(tn.finalRoundId || card.finalRoundId) openMatchDetail(tn.finalRoundId || card.finalRoundId); });
-    document.querySelector('[data-qx-join]')?.addEventListener('click', () => document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').click());
+    document.querySelector('[data-qx-join]')?.addEventListener('click', ev =>
+      ev.currentTarget.classList.contains('warn') ? openMateInvite()
+        : document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').click());
     document.querySelectorAll('[data-qx-game]').forEach(el => el.addEventListener('click', () => {
       tnQGame = {tid: tn.id, id: parseInt(el.dataset.qxGame, 10)};
       drawQualifier(data, m);
@@ -7591,6 +7596,17 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let lastCodeRefresh = 0;
   // Signal, wenn ein NEUER Code erscheint (Ton + Hinweis) -- nicht beim bloßen Neuzeichnen.
   let lastSignalledCode = null;
+  // "Mate einladen" von überall: zur Übersicht, Team-Karte zeigen, Einladungs-Suche öffnen
+  function openMateInvite(){
+    document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]')?.click();
+    setTimeout(() => {
+      const card = document.getElementById('matchdetail-team-card');
+      if(!card || card.hidden) return;
+      card.scrollIntoView({behavior: 'smooth', block: 'center'});
+      const panel = card.querySelector('.mt-invite-panel');
+      if(panel && panel.hidden) card.querySelector('[data-slot-add]')?.click();
+    }, 150);
+  }
   function renderMatchCode(m){
     const codeKey = m.matchCode ? `${m.id}|${m.matchCodeGame || 0}|${m.matchCode}` : null;
     if(codeKey && codeKey !== lastSignalledCode){
@@ -7626,10 +7642,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       state.textContent = t('Qualifiziert');
       value.textContent = t('Du bist schon fürs Finale qualifiziert 🎉 – die restlichen Spiele spielst du nicht mehr mit, deshalb gibt es hier keinen Code mehr.');
     } else if(m.matchCodeTeamIncomplete){
-      state.textContent = 'Mate fehlt';
-      value.textContent = m.tournament
-        ? 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code. Sobald er annimmt, erscheint hier der Code fürs nächste Spiel.'
-        : 'Lade zuerst deinen Mate über ＋ ein – allein gibt es keinen Code, und beim Start wirst du abgemeldet.';
+      state.textContent = t('Kein Code – Mate fehlt');
+      value.innerHTML = `${escapeHtml(m.tournament
+        ? t('Ohne Mate gibt es keinen Code. Sobald er annimmt, bekommst du den Code fürs nächste Spiel.')
+        : t('Ohne Mate gibt es keinen Code – und beim Start wirst du abgemeldet.'))}
+        <button type="button" class="mdc-invite" data-code-invite>👥 ${t('Mate einladen')}</button>`;
+      value.querySelector('[data-code-invite]')?.addEventListener('click', openMateInvite);
     } else if(m.matchCodeExpired){
       state.textContent = 'Abgelaufen';
       value.textContent = 'Das Spiel läuft bereits – der Code ist nicht mehr verfügbar';
@@ -11518,7 +11536,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // 15s /api/notifications ab. Neue Einträge erscheinen genau einmal als
   // Pop-up oben rechts (der Server speichert popped_at), danach nur noch in
   // der Glocke.
-  const NOTIF_ICONS = {match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
+  const NOTIF_ICONS = {match_code_nomate: '👥', match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
   // Hängt ein "Mehr" an, wenn ein Benachrichtigungstext auf 2 Zeilen gekürzt ist.

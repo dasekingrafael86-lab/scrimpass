@@ -9109,3 +9109,16 @@ def test_welcome_bonus_is_paid_as_normal_tokens(app_module, client):
     row = c.execute("SELECT credits, welcome_credits, welcome_unlocked_at FROM users WHERE id='wb1'").fetchone()
     c.close()
     assert row["credits"] == 2 and row["welcome_credits"] == 0 and row["welcome_unlocked_at"]
+
+
+def test_player_without_mate_gets_one_short_notice_when_the_code_comes(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["nm1", "nm2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET team_size = 2 WHERE tournament_id = (SELECT tournament_id FROM scrim_rounds WHERE id = ?)", (ids[0],))
+    conn.execute("UPDATE scrim_rounds SET match_code = NULL, match_code_set_at = NULL WHERE id IN (?, ?)", (ids[1], ids[2]))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    for gid, code in ((ids[1], "C2"), (ids[2], "C3")):
+        assert client.post(f"/api/admin/matches/{gid}/code", json={"code": code}).status_code == 200
+    n = db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='nm1' AND type='match_code_nomate'")["c"]
+    assert n == 1
