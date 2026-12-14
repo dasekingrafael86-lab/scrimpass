@@ -188,8 +188,12 @@
   .credits-plan-cta span:nth-child(2){flex:1; display:flex; flex-direction:column;}
   .credits-plan-cta small{color:var(--text-dim); font-size:11.5px;}
   .credits-plan-cta em{font-style:normal; color:var(--gold); font-weight:800;}
-  .sidebar-cta{position:sticky; bottom:-22px; margin:0 -16px; padding:14px 16px 12px; z-index:2;
-    background:linear-gradient(to bottom, rgba(0,0,0,0), var(--sidebar) 22%);}
+  /* Unten angeheftet: ganze Karte sichtbar, darunter durchgehend die Farbe der Leiste */
+  .sidebar-cta{position:sticky; bottom:-22px; margin:0 -16px; padding:12px 16px 22px; z-index:2;
+    background:var(--sidebar);}
+  .sidebar-cta::before{content:""; position:absolute; left:0; right:0; top:-18px; height:18px; pointer-events:none;
+    background:linear-gradient(to bottom, rgba(0,0,0,0), var(--sidebar));}
+  .sidebar-cta .sub{white-space:nowrap;}
 
   .elite-pass-card{
     border-radius:13px; padding:13px 14px; margin-bottom:10px;
@@ -923,6 +927,10 @@
     color:var(--text); font-weight:700; font-size:13px; cursor:pointer; box-shadow:0 10px 28px rgba(0,0,0,0.45);
     opacity:0; pointer-events:none; transform:translateY(8px); transition:opacity .2s, transform .2s;}
   #md-totop.show{opacity:1; pointer-events:auto; transform:none;}
+  .lb-unranked{margin:14px 8px 4px; border:1px dashed var(--border-strong); border-radius:12px; padding:4px 8px 8px;}
+  .lb-unranked summary{cursor:pointer; padding:10px 6px; font-size:13px; font-weight:700; color:var(--text-dim);}
+  .lb-unranked-hint{font-size:12px; color:var(--text-faint); padding:0 6px 8px;}
+  .lb-un-row{opacity:.6;}
   .lb-pager{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:14px 0 4px;}
   .lb-page{padding:8px 14px; border-radius:999px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
     color:var(--text-dim); font-weight:700; font-size:12.5px; cursor:pointer;}
@@ -3531,7 +3539,8 @@
         <div class="elite-pass-icon">🎓</div>
         <div>
           <div class="title">Masterclass <span class="tag-new">New</span></div>
-          <div class="sub">Dropmaps freischalten · Tokens holen</div>
+          <div class="sub">Dropmaps freischalten</div>
+          <div class="sub">Tokens holen</div>
         </div>
         <span class="go">→</span>
       </div>
@@ -6749,6 +6758,20 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Leaderboard ohne eigenes Scrollfenster: die ganze Seite scrollt, je Seite 50 Plätze (Teams bzw. Spieler).
   const BOARD_PAGE = 50;
   const boardPages = {};
+  // Teams, die im Spiel waren, aber nicht gewertet werden -- eingeklappt, damit das Match vollständig ist
+  function unrankedHtml(list){
+    if(!list || !list.length) return '';
+    const why = r => r.reason === 'unregistered' ? t('nicht angemeldet') : t('andere Besetzung');
+    return `<details class="lb-unranked">
+      <summary>${t('Nicht gewertet: {n} weitere Teams im Spiel', {n: list.length})}</summary>
+      <div class="lb-unranked-hint">${t('Nicht bei ScrimPass angemeldet oder nicht mit dem angemeldeten Mate gespielt. Die Zahl links ist ihr Platz im Spiel.')}</div>
+      ${list.map(r => `<div class="qx-row lb-un-row">
+        <span class="qx-place">${r.place}</span>
+        <span class="qx-name"><b>${escapeHtml(r.names.join(' & '))}</b><small>${why(r)}</small></span>
+        <span class="qx-kills"><b>${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>
+      </div>`).join('')}
+    </details>`;
+  }
   function mountBoard(el, rows, isTeam, ctx){
     if(!el) return;
     const key = (ctx && ctx.key) || (ctx && ctx.gameLabel) || '';
@@ -6860,7 +6883,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="md-lb-subhead">${t('Leaderboard')}</div>
         </div>` : '';
       box.innerHTML = note + (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
-        + mine + '<div class="lb-host"></div>';
+        + mine + '<div class="lb-host"></div>' + unrankedHtml(data && data.unranked);
       mountBoard(box.querySelector('.lb-host'), rows, isTeam, {gameLabel: t('Spiel {n}', {n: g.gameNo}), key: 'q' + g.id});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
       const mineCard = box.querySelector('.qx-mine .md-my-placement');

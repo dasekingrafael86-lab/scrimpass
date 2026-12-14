@@ -9122,3 +9122,21 @@ def test_player_without_mate_gets_one_short_notice_when_the_code_comes(app_modul
         assert client.post(f"/api/admin/matches/{gid}/code", json={"code": code}).status_code == 200
     n = db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='nm1' AND type='match_code_nomate'")["c"]
     assert n == 1
+
+
+def test_match_detail_lists_unranked_lobby_teams_once_the_list_is_complete(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2), (90, 9, 3), (91, 9, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(90, 3, 50), _ev(91, 3, 60), _ev(3, 1, 300), _ev(4, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    login_as(client, "a")
+    un = client.get(f"/api/matches/{rid}").get_json()["unranked"]
+    assert un == [{"place": 3, "names": ["n90", "n91"], "kills": 0, "reason": "unregistered"}]

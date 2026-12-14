@@ -7175,11 +7175,46 @@ def api_match_detail_player(round_id):
         if user_id:
             my_leaderboard_entry = next((e for e in leaderboard if e["userId"] == user_id), None)
 
+    unranked = unranked_lobby_teams(conn, row, leaderboard) if row["tournament_id"] else []
     conn.close()
     return jsonify({
         "match": match, "participants": participants, "leaderboard": leaderboard,
-        "myLeaderboardEntry": my_leaderboard_entry,
+        "myLeaderboardEntry": my_leaderboard_entry, "unranked": unranked,
     })
+
+
+def unranked_lobby_teams(conn, row, leaderboard):
+    """Teams, die laut vollständiger Spielerliste des Replays in der Lobby waren, aber nicht
+    gewertet sind (nicht angemeldet, Mate fehlte ...) -- mit Platz im Spiel und Kills, damit das
+    Leaderboard das ganze Match zeigt. Leer, solange die Liste nicht vollständig ist."""
+    lobby = conn.execute("SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
+                         (row["id"],)).fetchall()
+    if not lobby or any(x["place"] is None for x in lobby):
+        return []
+    placed_users = {e["userId"] for e in leaderboard if e.get("placement") is not None}
+    ranked_ids = {(r["epic_account_id"] or "").lower() for r in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
+        "WHERE sp.round_id = ?", (row["id"],)) if r["user_id"] in placed_users}
+    registered = {(r["epic_account_id"] or "").lower(): r["team_id"] for r in conn.execute(
+        "SELECT ec.epic_account_id, sp.team_id FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
+        "WHERE sp.round_id = ? AND sp.status = 'accepted'", (row["id"],))}
+    kills = {}
+    for e in conn.execute("SELECT eliminator_epic_id, eliminated_epic_id FROM round_eliminations WHERE round_id = ?", (row["id"],)):
+        k = (e["eliminator_epic_id"] or "").lower()
+        if k and k != (e["eliminated_epic_id"] or "").lower():
+            kills[k] = kills.get(k, 0) + 1
+    teams = {}
+    for x in lobby:
+        teams.setdefault(x["place"], []).append(x)
+    out = []
+    for place, members in sorted(teams.items()):
+        ids = [(m["epic_id"] or "").lower() for m in members]
+        if any(i in ranked_ids for i in ids):
+            continue
+        out.append({"place": place, "names": [m["name"] for m in members],
+                    "kills": sum(kills.get(i, 0) for i in ids),
+                    "reason": "excluded" if any(i in registered for i in ids) else "unregistered"})
+    return out
 
 
 @app.route("/api/matches/<int:round_id>/join", methods=["POST"])
@@ -12820,6 +12855,28 @@ def api_admin_match_coverage(round_id):
                              "outsideLobby": sum(1 for e in el if (e["eliminated_epic_id"] or "").lower() not in lobby_ids),
                              "distinctEliminated": len({e["eliminated_epic_id"] for e in el})},
         })
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/tournaments/<int:tid>/epic-readiness")
+@admin_required
+def api_admin_epic_readiness(tid):
+    """Vor dem Finale: Haben alle Angemeldeten eine feste Epic-ID (dann werden sie im Replay
+    sicher erkannt, egal wie der Name eingetragen ist)? Listet die, bei denen nur der Name feststeht."""
+    conn = get_db()
+    try:
+        games = tournament_games(conn, tid)
+        if not games:
+            return jsonify({"error": "Turnier nicht gefunden."}), 404
+        rows = conn.execute(
+            "SELECT u.username, ec.display_name, ec.epic_account_id, t.name AS team FROM scrim_participants sp "
+            "JOIN users u ON u.id = sp.user_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "LEFT JOIN teams t ON t.id = sp.team_id WHERE sp.round_id = ? AND sp.status = 'accepted' ORDER BY t.name",
+            (games[0]["id"],)).fetchall()
+        missing = [{"user": r["username"], "team": r["team"], "epicName": r["display_name"]} for r in rows
+                   if not (r["epic_account_id"] and EPIC_ID_RE.match(r["epic_account_id"].lower()))]
+        return jsonify({"players": len(rows), "withId": len(rows) - len(missing), "missing": missing})
     finally:
         conn.close()
 

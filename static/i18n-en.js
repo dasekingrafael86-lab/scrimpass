@@ -1766,7 +1766,11 @@ window.SP_I18N_EN = {
 "Mehr Tokens?": "More tokens?",
 "Jeder Masterclass-Plan bringt Tokens mit": "Every Masterclass plan comes with tokens",
 "Platz fehlt oder falsch? Replay hochladen oder Support kontaktieren": "Place missing or wrong? Upload your replay or contact support",
-"Übersicht · Preise · Leaderboard": "Overview · Prizes · Leaderboard"
+"Übersicht · Preise · Leaderboard": "Overview · Prizes · Leaderboard",
+"nicht angemeldet": "not registered",
+"andere Besetzung": "different lineup",
+"Nicht gewertet: {n} weitere Teams im Spiel": "Not ranked: {n} more teams in the game",
+"Nicht bei ScrimPass angemeldet oder nicht mit dem angemeldeten Mate gespielt. Die Zahl links ist ihr Platz im Spiel.": "Not registered on ScrimPass or didn't play with their registered mate. The number on the left is their in-game place."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
