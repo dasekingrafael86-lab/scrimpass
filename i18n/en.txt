@@ -1894,3 +1894,5 @@ Ohne Mate gibt es keinen Code – und beim Start wirst du abgemeldet. ||| No cod
 Dropmaps freischalten · Tokens holen ||| Unlock dropmaps · get tokens
 Mehr Tokens? ||| More tokens?
 Jeder Masterclass-Plan bringt Tokens mit ||| Every Masterclass plan comes with tokens
+Platz fehlt oder falsch? Replay hochladen oder Support kontaktieren ||| Place missing or wrong? Upload your replay or contact support
+Übersicht · Preise · Leaderboard ||| Overview · Prizes · Leaderboard

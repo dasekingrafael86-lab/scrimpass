@@ -854,9 +854,6 @@
     display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:6px;
     background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px;
     padding:6px; margin-bottom:26px;
-    /* bleibt beim Runterscrollen oben stehen (unter der Kopfleiste) */
-    position:sticky; top:calc(var(--topbar-h, 77px) + 8px); z-index:9;
-    box-shadow:0 10px 24px -14px rgba(0,0,0,0.7);
   }
   .md-tab{
     padding:13px 0; text-align:center; border-radius:10px; font-weight:700; font-size:14.5px;
@@ -917,6 +914,15 @@
   .qx-foot{display:flex; flex-direction:column; gap:6px; padding:12px 18px 16px; border-top:1px solid var(--border);
     font-size:12.5px; color:var(--text-dim);}
   .qx-foot:empty{display:none;}
+  .qx-help{align-self:flex-start; margin-top:4px; padding:8px 12px; border-radius:10px; border:1px solid var(--border-strong);
+    background:rgba(255,255,255,0.04); color:var(--text); font-size:12.5px; font-weight:600; cursor:pointer; text-align:left;}
+  .qx-help b{color:var(--gold); margin-left:4px;}
+  .qx-help:hover{border-color:rgba(124,92,255,0.6);}
+  #md-totop{position:fixed; right:22px; bottom:22px; z-index:50; display:flex; align-items:center; gap:6px;
+    padding:10px 14px; border-radius:999px; border:1px solid var(--border-strong); background:var(--bg-elev);
+    color:var(--text); font-weight:700; font-size:13px; cursor:pointer; box-shadow:0 10px 28px rgba(0,0,0,0.45);
+    opacity:0; pointer-events:none; transform:translateY(8px); transition:opacity .2s, transform .2s;}
+  #md-totop.show{opacity:1; pointer-events:auto; transform:none;}
   .lb-pager{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:14px 0 4px;}
   .lb-page{padding:8px 14px; border-radius:999px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
     color:var(--text-dim); font-weight:700; font-size:12.5px; cursor:pointer;}
@@ -6684,6 +6690,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             ${m.joined && !mine ? `<span>✓ ${t('Angemeldet für alle {n} Spiele – jedes zählt einzeln.', {n: games.length})}</span>` : ''}
             ${tn.openLobby ? `<span>♾️ ${t('Unbegrenzte Plätze · pro Spiel zählen die ersten {n} in der Lobby', {n: (m.maxPlayers || 100)})}</span>` : ''}
             <span>🎁 ${t('Mitspielen lohnt sich: einmalig {n} Tokens für deine Quali-Teilnahme', {n: 2})}</span>
+            ${m.joined ? `<button type="button" class="qx-help" data-goto-upload>❔ ${t('Platz fehlt oder falsch? Replay hochladen oder Support kontaktieren')} <b>→</b></button>` : ''}
           </div>
         </div>
       </div>`;
@@ -7618,6 +7625,38 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(panel && panel.hidden) card.querySelector('[data-slot-add]')?.click();
     }, 150);
   }
+  // Von überall auf der Spielseite zum Replay-Upload (liegt im Reiter "Übersicht")
+  function goToReplayUpload(){
+    document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]')?.click();
+    setTimeout(() => {
+      const card = document.getElementById('matchdetail-replay-card');
+      const target = card && !card.hidden ? card : document.getElementById('matchdetail-tabs');
+      target?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      document.getElementById('matchdetail-replay-drop')?.focus({preventScroll: true});
+    }, 80);
+  }
+  document.addEventListener('click', ev => { if(ev.target.closest('[data-goto-upload]')) goToReplayUpload(); });
+  // "↑ Reiter"-Knopf: erscheint, sobald die Reiterleiste der Spielseite aus dem Bild gescrollt ist
+  (function(){
+    const btn = document.createElement('button');
+    btn.id = 'md-totop'; btn.type = 'button';
+    btn.innerHTML = `↑ <span>${t('Übersicht · Preise · Leaderboard')}</span>`;
+    btn.addEventListener('click', () => document.getElementById('matchdetail-tabs')?.scrollIntoView({behavior: 'smooth', block: 'center'}));
+    document.addEventListener('DOMContentLoaded', () => document.body.appendChild(btn));
+    let tabsVisible = true;
+    const update = () => {
+      const tabs = document.getElementById('matchdetail-tabs');
+      const shown = tabs && tabs.offsetParent !== null && !tabsVisible;
+      btn.classList.toggle('show', !!shown);
+    };
+    const start = () => {
+      const tabs = document.getElementById('matchdetail-tabs');
+      if(!tabs || !('IntersectionObserver' in window)) return;
+      new IntersectionObserver(es => { tabsVisible = es[0].isIntersecting; update(); }).observe(tabs);
+      window.addEventListener('scroll', update, {passive: true});
+    };
+    document.addEventListener('DOMContentLoaded', start);
+  })();
   function renderMatchCode(m){
     const codeKey = m.matchCode ? `${m.id}|${m.matchCodeGame || 0}|${m.matchCode}` : null;
     if(codeKey && codeKey !== lastSignalledCode){

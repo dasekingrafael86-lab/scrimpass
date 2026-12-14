@@ -1764,7 +1764,9 @@ window.SP_I18N_EN = {
 "Ohne Mate gibt es keinen Code – und beim Start wirst du abgemeldet.": "No code without a mate – and you'll be removed at the start.",
 "Dropmaps freischalten · Tokens holen": "Unlock dropmaps · get tokens",
 "Mehr Tokens?": "More tokens?",
-"Jeder Masterclass-Plan bringt Tokens mit": "Every Masterclass plan comes with tokens"
+"Jeder Masterclass-Plan bringt Tokens mit": "Every Masterclass plan comes with tokens",
+"Platz fehlt oder falsch? Replay hochladen oder Support kontaktieren": "Place missing or wrong? Upload your replay or contact support",
+"Übersicht · Preise · Leaderboard": "Overview · Prizes · Leaderboard"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
