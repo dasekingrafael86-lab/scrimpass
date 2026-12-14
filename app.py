@@ -7424,6 +7424,36 @@ def remove_from_round_team(conn, first, user_id, notify=True, actor_id=None):
     mirror_tournament_entry(conn, first)
 
 
+def split_from_round_team(conn, first, user_id, actor_id=None):
+    """Team wechseln: user_id verlässt sein Team, BLEIBT aber angemeldet (allein, mit eigenem
+    Runden-Team) und kann gleich einen neuen Mate einladen. Gebühren bleiben, wie sie sind.
+    Der Rest des alten Teams bleibt ebenfalls angemeldet. Committet nicht."""
+    team, members = round_team_of(conn, first["id"], user_id)
+    if team is None or len(members) <= 1:
+        return False
+    rest = [m for m in members if m != user_id]
+    conn.execute("DELETE FROM team_members WHERE team_id = ? AND user_id = ?", (team["id"], user_id))
+    if team["owner_id"] == user_id:
+        conn.execute("UPDATE teams SET owner_id = ? WHERE id = ?", (rest[0], team["id"]))
+    new_team = create_round_team(conn, first, user_id)
+    conn.execute("UPDATE scrim_participants SET team_id = ?, status = 'accepted' WHERE round_id = ? AND user_id = ?",
+                 (new_team, first["id"], user_id))
+    rename_round_team(conn, team["id"])
+    name = get_or_create_username(conn, user_id) or "Ein Spieler"
+    title = f"{round_display_name(first, with_game=False)}: Team geändert"
+    for uid in rest:
+        create_notification(conn, uid, "team_withdrawn", title,
+                            (f"{name} wurde aus eurem Team entfernt." if actor_id and actor_id != user_id
+                             else f"{name} hat euer Team verlassen.") + " Lade jemand Neues ein.",
+                            link=f"round:{first['id']}")
+    if actor_id and actor_id != user_id:
+        create_notification(conn, user_id, "team_withdrawn", title,
+                            "Du wurdest aus dem Team entfernt, bist aber weiter angemeldet – lade einen neuen Mate ein.",
+                            link=f"round:{first['id']}")
+    mirror_tournament_entry(conn, first)
+    return True
+
+
 def round_team_view(conn, round_row, user_id):
     """Für die Rundenseite: eigenes Team (Plätze, Einladungen) und eingehende Einladungen."""
     if not user_id or (round_row["team_size"] or 1) <= 1:
@@ -7640,7 +7670,10 @@ def api_round_team_leave(round_id):
         conn = get_db()
         try:
             round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-            err = round_team_change_error(conn, round_row)
+            # "keep": Team wechseln -- man bleibt angemeldet und lädt einen neuen Mate ein
+            # (im offenen Qualifier auch noch während des Turniers, wie das Einladen).
+            keep = bool(data.get("keep"))
+            err = round_team_change_error(conn, round_row, adding=keep)
             if err:
                 return jsonify({"error": err}), 400
             first = first_game(conn, round_row)
@@ -7648,6 +7681,14 @@ def api_round_team_leave(round_id):
             if team is None:
                 return jsonify({"error": "Du bist mit keinem Team für diese Runde angemeldet."}), 400
             target = (data.get("userId") or user_id)
+            if keep:
+                if target != user_id and team["owner_id"] != user_id:
+                    return jsonify({"error": "Nur der Captain kann Mitspieler entfernen."}), 403
+                if target not in members or len(members) <= 1:
+                    return jsonify({"error": "Du hast gerade keinen Mate im Team."}), 400
+                split_from_round_team(conn, first, target, actor_id=user_id)
+                conn.commit()
+                return jsonify({"ok": True})
             if target != user_id:
                 if team["owner_id"] != user_id:
                     return jsonify({"error": "Nur der Captain kann Mitspieler entfernen."}), 403

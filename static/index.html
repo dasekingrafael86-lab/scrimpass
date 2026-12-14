@@ -6441,7 +6441,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const slot = (x) => `
       <div class="mt-slot filled ${x.userId === currentUserId ? 'me' : ''}">
         <div class="mt-slot-top">${x.owner ? '<span title="Captain">👑</span>' : '<span></span>'}
-          ${isCaptain && !started && x.userId !== currentUserId ? `<button type="button" class="mt-x" data-kick="${escapeHtml(x.userId)}" title="${t('Aus dem Team entfernen')}">✕</button>` : ''}</div>
+          ${isCaptain && (!started || late) && x.userId !== currentUserId ? `<button type="button" class="mt-x" data-kick="${escapeHtml(x.userId)}" title="${t('Aus dem Team entfernen')}">✕</button>` : ''}</div>
         <div class="mt-avatar">${escapeHtml((x.username || '?').slice(0, 1).toUpperCase())}</div>
         <div class="mt-name" data-i18n-skip>${escapeHtml(x.username || '')}</div>
         <div class="mt-sub ${x.status === 'accepted' ? 'ok' : 'wait'}">${x.status === 'accepted' ? (x.userId === currentUserId ? t('Du') : t('✓ dabei')) : t('⏳ muss bestätigen')}</div>
@@ -6472,9 +6472,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         : started ? t('Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern.', {n: size - missing, s: size})
         : inTournament ? t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code – angemeldet bleibst du trotzdem.')
         : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code, und beim Start wirst du abgemeldet.')}</div>` : ''}
-      ${started ? '' : `<div class="md-myteam-actions">
+      ${started && !late ? '' : `<div class="md-myteam-actions">
         ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
-        ${!imPending && ti.roundTeam ? `<button type="button" data-team-leave>${members.length > 1 ? t('Team verlassen & abmelden') : t('Von der Runde abmelden')}</button>` : ''}
+        ${!imPending && ti.roundTeam && members.length > 1 ? `<button type="button" data-team-switch>${t('Team verlassen')}</button>` : ''}
+        ${!imPending && ti.roundTeam && !started ? `<button type="button" data-team-leave>${t('Von der Runde abmelden')}</button>` : ''}
         ${!ti.roundTeam && (tm.isOwner || (!m.entryFee && !imPending)) ? `<button type="button" data-team-withdraw>${t('Team-Anmeldung zurückziehen')}</button>` : ''}
       </div>`}` : ''}`;
     const rid = ti.firstRoundId || (tm && tm.firstRoundId) || m.id;
@@ -6502,7 +6503,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     el.querySelectorAll('[data-inv-cancel]').forEach(b => b.addEventListener('click', () =>
       post(`/api/matches/${rid}/team-invites/${b.dataset.invCancel}/cancel`, {}, t('Einladung zurückgezogen'))));
     el.querySelectorAll('[data-kick]').forEach(b => b.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () =>
-      post(`/api/matches/${rid}/team-leave`, {userId: b.dataset.kick}, t('Aus dem Team entfernt')))));
+      post(`/api/matches/${rid}/team-leave`, {userId: b.dataset.kick, keep: true}, t('Aus dem Team entfernt')))));
+    el.querySelector('[data-team-switch]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () =>
+      post(`/api/matches/${rid}/team-leave`, {keep: true}, t('Team verlassen – du bist weiter angemeldet und kannst einen neuen Mate einladen.'))));
     el.querySelector('[data-team-leave]')?.addEventListener('click', ev => confirmBySecondClick(ev.currentTarget, () =>
       post(`/api/matches/${rid}/team-leave`, {}, t('Abgemeldet')).then(() => loadMatches && loadMatches())));
     el.querySelector('[data-team-accept]')?.addEventListener('click', () => answerTeamRequest(m, true));

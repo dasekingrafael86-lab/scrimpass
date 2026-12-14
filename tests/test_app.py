@@ -9165,3 +9165,25 @@ def test_replay_of_another_match_is_rejected_for_a_tournament_game(app_module, c
     st, detail = app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
     c.close()
     assert st == "no_match_found" and "angemeldete" in detail
+
+
+def test_leaving_the_team_keeps_both_registered_and_a_new_mate_can_join(app_module, client):
+    rid = make_round(app_module, starts_at=iso(timedelta(hours=5)), entry_fee=0, min_players=1, team_size=2, max_players=10)
+    for i, u in enumerate(("sa", "sb", "sc")):
+        make_user(app_module, u); link_epic(app_module, u, _ep(700 + i))
+    def invite_and_accept(owner, mate):
+        login_as(client, owner)
+        assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": mate}).status_code == 200
+        inv = db_one(app_module, "SELECT id FROM round_team_invites WHERE round_id=? AND invitee_id=? AND status='pending'", rid, mate)["id"]
+        login_as(client, mate)
+        return client.post(f"/api/matches/{rid}/team-invites/{inv}/accept")
+    login_as(client, "sa")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    assert invite_and_accept("sa", "sb").status_code == 200
+    login_as(client, "sb")
+    assert client.post(f"/api/matches/{rid}/team-leave", json={"keep": True}).status_code == 200
+    rows = {r["user_id"]: r["team_id"] for r in app_module.get_db().execute(
+        "SELECT user_id, team_id FROM scrim_participants WHERE round_id = ?", (rid,)).fetchall()}
+    assert set(rows) == {"sa", "sb"} and rows["sa"] != rows["sb"]
+    assert invite_and_accept("sa", "sc").status_code == 200
+    assert db_one(app_module, "SELECT team_id FROM scrim_participants WHERE round_id=? AND user_id='sc'", rid)["team_id"] == rows["sa"]
