@@ -3287,87 +3287,12 @@ def test_welcome_needs_two_friends_and_own_epic_and_is_one_time(app_module, clie
     assert d["friends"] == 2 and d["epicLinked"] is False and d["granted"] is False   # ohne Epic kein Bonus
     link_epic(app_module, "wl_a", "aa" * 16)
     d = client.get("/api/welcome").get_json()
-    assert d["granted"] is True and d["welcomeCredits"] == 2
+    assert d["granted"] is True and d["welcomeCredits"] == 0          # als normale Tokens gutgeschrieben
     _refer(app_module, "wl_a", "wl_f3")
     _refer(app_module, "wl_a", "wl_f4")
     client.get("/api/welcome")
-    assert _users_row(app_module, "wl_a")["welcome_credits"] == 2                     # nur einmal
+    assert _users_row(app_module, "wl_a")["credits"] == 2                             # nur einmal, normale Tokens
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM credit_transactions WHERE user_id='wl_a' AND reason='welcome_bonus'")["c"] == 1
-
-
-def test_welcome_tokens_pay_entry_and_winnings_freeze_until_three_plan_rounds(app_module, client):
-    make_user(app_module, "admin_test_user")
-    make_user(app_module, "wl_b")
-    link_epic(app_module, "wl_b", "bb" * 16)
-    _refer(app_module, "wl_b", "wl_bf1"); _refer(app_module, "wl_b", "wl_bf2")
-    login_as(client, "wl_b")
-    client.get("/api/welcome")
-    r1 = make_round(app_module, entry_fee=2)
-    res = client.post(f"/api/matches/{r1}/join").get_json()
-    assert res["entryPaid"] is True and res["entrySource"] == "welcome" and res["welcomeCredits"] == 0
-
-    login_as(client, "admin_test_user")
-    client.post(f"/api/admin/matches/{r1}/results", json={"placements": [{"userId": "wl_b", "placement": 1}]})
-    row = _users_row(app_module, "wl_b")
-    assert row["welcome_frozen"] == 11 and row["credits"] == 0                        # eingefroren
-
-    # Plan kaufen (6 Tokens Bonus) -> 3 Runden mit Plan-Tokens (je 2).
-    conn = app_module.get_db()
-    app_module.grant_plan(conn, "wl_b", "Kleines Angebot", "cs_test_welcome")
-    conn.close()
-    assert _users_row(app_module, "wl_b")["plan_credits"] == 6
-    for i in range(3):
-        rid = make_round(app_module, entry_fee=2)
-        login_as(client, "wl_b")
-        assert client.post(f"/api/matches/{rid}/join").get_json()["entrySource"] == "plan"
-        login_as(client, "admin_test_user")
-        client.post(f"/api/admin/matches/{rid}/results", json={"placements": [{"userId": "wl_b", "placement": 30}]})
-        row = _users_row(app_module, "wl_b")
-        if i < 2:
-            assert row["welcome_unlocked_at"] is None and row["welcome_frozen"] == 11
-    row = _users_row(app_module, "wl_b")
-    assert row["welcome_unlocked_at"] and row["welcome_frozen"] == 0 and row["credits"] == 11
-
-
-def test_rounds_paid_with_non_plan_tokens_do_not_count(app_module, client):
-    make_user(app_module, "admin_test_user")
-    make_user(app_module, "wl_c", credits=10)   # Tokens, aber nicht aus einem Plan
-    link_epic(app_module, "wl_c", "cc" * 16)
-    _refer(app_module, "wl_c", "wl_cf1"); _refer(app_module, "wl_c", "wl_cf2")
-    login_as(client, "wl_c")
-    client.get("/api/welcome")
-    for _ in range(3):
-        rid = make_round(app_module, entry_fee=2)
-        login_as(client, "wl_c")
-        assert client.post(f"/api/matches/{rid}/join").get_json()["entrySource"] == "credits"
-        login_as(client, "admin_test_user")
-        client.post(f"/api/admin/matches/{rid}/results", json={"placements": [{"userId": "wl_c", "placement": 30}]})
-    assert _users_row(app_module, "wl_c")["welcome_unlocked_at"] is None
-
-
-def test_cancelled_round_refunds_welcome_tokens_to_welcome_pot(app_module, client):
-    make_user(app_module, "wl_d")
-    link_epic(app_module, "wl_d", "dd" * 16)
-    _refer(app_module, "wl_d", "wl_df1"); _refer(app_module, "wl_d", "wl_df2")
-    login_as(client, "wl_d")
-    client.get("/api/welcome")
-    rid = make_round(app_module, entry_fee=2, min_players=50)
-    client.post(f"/api/matches/{rid}/join")
-    assert _users_row(app_module, "wl_d")["welcome_credits"] == 0
-    _admin_cancel(app_module, rid)
-    row = _users_row(app_module, "wl_d")
-    assert row["welcome_credits"] == 2 and row["credits"] == 0
-
-
-def test_welcome_tokens_cannot_be_converted_or_spent_in_shop(app_module, client):
-    make_user(app_module, "wl_e")
-    link_epic(app_module, "wl_e", "ee" * 16)
-    _refer(app_module, "wl_e", "wl_ef1"); _refer(app_module, "wl_e", "wl_ef2")
-    login_as(client, "wl_e")
-    client.get("/api/welcome")
-    assert client.post("/api/shop/convert", json={"amount": 2}).status_code == 400
-    assert client.post("/api/shop/redeem", json={"item": "Snipe"}).status_code == 400
-    assert _users_row(app_module, "wl_e")["welcome_credits"] == 2
 
 
 def test_welcome_popup_seen_flag(app_module, client):
@@ -3434,46 +3359,6 @@ def _welcome_user(app_module, client, uid, credits=0):
     _refer(app_module, uid, uid + "_f1"); _refer(app_module, uid, uid + "_f2")
     login_as(client, uid)
     client.get("/api/welcome")
-
-
-def test_leave_welcome_entry_refunds_welcome_tokens(app_module, client):
-    _welcome_user(app_module, client, "wlv1")
-    rid = make_round(app_module, entry_fee=2)
-    assert client.post(f"/api/matches/{rid}/join").get_json()["entrySource"] == "welcome"
-    assert client.get(f"/api/matches/{rid}").get_json()["match"]["myEntrySource"] == "welcome"
-    res = client.post(f"/api/matches/{rid}/leave")
-    assert res.status_code == 200 and res.get_json()["welcomeCredits"] == 2
-    row = _users_row(app_module, "wlv1")
-    assert row["welcome_credits"] == 2 and row["credits"] == 0
-    # Erneut beitreten geht wieder mit Willkommens-Tokens.
-    assert client.post(f"/api/matches/{rid}/join").get_json()["entrySource"] == "welcome"
-
-
-def test_switch_welcome_entry_to_own_tokens(app_module, client):
-    _welcome_user(app_module, client, "wlv2")
-    rid = make_round(app_module, entry_fee=2)
-    client.post(f"/api/matches/{rid}/join")              # mit Willkommens-Tokens (0 eigene)
-    conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE users SET credits = 5 WHERE id = 'wlv2'")
-    conn.commit(); conn.close()
-    res = client.post(f"/api/matches/{rid}/upgrade-entry")
-    assert res.status_code == 200 and res.get_json()["credits"] == 3 and res.get_json()["welcomeCredits"] == 2
-    assert db_one(app_module, "SELECT entry_source FROM scrim_participants WHERE round_id=? AND user_id='wlv2'", rid)["entry_source"] == "credits"
-    # Jetzt normal bezahlt -> nicht mehr änderbar.
-    assert client.post(f"/api/matches/{rid}/leave").status_code == 400
-
-
-def test_switch_welcome_entry_needs_own_tokens(app_module, client):
-    _welcome_user(app_module, client, "wlv3")
-    conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE users SET welcome_credits = 4 WHERE id = 'wlv3'")   # mehr Willkommens-Tokens, 0 eigene
-    conn.commit(); conn.close()
-    rid = make_round(app_module, entry_fee=2)
-    client.post(f"/api/matches/{rid}/join")
-    res = client.post(f"/api/matches/{rid}/upgrade-entry")
-    assert res.status_code == 400 and res.get_json()["code"] == "not_enough_credits"
-    assert _users_row(app_module, "wlv3")["welcome_credits"] == 2              # nichts verändert
-
 
 
 def test_prize_tables_are_50_tokens_in_whole_tokens_per_player(app_module):
@@ -6319,8 +6204,8 @@ def test_admin_sees_who_got_the_welcome_offer(app_module, client):
     assert client.get("/api/welcome").get_json()["granted"] is True
     login_as(client, "admin_test_user")
     d = client.get("/api/admin/welcome-offers").get_json()
-    assert d["granted"] == 1 and d["tokensGranted"] == app_module.WELCOME_BONUS and d["unlocked"] == 0
-    assert d["tokensLeft"] == app_module.WELCOME_BONUS
+    assert d["granted"] == 1 and d["tokensGranted"] == app_module.WELCOME_BONUS and d["unlocked"] == 1
+    assert d["tokensLeft"] == 0
     assert d["waitingForEpic"] == 1                       # FastDa: 2 Freunde, aber kein Epic
     p = d["players"][0]
     assert p["username"] == "Werber" and sorted(p["friends"]) == ["Freund1", "Freund2"]
@@ -9187,3 +9072,40 @@ def test_leaving_the_team_keeps_both_registered_and_a_new_mate_can_join(app_modu
     assert set(rows) == {"sa", "sb"} and rows["sa"] != rows["sb"]
     assert invite_and_accept("sa", "sc").status_code == 200
     assert db_one(app_module, "SELECT team_id FROM scrim_participants WHERE round_id=? AND user_id='sc'", rid)["team_id"] == rows["sa"]
+
+
+def test_qualifier_bonus_is_paid_once_to_everyone_who_played(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    tid = conn.execute("INSERT INTO tournaments (title, format, prize_json, placement_json, games) VALUES ('Q', 'qualifier', '{}', '{}', 1)").lastrowid
+    conn.execute("UPDATE scrim_rounds SET tournament_id = ?, game_no = 1 WHERE id = ?", (tid, rid))
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2))]     # T3 (e, f) war nicht dabei
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(3, 1, 300), _ev(4, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    before = {r["id"]: r["credits"] for r in c.execute("SELECT id, credits FROM users")}
+    g = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.grant_qualifier_bonus(c, g) == 4
+    assert app_module.grant_qualifier_bonus(c, g) == 0                    # nur einmal
+    after = {r["id"]: r["credits"] for r in c.execute("SELECT id, credits FROM users")}
+    c.close()
+    assert all(after[u] - before[u] == 2 for u in "abcd") and after["e"] == before["e"]
+
+
+def test_welcome_bonus_is_paid_as_normal_tokens(app_module, client):
+    make_user(app_module, "wb1"); link_epic(app_module, "wb1", _ep(880))
+    for u in ("wf1", "wf2"):
+        make_user(app_module, u)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE users SET referred_by = 'wb1' WHERE id IN ('wf1', 'wf2')")
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    assert app_module.maybe_grant_welcome(c, "wb1")
+    c.commit()
+    row = c.execute("SELECT credits, welcome_credits, welcome_unlocked_at FROM users WHERE id='wb1'").fetchone()
+    c.close()
+    assert row["credits"] == 2 and row["welcome_credits"] == 0 and row["welcome_unlocked_at"]

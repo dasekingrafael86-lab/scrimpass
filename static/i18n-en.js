@@ -1753,7 +1753,12 @@ window.SP_I18N_EN = {
 "Mehr": "More",
 "Weniger": "Less",
 "Team verlassen – du bist weiter angemeldet und kannst einen neuen Mate einladen.": "Left the team – you're still registered and can invite a new mate.",
-"Tokens holen": "Get tokens"
+"Tokens holen": "Get tokens",
+"Angemeldet für alle {n} Spiele – jedes zählt einzeln.": "Registered for all {n} games – each counts on its own.",
+"Mitspielen lohnt sich: einmalig {n} Tokens für deine Quali-Teilnahme": "Playing pays off: {n} tokens once for taking part in a qualifier",
+"Unbegrenzte Plätze · pro Spiel zählen die ersten {n} in der Lobby": "Unlimited spots · the first {n} in the lobby count per game",
+"Unbegrenzt": "Unlimited",
+"gewertet: erste {n} in der Lobby": "counted: first {n} in the lobby"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

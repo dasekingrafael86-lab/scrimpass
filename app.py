@@ -2159,6 +2159,10 @@ def init_db():
         )
         """
     )
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN qualifier_bonus_at TEXT")
+    except sqlite3.OperationalError:
+        pass
     # Platzierung (Team-Platz) laut Spielzustand im Replay -- ab dem C#-Leser (Fortnite 44+)
     try:
         conn.execute("ALTER TABLE round_lobby_players ADD COLUMN place INTEGER")
@@ -2528,6 +2532,18 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_round_team_invites ON round_team_invites(round_id, status)")
+    # Willkommens-Tokens sind seit 14.12.2026 normale Tokens: Reste und eingefrorene Gewinne
+    # einmalig umbuchen (idempotent -- danach stehen beide Töpfe auf 0).
+    for u in conn.execute("SELECT id, welcome_credits, welcome_frozen FROM users "
+                          "WHERE COALESCE(welcome_credits, 0) > 0 OR COALESCE(welcome_frozen, 0) > 0").fetchall():
+        amount = (u["welcome_credits"] or 0) + (u["welcome_frozen"] or 0)
+        conn.execute("UPDATE users SET welcome_credits = 0, welcome_frozen = 0, "
+                     "welcome_unlocked_at = COALESCE(welcome_unlocked_at, ?) WHERE id = ?", (now_iso(), u["id"]))
+        conn.execute("UPDATE users SET credits = credits + ? WHERE id = ?", (amount, u["id"]))
+        conn.execute("INSERT INTO credit_transactions (user_id, amount, reason, meta, credit_type) "
+                     "VALUES (?, ?, 'welcome_unlocked', NULL, 'paid')", (u["id"], amount))
+    conn.execute("UPDATE users SET welcome_unlocked_at = COALESCE(welcome_unlocked_at, welcome_granted_at) "
+                 "WHERE welcome_granted_at IS NOT NULL")
     conn.commit()
     conn.close()
 
@@ -2826,12 +2842,47 @@ def maybe_grant_welcome(conn, user_id):
     )
     if cur.rowcount == 0:
         return False
-    add_welcome_credits(conn, user_id, WELCOME_BONUS, "welcome_bonus", None)
+    # Ab 14.12.2026: normale Tokens ohne Bedingungen (kein Einfrieren, keine Plan-Runden).
+    conn.execute("UPDATE users SET welcome_unlocked_at = ? WHERE id = ?", (now_iso(), user_id))
+    add_credits(conn, user_id, WELCOME_BONUS, "welcome_bonus", None)
     create_notification(
         conn, user_id, "welcome", "Willkommensbonus erhalten 🎁",
-        f"{WELCOME_BONUS} Tokens für Runden sind da – viel Erfolg!",
+        f"{WELCOME_BONUS} Tokens sind gutgeschrieben – viel Erfolg!",
     )
     return True
+
+
+QUALIFIER_BONUS = 2
+
+
+def grant_qualifier_bonus(conn, game):
+    """Einmalig QUALIFIER_BONUS normale Tokens für jeden, der in einem Qualifier-Spiel
+    mitgespielt hat (in der Spielerliste des Replays oder mit Platzierung) -- auch wer sich
+    dabei fürs Finale qualifiziert hat. Atomar über users.qualifier_bonus_at. Committet nicht."""
+    if not game or not game["tournament_id"]:
+        return 0
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (game["tournament_id"],)).fetchone()
+    if not trow or tournament_format(trow) != "qualifier":
+        return 0
+    roster = {(r["epic_id"] or "").lower() for r in conn.execute(
+        "SELECT epic_id FROM round_lobby_players WHERE round_id = ? AND source = 'replay'", (game["id"],))}
+    given = 0
+    for p in conn.execute(
+            "SELECT sp.user_id, sp.placement, ec.epic_account_id FROM scrim_participants sp "
+            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted'", (game["id"],)).fetchall():
+        played = p["placement"] is not None or (p["epic_account_id"] or "").lower() in roster
+        if not played or p["user_id"] in ADMIN_USER_IDS:
+            continue
+        cur = conn.execute("UPDATE users SET qualifier_bonus_at = ? WHERE id = ? AND qualifier_bonus_at IS NULL",
+                           (now_iso(), p["user_id"]))
+        if not cur.rowcount:
+            continue
+        add_credits(conn, p["user_id"], QUALIFIER_BONUS, "qualifier_bonus", str(game["id"]))
+        create_notification(conn, p["user_id"], "welcome", f"🎁 {QUALIFIER_BONUS} Tokens für deine Quali-Teilnahme",
+                            "Danke fürs Mitspielen – frei verwendbar.", link=f"round:{game['id']}")
+        given += 1
+    return given
 
 
 def get_snipes(conn, user_id):
@@ -4409,6 +4460,7 @@ def _finalize_round_automatically(conn, round_row):
     )
     unlock_welcome_for_round(conn, round_id)
     if round_row["tournament_id"]:
+        grant_qualifier_bonus(conn, round_row)
         settle_tournament_if_done(conn, round_row["tournament_id"])
 
 
@@ -12697,6 +12749,23 @@ def api_admin_replay_sources(tid):
         return jsonify({"games": out})
     finally:
         conn.close()
+
+
+@app.route("/api/admin/qualifier-bonus/backfill", methods=["POST"])
+@admin_required
+def api_admin_qualifier_bonus_backfill():
+    """Quali-Prämie nachträglich für alle schon gespielten Qualifier-Spiele (idempotent)."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            n = 0
+            for g in conn.execute("SELECT * FROM scrim_rounds WHERE tournament_id IS NOT NULL AND status = 'completed' "
+                                  "ORDER BY starts_at").fetchall():
+                n += grant_qualifier_bonus(conn, g)
+            conn.commit()
+            return jsonify({"ok": True, "granted": n})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/replay-reader-check")

@@ -846,6 +846,9 @@
     display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:6px;
     background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px;
     padding:6px; margin-bottom:26px;
+    /* bleibt beim Runterscrollen oben stehen (unter der Kopfleiste) */
+    position:sticky; top:calc(var(--topbar-h, 77px) + 8px); z-index:9;
+    box-shadow:0 10px 24px -14px rgba(0,0,0,0.7);
   }
   .md-tab{
     padding:13px 0; text-align:center; border-radius:10px; font-weight:700; font-size:14.5px;
@@ -903,6 +906,9 @@
   .qx-q{font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; color:var(--gold); background:rgba(124,92,255,0.14);}
   .qx-q.plus{color:#f0b429; background:rgba(240,180,41,0.14);}
   .qx-lb{padding:8px;}
+  .qx-foot{display:flex; flex-direction:column; gap:6px; padding:12px 18px 16px; border-top:1px solid var(--border);
+    font-size:12.5px; color:var(--text-dim);}
+  .qx-foot:empty{display:none;}
   .lb-pager{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:14px 0 4px;}
   .lb-page{padding:8px 14px; border-radius:999px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
     color:var(--text-dim); font-weight:700; font-size:12.5px; cursor:pointer;}
@@ -1287,7 +1293,9 @@
   .md-row{display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--border); font-size:13.5px;}
   .md-row:last-child{border-bottom:none;}
   .md-row .k{color:var(--text-dim);}
-  .md-row .v{font-weight:700;}
+  .md-row .v{font-weight:700; text-align:right;}
+  .md-row .k{flex-shrink:0; margin-right:14px;}
+  .md-row-sub{display:block; font-weight:500; font-size:11.5px; color:var(--text-faint); margin-top:2px;}
 
   .md-prize-row{display:flex; align-items:center; gap:12px; padding:9px 0;}
   .md-prize-tag{
@@ -3560,7 +3568,7 @@
                 <button class="credits-convert-btn" id="credits-convert-btn" type="button">💶 Tokens umtauschen →</button>
                 <button class="credits-info-btn" id="credits-info-btn" type="button" aria-expanded="false" aria-controls="credits-hint" aria-label="Infos zu den Token-Arten">i</button>
               </div>
-              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du im Shop gegen Guthaben oder alles andere eintauschen. Gratis-Tokens nur gegen alles außer Guthaben. Willkommens-Tokens gelten nur für Runden.</p>
+              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du im Shop gegen Guthaben oder alles andere eintauschen. Gratis-Tokens nur gegen alles außer Guthaben.</p>
             </div>
           </div>
           <button class="add" data-scroll="pricing" aria-label="Tokens kaufen">+</button>
@@ -5165,7 +5173,7 @@
       </div>
     </div>
     <div class="wl-link"><code id="wl-link">…</code><button class="ghost-btn" id="wl-copy">Kopieren</button></div>
-    <p class="wl-terms">Gewinne aus Runden mit diesen Tokens werden auszahlbar, sobald du 3 Runden mit Tokens aus einem Masterclass-Plan gespielt hast.</p>
+    <p class="wl-terms">Normale Tokens – frei verwendbar, ohne Bedingungen.</p>
     <button class="wl-later" id="wl-later">Später</button>
   </div>
 </div>
@@ -6254,7 +6262,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="tz-hero-main">
           <div class="tz-eyebrow">${t('TURNIERSERIE')} · ${escapeHtml((ref.region || 'EU'))} · ${escapeHtml(TEAM_SIZE_LABELS[ref.teamSize] || 'Solo')}</div>
           <h2 class="tz-title">🏆 ${escapeHtml(g.series.title || t('Turnier'))}</h2>
-          <p class="tz-lead">${t('Spiel einen der Qualifier-Tage, hol dir mit deinem Team einen Finalplatz und kämpf im Finale um das Preisgeld.')}</p>
           <div class="tz-chips">
             ${free ? `<span class="tz-chip green">🎟️ ${t('Teilnahme gratis')}</span>` : ''}
             <span class="tz-chip">📅 ${t('{n} Qualifier-Tage', {n: quals.length})}</span>
@@ -6628,7 +6635,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       : m.joined && m.myTeam && m.myTeam.members.filter(x => x.status === 'accepted').length < (m.teamSize || 2)
       ? `<button type="button" class="qx-banner warn" data-qx-join><span>👥</span><div><b>${t('Angemeldet – aber dein Team ist noch nicht vollständig')}</b><small>${t('Lade deinen Mate ein (＋ im Reiter Übersicht). Allein bekommst du keinen Code – das geht auch noch während des Turniers.')}</small></div><em>${t('Mate einladen')} →</em></button>`
       : m.joined
-      ? `<div class="qx-banner green"><span>✓</span><div><b>${t('Du bist angemeldet')}</b><small>${t('Für alle {n} Spiele dieses Quali-Tags – jedes zählt einzeln.', {n: games.length})}</small></div></div>`
+      ? ''
       : (m.status === 'open' && !(card.started) ? `<button type="button" class="qx-banner" data-qx-join><span>📝</span><div><b>${t('Noch nicht angemeldet')}</b><small>${t('Einmal anmelden = alle {n} Spiele dieses Tages.', {n: games.length})}</small></div><em>${t('Zur Anmeldung')} →</em></button>` : '');
     const tabBtn = g => {
       const st = stateOf(g);
@@ -6651,7 +6658,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           ${tn.finalId ? `<button type="button" class="qx-final" data-tn-final>👑 ${t('Finale')} <span>→</span></button>` : ''}
         </div>
         ${statusBanner}
-        ${tn.openLobby ? `<div class="qx-rule">♾️ <span>${t('Unbegrenzte Plätze: Pro Spiel zählt nur die Hauptlobby – die ersten {n} Spieler, die den Code eingeben. Wer in einer Überlauf-Lobby landet, wird in diesem Spiel nicht gewertet und ist im nächsten Spiel wieder dabei.', {n: (m.maxPlayers || 100)})}</span></div>` : ''}
         <div class="qx-tabs" role="tablist">${games.map(tabBtn).join('')}</div>
         <div class="qx-game">
           <div class="qx-game-head">
@@ -6660,6 +6666,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
+          <div class="qx-foot">
+            ${m.joined && !mine ? `<span>✓ ${t('Angemeldet für alle {n} Spiele – jedes zählt einzeln.', {n: games.length})}</span>` : ''}
+            ${tn.openLobby ? `<span>♾️ ${t('Unbegrenzte Plätze · pro Spiel zählen die ersten {n} in der Lobby', {n: (m.maxPlayers || 100)})}</span>` : ''}
+            <span>🎁 ${t('Mitspielen lohnt sich: einmalig {n} Tokens für deine Quali-Teilnahme', {n: 2})}</span>
+          </div>
         </div>
       </div>`;
     document.querySelector('[data-tn-final]')?.addEventListener('click', ev => { ev.preventDefault(); if(tn.finalRoundId || card.finalRoundId) openMatchDetail(tn.finalRoundId || card.finalRoundId); });
@@ -7255,11 +7266,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('matchdetail-settings').innerHTML = `
       <div class="md-row"><span class="k">Modus</span><span class="v">${escapeHtml(m.mode)}</span></div>
       <div class="md-row"><span class="k">Team-Größe</span><span class="v">${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'}</span></div>
-      ${isOpenLobby(m) ? `<div class="md-row"><span class="k">${t('Plätze')}</span><span class="v">${t('Unbegrenzt – gewertet wird die Hauptlobby ({n} Spieler)', {n: m.maxPlayers})}</span></div>`
+      ${isOpenLobby(m) ? `<div class="md-row"><span class="k">${t('Plätze')}</span><span class="v">♾️ ${t('Unbegrenzt')}<small class="md-row-sub">${t('gewertet: erste {n} in der Lobby', {n: m.maxPlayers})}</small></span></div>`
         : m.maxTeams ? `<div class="md-row"><span class="k">Max. Teams</span><span class="v">${m.maxTeams} Teams (${m.maxPlayers} Spieler)</span></div>` : ''}
       <div class="md-row"><span class="k">Region</span><span class="v">${escapeHtml(m.region)}</span></div>
-      <div class="md-row"><span class="k">Teilnahmegebühr</span><span class="v">${m.entryFee} Tokens</span></div>
-      <div class="md-row"><span class="k">Mindestteilnehmer</span><span class="v">${m.minPlayers}${!countShown ? '' : (stillNeeded > 0 ? ` (noch ${stillNeeded})` : ' ✓')}</span></div>
+      <div class="md-row"><span class="k">Teilnahmegebühr</span><span class="v">${m.entryFee ? m.entryFee + ' Tokens' : t('Gratis')}</span></div>
+      ${m.tournament ? '' : `<div class="md-row"><span class="k">Mindestteilnehmer</span><span class="v">${m.minPlayers}${!countShown ? '' : (stillNeeded > 0 ? ` (noch ${stillNeeded})` : ' ✓')}</span></div>`}
       ${m.registrationOpensAt ? `<div class="md-row"><span class="k">${t('Anmeldung ab')}</span><span class="v">${formatExactDate(m.registrationOpensAt)}</span></div>` : ''}
       ${m.registrationClosesAt ? `<div class="md-row"><span class="k">Anmeldeschluss</span><span class="v">${formatExactDate(m.registrationClosesAt)}${m.registrationClosed ? ' (geschlossen)' : ''}</span></div>` : ''}
       ${m.reservedSlots ? `<div class="md-row"><span class="k">Einladungsplätze</span><span class="v">${m.reservedSlots}${m.hasInvite ? ' · ✓ du bist eingeladen' : ' · nur mit Einladungslink'}</span></div>` : ''}
@@ -10598,6 +10609,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     dropmap_random: {icon: '🎲', label: 'Zufällige Dropmap'},
     referral_reward: {icon: '👥', label: 'Empfehlungs-Belohnung'},
     welcome_bonus: {icon: '🎁', label: 'Willkommensbonus'},
+    qualifier_bonus: {icon: '🎟️', label: 'Quali-Teilnahme'},
     welcome_unlocked: {icon: '🎁', label: 'Willkommensbonus freigeschaltet'},
     tournament_reward: {icon: '🏆', label: 'Turnier-Gewinn'},
   };
@@ -11477,8 +11489,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       fill.style.width = (d.planRounds / d.planRoundsNeeded * 100) + '%';
       btn.hidden = true;
     } else {
-      title.textContent = '✓ Willkommensbonus freigeschaltet';
-      sub.textContent = 'Deine Gewinne daraus sind auszahlbar.';
+      title.textContent = `🎁 Willkommensbonus erhalten`;
+      sub.textContent = `${d.bonus} Tokens gutgeschrieben – frei verwendbar.`;
       fill.style.width = '100%';
       btn.hidden = true;
     }
@@ -11521,6 +11533,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     });
     body.after(b);
   }
+  // Höhe der Kopfleiste als CSS-Variable (für die fixierte Reiterleiste der Spielseite)
+  (function(){
+    const set = () => { const tb = document.querySelector('.topbar'); if(tb) document.documentElement.style.setProperty('--topbar-h', tb.getBoundingClientRect().height + 'px'); };
+    window.addEventListener('resize', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 500);
+  })();
   function showNotifPopup(n){
     const stack = document.getElementById('notif-pop-stack');
     const el = document.createElement('div');
