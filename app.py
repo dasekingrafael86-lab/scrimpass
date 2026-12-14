@@ -12881,6 +12881,30 @@ def api_admin_epic_readiness(tid):
         conn.close()
 
 
+@app.route("/api/admin/epic-assign", methods=["POST"])
+@admin_required
+def api_admin_epic_assign():
+    """Support: einem nur mit Namen eingetragenen Spieler das Epic-Konto aus einem Replay fest
+    zuordnen ({"username", "epicId", "name"}). Wertet seine Turnierspiele danach neu."""
+    data = request.get_json(silent=True) or {}
+    eid = str(data.get("epicId") or "").strip().lower()
+    if not EPIC_ID_RE.match(eid):
+        return jsonify({"error": "Ungültige Epic-ID."}), 400
+    with _write_lock:
+        conn = get_db()
+        try:
+            u = conn.execute("SELECT id FROM users WHERE username = ? COLLATE NOCASE", ((data.get("username") or "").strip(),)).fetchone()
+            if not u:
+                return jsonify({"error": "Spieler nicht gefunden."}), 404
+            if not fill_epic_account_id(conn, u["id"], eid, (data.get("name") or "").strip() or None, "admin"):
+                return jsonify({"error": "Nicht möglich (Konto schon zugeordnet oder bei einem anderen Spieler)."}), 409
+            rescore_after_name_change(conn, u["id"], user_recent_tournament_games(conn, u["id"]))
+            conn.commit()
+            return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
