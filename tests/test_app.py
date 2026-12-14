@@ -9140,3 +9140,23 @@ def test_match_detail_lists_unranked_lobby_teams_once_the_list_is_complete(app_m
     login_as(client, "a")
     un = client.get(f"/api/matches/{rid}").get_json()["unranked"]
     assert un == [{"place": 3, "names": ["n90", "n91"], "kills": 0, "reason": "unregistered"}]
+
+
+def test_console_mate_with_psn_name_is_matched_to_the_epic_name_in_the_replay(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    # d hat seinen PSN-Namen eingetragen; im Replay steht sein Epic-Name "messbar-Wisent" (PS5)
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'zaid_CR7' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl, "platform": pf}
+               for n, nm, tm, pl, pf in ((1, "n1", 1, 1, "WIN"), (2, "n2", 1, 1, "WIN"), (3, "n3", 2, 2, "WIN"),
+                                         (77, "messbar-Wisent", 2, 2, "PS5"), (5, "n5", 3, 3, "WIN"), (6, "n6", 3, 3, "WIN"))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 77, 60), _ev(3, 1, 300), _ev(77, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='d'")["epic_account_id"] == _ep(77)
+    assert _ranks(app_module, rid)["c"] == 2

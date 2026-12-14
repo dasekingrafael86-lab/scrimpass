@@ -2160,6 +2160,10 @@ def init_db():
         """
     )
     try:
+        conn.execute("ALTER TABLE round_lobby_players ADD COLUMN platform TEXT")
+    except sqlite3.OperationalError:
+        pass
+    try:
         conn.execute("ALTER TABLE users ADD COLUMN qualifier_bonus_at TEXT")
     except sqlite3.OperationalError:
         pass
@@ -3815,10 +3819,11 @@ def absent_name_only_members(conn, round_row, epic, similar=None):
     dieser Name in der VOLLSTÄNDIGEN Spielerliste des Replays (jeder mit Platz) nicht vorkommt
     -- auch nicht als offene, ähnliche Zuordnung. Dann hat der Mitspieler mit jemand anderem
     gespielt. Nur Teams, die selbst in der Lobby waren."""
-    rows = conn.execute("SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
+    rows = conn.execute("SELECT epic_id, name, place, platform FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
                         (round_row["id"],)).fetchall()
     if not rows or any(r["place"] is None for r in rows):
-        return set()
+        return {}
+    console = {(r["epic_id"] or "").lower() for r in rows if (r["platform"] or "") in CONSOLE_PLATFORMS}
     names = {epic_name_key(r["name"]) for r in rows}
     ids = {(r["epic_id"] or "").lower() for r in rows}
     pending = {r["user_id"] for r in conn.execute(
@@ -3861,6 +3866,13 @@ def absent_name_only_members(conn, round_row, epic, similar=None):
                 if similar is not None and len(alike) == 1:
                     similar.append((m["user_id"], alike[0][0], alike[0][1]))
                 continue
+            # Konsole: Spieler tragen oft ihren PlayStation-/Xbox-Namen ein, im Replay steht aber der
+            # Epic-Name (oft automatisch vergeben, z. B. "messbar-Wisent"). Hat der Mate genau mit
+            # EINEM sonst nirgends angemeldeten Konsolenspieler gespielt, ist das sein Konto.
+            if len(mate_ids) == 1 and mate_ids[0] in console:
+                if similar is not None:
+                    similar.append((m["user_id"], mate_ids[0], name_of[mate_ids[0]]))
+                continue
             out.setdefault(tid, []).append((m["user_id"], m["display_name"], [(i, name_of[i]) for i in mate_ids]))
     return out
 
@@ -3884,10 +3896,20 @@ def adopt_similar_names(conn, round_row):
     for uid, eid, name in found:
         if len(taken[eid]) != 1:
             continue                      # dasselbe Konto passt zu zwei Spielern -> nichts raten
+        before = conn.execute("SELECT display_name FROM epic_connections WHERE user_id = ?", (uid,)).fetchone()
         if fill_epic_account_id(conn, uid, eid, name, "lobby"):
             app.logger.info("Epic-Name von %s automatisch auf „%s“ korrigiert (Runde #%s).", uid, name, round_row["id"])
             done += 1
+            if before and not names_look_alike(before["display_name"] or "", name):
+                who = conn.execute("SELECT username FROM users WHERE id = ?", (uid,)).fetchone()
+                notify_admins(conn, "console_mate", f"Konsolen-Mate zugeordnet ({round_display_name(round_row)})",
+                              f"{(who['username'] if who else None) or uid} hatte „{before['display_name']}“ eingetragen; "
+                              f"gespielt hat der Konsolen-Account „{name}“ mit seinem Mate. Automatisch zugeordnet – "
+                              f"bei Zweifeln unter „Epic-Verknüpfungen“ prüfen.", link=f"round:{round_row['id']}")
     return done
+
+
+CONSOLE_PLATFORMS = {"PS4", "PS5", "PSN", "XBL", "XB1", "XSX", "XBOXONE", "SWT", "SWITCH", "SW2"}
 
 
 def names_look_alike(a, b, min_len=5):
@@ -8821,14 +8843,16 @@ def record_lobby_players(conn, round_row, players, source):
         name = " ".join(str(p.get("name") or "").split())[:64]
         place = p.get("place") if source == "replay" else None
         place = place if isinstance(place, int) and not isinstance(place, bool) and place >= 1 else None
+        platform = str(p.get("platform") or "").strip().upper()[:8] or None
         if EPIC_ACCOUNT_ID_RE.match(pid) and name:
-            rows.append((round_row["id"], pid, name, source, now_iso(), place))
+            rows.append((round_row["id"], pid, name, source, now_iso(), place, platform))
     if not rows:
         return False
     conn.executemany(
-        "INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) VALUES (?, ?, ?, ?, ?, ?) "
+        "INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place, platform) VALUES (?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(round_id, epic_id) DO UPDATE SET name = excluded.name, seen_at = excluded.seen_at, "
         "place = COALESCE(excluded.place, round_lobby_players.place), "
+        "platform = COALESCE(excluded.platform, round_lobby_players.platform), "
         "source = CASE WHEN round_lobby_players.source = 'replay' THEN 'replay' ELSE excluded.source END",
         rows)
     if source == "replay":

@@ -1,5 +1,5 @@
 // Aufruf: ScrimpassReplayReader <datei.replay>
-// Ausgabe (stdout, JSON): {"players":[{"id","name","team","place","kills","teamKills","disconnected"}],
+// Ausgabe (stdout, JSON): {"players":[{"id","name","team","place","kills","teamKills","disconnected","platform"}],
 //                          "eliminations":[{"eliminated","eliminator","knocked","timeMs"}]}
 // Gleiches Format wie `node parse_replay.js <datei> --players`, damit app.py beides versteht.
 using System.Text.Json;
@@ -36,6 +36,7 @@ try
             kills = p.Kills,
             teamKills = p.TeamKills,
             disconnected = p.Disconnected == true,
+            platform = (p.Platform ?? "").Trim(),
         };
     }
 
