@@ -12700,9 +12700,11 @@ def api_admin_lineup_debug(round_id):
                 "SELECT u.username, ec.epic_account_id FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
                 "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ? AND sp.team_id = ?",
                 (round_id, tid_row["team_id"])).fetchall()
+            def _lp(m, key):
+                row = lobby.get((m["epic_account_id"] or "").lower())
+                return row[key] if row else None
             ranked.append({"place": tid_row["pl"], "members": [
-                [m["username"], (lobby.get((m["epic_account_id"] or "").lower()) or {}).get("name"),
-                 (lobby.get((m["epic_account_id"] or "").lower()) or {}).get("place")] for m in ms]})
+                [m["username"], _lp(m, "name"), _lp(m, "place")] for m in ms]})
         top_ingame = sorted(({"name": x["name"], "place": x["place"]} for x in lobby.values() if x["place"] and x["place"] <= 8),
                             key=lambda x: x["place"])
         return jsonify({"lobby": dict(rows), "complete": r["replay_complete"], "excludedDetail": detail,
