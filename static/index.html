@@ -2464,6 +2464,24 @@
   }
 
 
+  /* ---------- Free-Scrims-Hinweis (gleicher Stil wie das Willkommensangebot) ---------- */
+  .sc-list{display:flex; flex-direction:column; gap:8px; margin:14px 0 12px; text-align:left;}
+  .sc-row{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; border:1px solid var(--border-strong);
+    background:rgba(255,255,255,0.03);}
+  .sc-ic{width:38px; height:38px; flex-shrink:0; border-radius:11px; display:grid; place-items:center; font-size:18px; background:rgba(124,92,255,0.18);}
+  .sc-info{flex:1; min-width:0;}
+  .sc-info b{display:block; font-size:14px;}
+  .sc-info small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
+  .sc-info .sc-meta{display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;}
+  .sc-info .sc-meta span{font-size:11px; font-weight:800; padding:3px 8px; border-radius:999px; background:rgba(255,255,255,0.06); color:var(--text-dim);}
+  .sc-info .sc-meta span.free{background:rgba(70,224,138,0.14); color:#46e08a;}
+  .sc-info .sc-meta span.pool{background:rgba(124,92,255,0.18); color:var(--gold);}
+  .sc-join{flex-shrink:0; padding:9px 14px; border-radius:11px; border:0; cursor:pointer; font-weight:800; font-size:13px; color:#fff;
+    background:linear-gradient(135deg,#7c5cff,#4f8bff);}
+  .sc-join.joined{background:rgba(70,224,138,0.16); color:#46e08a;}
+  .sc-all{width:100%; padding:12px; border-radius:12px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
+    color:var(--text); font-weight:700; cursor:pointer; margin-bottom:6px;}
+
   /* ---------- Willkommensangebot ---------- */
   .wl-modal{
     position:relative; width:100%; max-width:420px; text-align:center; border-radius:22px; padding:28px 24px 20px;
@@ -5191,6 +5209,19 @@
 </div>
 
 <!-- STATISTICS MODAL -->
+<div class="modal-overlay" id="scrims-overlay">
+  <div class="wl-modal sc-modal" role="dialog" aria-modal="true" aria-labelledby="sc-title">
+    <button class="modal-close-x" id="sc-close" aria-label="Schließen">✕</button>
+    <div class="wl-gift">⚔️</div>
+    <div class="wl-eyebrow">FREE SCRIMS</div>
+    <h2 class="display" id="sc-title">Spiel mit – gratis!</h2>
+    <p class="wl-sub">Diese Runden sind gerade offen zur Anmeldung:</p>
+    <div class="sc-list" id="sc-list"></div>
+    <button class="sc-all" id="sc-all" type="button">Alle Free Scrims ansehen →</button>
+    <button class="wl-later" id="sc-later">Später</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="welcome-overlay">
   <div class="wl-modal" role="dialog" aria-modal="true" aria-labelledby="wl-title">
     <button class="modal-close-x" id="wl-close" aria-label="Schließen">✕</button>
@@ -11597,6 +11628,33 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
   }
 
+  // Hinweis bei jedem Seitenaufruf: offene Free Scrims (keine Turniere) mit Gebühr und Preispool
+  const scOverlay = document.getElementById('scrims-overlay');
+  const closeScrims = () => scOverlay.classList.remove('open');
+  document.getElementById('sc-close').addEventListener('click', closeScrims);
+  document.getElementById('sc-later').addEventListener('click', closeScrims);
+  scOverlay.addEventListener('click', e => { if(e.target === scOverlay) closeScrims(); });
+  document.getElementById('sc-all').addEventListener('click', () => { closeScrims(); showView('matches'); });
+  async function showScrimsPopup(){
+    if(new URLSearchParams(location.search).get('round')) return;     // direkt auf eine Runde verlinkt: nicht stören
+    let list;
+    try { list = (await (await fetch('/api/matches?status=open')).json()).matches || []; } catch(e){ return; }
+    const open = list.filter(m => !m.tournament && m.status === 'open' && !m.registrationClosed && !m.registrationNotOpen
+      && m.phase !== 'live' && m.phase !== 'held').slice(0, 3);
+    if(!open.length) return;
+    const sizeName = n => n === 2 ? t('Duo-Scrim') : n === 3 ? t('Trio-Scrim') : t('Solo-Scrim');
+    const when = s => { const d = new Date(s.replace(' ', 'T') + 'Z');
+      return d.toLocaleDateString(UI_LOCALE, {weekday: 'short', day: 'numeric', month: 'short'}) + ' · ' + d.toLocaleTimeString(UI_LOCALE, {hour: '2-digit', minute: '2-digit'}) + UI_CLOCK_SUFFIX; };
+    document.getElementById('sc-list').innerHTML = open.map(m => `
+      <div class="sc-row">
+        <div class="sc-ic">${(m.teamSize || 1) > 1 ? '👥' : '👤'}</div>
+        <div class="sc-info"><b>${sizeName(m.teamSize || 1)}</b><small>${when(m.startsAt)}</small>
+          <div class="sc-meta"><span class="free">${m.entryFee ? m.entryFee + ' Tokens' : t('0 Tokens')}</span><span class="pool">🏆 ${m.prizePool} Tokens</span></div></div>
+        <button type="button" class="sc-join ${m.joined ? 'joined' : ''}" data-sc-round="${m.id}">${m.joined ? '✓ ' + t('Dabei') : t('Beitreten')}</button>
+      </div>`).join('');
+    document.querySelectorAll('[data-sc-round]').forEach(b => b.addEventListener('click', () => { closeScrims(); openMatchDetail(parseInt(b.dataset.scRound, 10)); }));
+    scOverlay.classList.add('open');
+  }
   async function loadWelcome(maybePopup){
     if(!isLoggedIn) return;
     try {
@@ -11605,12 +11663,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       wlState = await res.json();
       applyWelcome(wlState.welcomeCredits, wlState.frozen, wlState.planRounds, wlState.planRoundsNeeded);
       renderWelcome(wlState);
-      // Bei jedem Seitenaufruf erneut, bis die Bedingungen erfüllt sind.
-      if(maybePopup && !wlState.granted){
-        wlOverlay.classList.add('open');
-        fetch('/api/welcome/seen', {method: 'POST'}).catch(() => {});
-        wlState.seen = true;
-      }
+      // Bei jedem Seitenaufruf: statt des Freunde-Angebots die offenen Free Scrims zeigen.
+      if(maybePopup) showScrimsPopup();
     } catch(e){}
   }
 

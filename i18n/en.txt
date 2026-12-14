@@ -1903,3 +1903,8 @@ Nicht bei ScrimPass angemeldet oder nicht mit dem angemeldeten Mate gespielt. Di
 +{n} Tokens für jeden Teilnehmer ||| +{n} tokens for every player
 Einmalig, sobald du in einem Quali-Spiel mitgespielt hast – frei verwendbar. ||| Once, as soon as you've played a qualifier game – use them for anything.
 Jeder Teilnehmer ||| Every player
+Duo-Scrim ||| Duo scrim
+Trio-Scrim ||| Trio scrim
+Solo-Scrim ||| Solo scrim
+0 Tokens ||| 0 tokens
+Dabei ||| Joined
