@@ -12768,6 +12768,60 @@ def api_admin_qualifier_bonus_backfill():
             conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/coverage")
+@admin_required
+def api_admin_match_coverage(round_id):
+    """Wie vollständig ist das Leaderboard? Teams in der Lobby (laut Replay) gegen gewertete
+    Teams, Gründe für die Lücken, und ob die Eliminierungen aufgehen."""
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        lobby = conn.execute("SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
+                             (round_id,)).fetchall()
+        by_place = {}
+        for x in lobby:
+            by_place.setdefault(x["place"], []).append(x)
+        reg = conn.execute(
+            "SELECT sp.user_id, sp.team_id, sp.placement, u.username, ec.epic_account_id, ec.display_name "
+            "FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+            "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted'", (round_id,)).fetchall()
+        reg_by_epic = {(x["epic_account_id"] or "").lower(): x for x in reg}
+        reg_by_name = {epic_name_key(x["display_name"]): x for x in reg if x["display_name"]}
+        epic = {x["user_id"]: (x["epic_account_id"] or "").lower() for x in reg}
+        excluded = name_only_members_absent(conn, r, epic) | lineup_excluded_teams(conn, r) if lobby else set()
+        cats = {"ranked": [], "unregistered": [], "excluded_lineup": [], "registered_unmatched": []}
+        for place, members in sorted(by_place.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)):
+            hits = [reg_by_epic.get((m["epic_id"] or "").lower()) or reg_by_name.get(epic_name_key(m["name"])) for m in members]
+            names = " & ".join(m["name"] for m in members)
+            found = [h for h in hits if h]
+            if not found:
+                cats["unregistered"].append(f"{place}: {names}")
+            elif any(h["placement"] is not None for h in found):
+                cats["ranked"].append(place)
+            elif any(h["team_id"] in excluded for h in found):
+                cats["excluded_lineup"].append(f"{place}: {names} ({', '.join(h['username'] for h in found)})")
+            else:
+                cats["registered_unmatched"].append(f"{place}: {names} ({', '.join(h['username'] for h in found)})")
+        el = conn.execute("SELECT eliminated_epic_id, eliminator_epic_id FROM round_eliminations WHERE round_id = ?",
+                          (round_id,)).fetchall()
+        lobby_ids = {(x["epic_id"] or "").lower() for x in lobby}
+        winners = len(by_place.get(1, []))
+        return jsonify({
+            "lobbyPlayers": len(lobby), "lobbyTeams": len(by_place),
+            "rankedTeams": len(cats["ranked"]), "unregisteredTeams": len(cats["unregistered"]),
+            "excludedLineup": cats["excluded_lineup"], "registeredUnmatched": cats["registered_unmatched"],
+            "unregisteredSample": cats["unregistered"][:60],
+            "eliminations": {"stored": len(el), "expectedAtLeast": max(0, len(lobby) - winners),
+                             "noKiller": sum(1 for e in el if not e["eliminator_epic_id"]),
+                             "self": sum(1 for e in el if e["eliminator_epic_id"] and e["eliminator_epic_id"] == e["eliminated_epic_id"]),
+                             "outsideLobby": sum(1 for e in el if (e["eliminated_epic_id"] or "").lower() not in lobby_ids),
+                             "distinctEliminated": len({e["eliminated_epic_id"] for e in el})},
+        })
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
