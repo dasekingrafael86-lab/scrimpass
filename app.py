@@ -12661,6 +12661,44 @@ def api_admin_lineup_debug(round_id):
         conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/replay-sources")
+@admin_required
+def api_admin_replay_sources(tid):
+    """Auswertung: Woher kamen die Replays eines Turniers? Je Spiel die aufgehobenen Client-
+    Replays (Uploader, sein Platz im Spiel, wie viel das Replay abdeckt) und Web-Uploads."""
+    conn = get_db()
+    try:
+        out = []
+        for g in tournament_games(conn, tid):
+            lobby = {(r["epic_id"] or "").lower(): r["place"] for r in conn.execute(
+                "SELECT epic_id, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'", (g["id"],))}
+            reps = []
+            for r in conn.execute("SELECT p.uploader_user_id, p.parsed_json, p.received_at, u.username, ec.epic_account_id "
+                                  "FROM parked_replays p LEFT JOIN users u ON u.id = p.uploader_user_id "
+                                  "LEFT JOIN epic_connections ec ON ec.user_id = p.uploader_user_id "
+                                  "WHERE p.round_id = ? ORDER BY p.id", (g["id"],)):
+                try:
+                    d = json.loads(r["parsed_json"])
+                except ValueError:
+                    d = {}
+                lp = d.get("lobbyPlayers") or []
+                reps.append({"by": r["username"], "admin": r["uploader_user_id"] in ADMIN_USER_IDS,
+                             "uploaderPlace": lobby.get((r["epic_account_id"] or "").lower()),
+                             "elims": len(d.get("eliminations") or []), "players": len(lp),
+                             "withPlace": sum(1 for x in lp if isinstance(x, dict) and x.get("place")),
+                             "at": r["received_at"]})
+            web = [{"by": r["username"], "status": r["status"], "at": r["uploaded_at"]} for r in conn.execute(
+                "SELECT m.status, m.uploaded_at, u.username FROM manual_replay_uploads m "
+                "LEFT JOIN users u ON u.id = m.user_id WHERE m.round_id = ? ORDER BY m.id", (g["id"],))]
+            clients = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? "
+                                   "AND client_session_id IS NOT NULL", (g["id"],)).fetchone()["c"]
+            out.append({"game": g["game_no"], "status": g["status"], "complete": bool(g["replay_complete"]),
+                        "clientReplays": reps, "webUploads": web, "clientPlayers": clients})
+        return jsonify({"games": out})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
