@@ -5796,7 +5796,7 @@ def test_support_message_reaches_admin_and_reply_reaches_player(app_module, clie
     assert n["title"] == "Antwort vom Support: Keine Platzierung – Runde" and n["body"] == "Platz eingetragen."
     assert client.post(f"/api/admin/support/{other['id']}", json={"done": True}).status_code == 200
     states = {m["id"]: m["status"] for m in client.get("/api/admin/support").get_json()["messages"]}
-    assert states[first["id"]] == "done" and states[other["id"]] == "done"
+    assert states[first["id"]] == "answered" and states[other["id"]] == "done"     # beantwortet = archiviert
 
 
 def test_missing_placement_causes_are_told_apart_and_players_notified(app_module, client):
@@ -9193,3 +9193,19 @@ def test_streamer_has_no_promo_flag_and_counts_as_trusted(app_module, client):
     c = app_module.get_db()
     assert app_module.is_streamer(c, "maxs")
     c.close()
+
+
+def test_support_reply_archives_and_later_reply_is_an_addendum(app_module, client):
+    make_user(app_module, "sp1")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    mid = conn.execute("INSERT INTO support_messages (user_id, subject, message) VALUES ('sp1', 'Hilfe', 'Frage')").lastrowid
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/support/{mid}", json={"reply": "Erste Antwort"}).status_code == 200
+    row = db_one(app_module, "SELECT status, reply FROM support_messages WHERE id = ?", mid)
+    assert row["status"] == "answered"
+    assert client.post(f"/api/admin/support/{mid}", json={"reply": "Noch was"}).status_code == 200
+    row = db_one(app_module, "SELECT reply FROM support_messages WHERE id = ?", mid)
+    assert "Erste Antwort" in row["reply"] and "Ergänzung" in row["reply"] and "Noch was" in row["reply"]
+    assert client.get("/api/admin/balance").status_code == 200

@@ -150,6 +150,17 @@
   .edit-panel{margin-top:12px; padding-top:12px; border-top:1px solid var(--border);}
   .edit-panel[hidden]{display:none;}
   .edit-panel select:disabled, .edit-panel input:disabled{opacity:.5; cursor:not-allowed;}
+  .bal-table{width:100%; border-collapse:collapse; font-size:13px;}
+  .bal-table th{text-align:left; font-size:10.5px; letter-spacing:.5px; text-transform:uppercase; color:var(--text-faint); padding:6px 8px; border-bottom:1px solid var(--border);}
+  .bal-table td{padding:8px; border-bottom:1px solid var(--border);}
+  .bal-table .n{text-align:right; white-space:nowrap;}
+  .bal-table .plus{color:#46e08a;} .bal-table .minus{color:#ff8a8a;}
+  .sup-arch-title{margin:22px 0 10px; font-size:14px; color:var(--text-dim);}
+  .sup-fold{border:1px solid var(--border-strong); border-radius:12px; margin-bottom:8px; background:var(--bg-elev);}
+  .sup-fold summary{cursor:pointer; padding:11px 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:13px;}
+  .sup-fold summary span{color:var(--text-dim);}
+  .sup-fold summary em{margin-left:auto; font-style:normal; color:var(--text-faint); font-size:12px;}
+  .sup-fold .card{margin:0 10px 10px;}
   .stat-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px;}
   .stat-tile{background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:13px; padding:13px 15px;}
   .stat-tile .l{font-size:10.5px; font-weight:700; letter-spacing:.5px; color:var(--text-faint); text-transform:uppercase; margin-bottom:5px;}
@@ -281,6 +292,7 @@
     <button class="admin-tab" role="tab" type="button" data-admin-tab="support">📨 Support<span class="admin-tab-badge" data-badge="support" hidden></span></button>
     <button class="admin-tab" role="tab" type="button" data-admin-tab="epic">🎮 Spieler & Epic<span class="admin-tab-badge" data-badge="epic" hidden></span></button>
     <button class="admin-tab" role="tab" type="button" data-admin-tab="payout">💶 Auszahlungen<span class="admin-tab-badge" data-badge="payout" hidden></span></button>
+    <button class="admin-tab" role="tab" type="button" data-admin-tab="balance">📈 Bilanz</button>
   </nav>
 
   <div class="admin-pane" data-admin-pane="overview">
@@ -434,9 +446,8 @@
         </select></div>
       <div class="field"><label for="sup-filter-status">STATUS</label>
         <select id="sup-filter-status">
-          <option value="active">Offen &amp; beantwortet</option>
+          <option value="">Offen + Archiv</option>
           <option value="open">Nur offen</option>
-          <option value="">Alle</option>
         </select></div>
     </div>
     <div id="sup-summary" class="empty" style="padding-top:0;"></div>
@@ -494,6 +505,18 @@
         <button class="btn small" id="epic-link-search-btn">Suchen</button>
       </div>
       <div id="epic-link-results" style="margin-top:12px;"></div>
+    </div>
+  </section>
+  </div>
+
+  <div class="admin-pane" data-admin-pane="balance">
+  <section>
+    <h2>Bilanz <button class="btn ghost small" id="bal-refresh" type="button">↻</button></h2>
+    <p class="hint" style="color:var(--text-faint); margin-top:-6px;">1 Token = 1 €. Auszahlbare Tokens sind das, was Spieler theoretisch auszahlen lassen könnten.</p>
+    <div class="stat-grid" id="bal-grid"><p class="empty">Lädt…</p></div>
+    <div class="card" style="margin-top:12px;">
+      <div class="stat-recent-title">Woher kommen die Tokens, wohin gehen sie?</div>
+      <div id="bal-flows"><p class="empty">Lädt…</p></div>
     </div>
   </section>
   </div>
@@ -1656,6 +1679,42 @@
     client_outdated: 'client', no_recording_client: 'client', no_recording: 'placement'};
   let supItems = [];
   const SUP_STATUS = {open: 'Offen', answered: 'Beantwortet', done: 'Erledigt'};
+  // ---------- Bilanz ----------
+  const BAL_REASON = {match_reward: '🏆 Preisgeld aus Runden', tournament_reward: '🏆 Turnier-Preisgeld', match_entry: '🎟️ Teilnahmegebühren',
+    plan_purchase: '💳 Plan-Kauf (Tokens im Plan)', plan_grant: '💳 Plan-Kauf (Tokens im Plan)', welcome_bonus: '🎁 Willkommensbonus',
+    welcome_unlocked: '🎁 Willkommens-Tokens freigegeben', qualifier_bonus: '🎟️ Quali-Prämie (2 Tokens)',
+    qualification_revoked_comp: '🎁 Entschädigung Finalplatz', referral_reward: '👥 Empfehlungs-Belohnung',
+    shop_redeem: '🛍️ Shop-Einlösungen', manual_conversion: '💱 In Guthaben umgetauscht', plan_expired_conversion: '💱 Plan abgelaufen → Guthaben',
+    payout_request: '🏦 Auszahlung beantragt', payout_rejected: '↩️ Auszahlung erstattet', dropmap_unlock: '🗺️ Dropmaps', dropmap_random: '🎲 Zufalls-Dropmap',
+    match_refund: '↩️ Erstattungen'};
+  const euro = c => (c / 100).toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+  async function loadBalance(){
+    const {res, data} = await call('/api/admin/balance');
+    if(!res.ok){ document.getElementById('bal-grid').innerHTML = '<p class="empty">Fehler beim Laden.</p>'; return; }
+    const t = data.tokens, p = data.payouts || {};
+    const pc = k => (p[k] || {count: 0, cents: 0});
+    const tile = (l, v, sub, hl) => `<div class="stat-tile ${hl ? 'hl' : ''}"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    document.getElementById('bal-grid').innerHTML = [
+      tile('Auszahlbare Tokens im Umlauf', t.paid, `${t.holders} Spieler haben welche · ≈ ${euro(t.paid * 100)}`, true),
+      tile('Gratis-Tokens', t.free, 'nicht auszahlbar'),
+      tile('Guthaben (Euro)', euro(data.guthabenCents), 'umgetauscht, noch nicht ausgezahlt'),
+      tile('Ausgezahlt', euro(pc('paid').cents), `${pc('paid').count} Auszahlungen`, true),
+      tile('Offene Auszahlungen', euro(pc('pending').cents + pc('approved').cents), `${pc('pending').count + pc('approved').count} Anfragen`),
+      tile('Abgelehnt', euro(pc('rejected').cents), `${pc('rejected').count} Anfragen`),
+      tile('Einnahmen (Pläne)', euro(data.revenueCents), data.plans.map(x => `${x.count}× ${x.plan}`).join(' · ') || 'noch keine', true),
+      tile('Saldo', euro(data.revenueCents - pc('paid').cents), 'Einnahmen minus Ausgezahltes'),
+    ].join('');
+    const rows = data.flows.filter(f => f.in || f.out);
+    document.getElementById('bal-flows').innerHTML = rows.length ? `<table class="bal-table">
+      <thead><tr><th>Grund</th><th>Topf</th><th class="n">+ gesamt</th><th class="n">− gesamt</th><th class="n">+ 7 Tage</th><th class="n">− 7 Tage</th></tr></thead>
+      <tbody>${rows.map(f => `<tr><td>${escapeHtml(BAL_REASON[f.reason] || f.reason)}</td><td>${f.type === 'paid' ? 'auszahlbar' : f.type === 'free' ? 'gratis' : escapeHtml(f.type || '')}</td>
+        <td class="n plus">${f.in ? '+' + f.in : ''}</td><td class="n minus">${f.out ? '−' + f.out : ''}</td>
+        <td class="n plus">${f.in7 ? '+' + f.in7 : ''}</td><td class="n minus">${f.out7 ? '−' + f.out7 : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Noch keine Buchungen.</p>';
+  }
+  document.getElementById('bal-refresh').addEventListener('click', loadBalance);
+  document.querySelector('[data-admin-tab="balance"]').addEventListener('click', loadBalance);
+  if((location.hash || '').slice(1) === 'balance') loadBalance();
+
   async function loadSupport(){
     const el = document.getElementById('sup-list');
     const {res, data} = await call('/api/admin/support');
@@ -1673,11 +1732,11 @@
     const openCount = supItems.filter(s => s.status === 'open').length;
     document.getElementById('sup-summary').textContent = `${openCount} offen · ${supItems.length} insgesamt`;
     if(items.length === 0){ el.innerHTML = '<p class="empty">Keine Support-Nachrichten in dieser Auswahl.</p>'; return; }
-    el.innerHTML = items.map(s => `
-      <div class="card" data-sup="${s.id}">
+    const card = (s, archived) => `
+      <div class="card ${archived ? 'sup-arch' : ''}" data-sup="${s.id}">
         <div class="row">
           <div><b>${escapeHtml(s.subject)}</b>
-            <span class="status-pill ${s.status === 'done' ? 'completed' : ''}" style="margin-left:8px;">${SUP_STATUS[s.status] || s.status}</span>
+            <span class="status-pill ${s.status !== 'open' ? 'completed' : ''}" style="margin-left:8px;">${SUP_STATUS[s.status] || s.status}</span>
             <span class="team-size-pill">${escapeHtml(SUP_TOPIC[s.topic] || s.topic || 'Allgemein')}</span></div>
           <span style="color:var(--text-faint); font-size:12px;">${utcToShow(s.createdAt)}</span>
         </div>
@@ -1688,14 +1747,19 @@
         </div>
         <div class="ecr-msg">${escapeHtml(s.message)}</div>
         ${s.reply ? `<div class="sup-answer"><b>Deine Antwort${s.repliedAt ? ' (' + utcToShow(s.repliedAt) + ')' : ''}:</b>\n${escapeHtml(s.reply)}</div>` : ''}
-        ${s.status !== 'done' ? `
-          <textarea class="sup-reply" data-sup-reply="${s.id}" maxlength="2000" placeholder="Antwort an den Spieler (kommt als Benachrichtigung an)"></textarea>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="btn small" data-sup-send="${s.id}">Antworten</button>
-            <button class="btn ghost small" data-sup-send-done="${s.id}">Antworten &amp; erledigt</button>
-            <button class="btn ghost small" data-sup-done="${s.id}">Ohne Antwort erledigt</button>
-          </div>` : ''}
-      </div>`).join('');
+        <textarea class="sup-reply" data-sup-reply="${s.id}" maxlength="2000" placeholder="${archived ? 'Ergänzung an den Spieler (kommt als Benachrichtigung an)' : 'Antwort an den Spieler (kommt als Benachrichtigung an)'}"></textarea>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn small" data-sup-send="${s.id}">${archived ? 'Ergänzung senden' : 'Antworten'}</button>
+          ${!archived ? `<button class="btn ghost small" data-sup-done="${s.id}">Ohne Antwort erledigt</button>` : ''}
+        </div>
+      </div>`;
+    const open = items.filter(s => s.status === 'open');
+    const arch = items.filter(s => s.status !== 'open');
+    el.innerHTML = (open.length ? open.map(s => card(s, false)).join('') : '<p class="empty">Keine offenen Nachrichten – alles beantwortet. 🎉</p>')
+      + (arch.length ? `<h3 class="sup-arch-title">Archiv · beantwortet & erledigt (${arch.length})</h3>`
+        + arch.map(s => `<details class="sup-fold"><summary><b>${escapeHtml(s.subject)}</b><span>${escapeHtml(s.username || s.userId)}</span>
+            <span class="status-pill completed">${SUP_STATUS[s.status] || s.status}</span><em>${utcToShow(s.repliedAt || s.createdAt)}</em></summary>
+            ${card(s, true)}</details>`).join('') : '');
     const send = async (id, done) => {
       const reply = (el.querySelector(`[data-sup-reply="${id}"]`) || {}).value || '';
       if(!reply.trim() && !done){ alert('Bitte eine Antwort schreiben.'); return; }
@@ -1706,11 +1770,6 @@
       loadSupport();
     };
     el.querySelectorAll('[data-sup-send]').forEach(b => b.addEventListener('click', () => send(b.dataset.supSend, false)));
-    el.querySelectorAll('[data-sup-send-done]').forEach(b => b.addEventListener('click', () => {
-      const reply = (el.querySelector(`[data-sup-reply="${b.dataset.supSendDone}"]`) || {}).value || '';
-      if(!reply.trim()){ alert('Bitte eine Antwort schreiben.'); return; }
-      send(b.dataset.supSendDone, true);
-    }));
     el.querySelectorAll('[data-sup-done]').forEach(b => b.addEventListener('click', () => send(b.dataset.supDone, true)));
   }
   document.getElementById('sup-refresh').addEventListener('click', loadSupport);

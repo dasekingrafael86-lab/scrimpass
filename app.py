@@ -13075,6 +13075,44 @@ def api_admin_qualification_compensate():
             conn.close()
 
 
+@app.route("/api/admin/balance")
+@admin_required
+def api_admin_balance():
+    """Bilanz: Tokens im Umlauf (je Topf), Guthaben, Auszahlungen, Einnahmen aus Plänen und
+    woher Tokens kamen bzw. wohin sie gingen (gesamt und letzte 7 Tage). 1 Token = 1 Euro."""
+    conn = get_db()
+    try:
+        u = conn.execute(
+            "SELECT COALESCE(SUM(credits),0) AS paid, COALESCE(SUM(free_credits),0) AS free, "
+            "COALESCE(SUM(welcome_credits),0) AS welcome, COALESCE(SUM(welcome_frozen),0) AS frozen, "
+            "COALESCE(SUM(guthaben_cents),0) AS guthaben, COUNT(*) AS users, "
+            "SUM(CASE WHEN credits > 0 THEN 1 ELSE 0 END) AS holders FROM users").fetchone()
+        payouts = {r["status"]: {"count": r["c"], "cents": r["s"]} for r in conn.execute(
+            "SELECT status, COUNT(*) AS c, COALESCE(SUM(amount_cents),0) AS s FROM payout_requests GROUP BY status")}
+        plans = []
+        revenue = 0
+        for r in conn.execute("SELECT plan_key, COUNT(*) AS c FROM user_plans WHERE stripe_session_id IS NOT NULL GROUP BY plan_key"):
+            price = (PLANS.get(r["plan_key"]) or {}).get("price_cents", 0)
+            revenue += price * r["c"]
+            plans.append({"plan": r["plan_key"], "count": r["c"], "cents": price * r["c"]})
+        week = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+        flows = [{"reason": r["reason"], "type": r["credit_type"], "in": r["pin"], "out": r["pout"], "in7": r["in7"], "out7": r["out7"]}
+                 for r in conn.execute(
+                     "SELECT reason, credit_type, SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) AS pin, "
+                     "SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END) AS pout, "
+                     "SUM(CASE WHEN amount > 0 AND created_at >= ? THEN amount ELSE 0 END) AS in7, "
+                     "SUM(CASE WHEN amount < 0 AND created_at >= ? THEN -amount ELSE 0 END) AS out7 "
+                     "FROM credit_transactions GROUP BY reason, credit_type ORDER BY pin + pout DESC", (week, week))]
+        return jsonify({
+            "tokens": {"paid": u["paid"], "free": u["free"], "welcome": u["welcome"], "frozen": u["frozen"],
+                       "holders": u["holders"], "users": u["users"]},
+            "guthabenCents": u["guthaben"], "payouts": payouts, "plans": plans, "revenueCents": revenue,
+            "flows": flows,
+        })
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
@@ -15141,7 +15179,7 @@ def api_admin_support_list():
         LEFT JOIN epic_connections ec ON ec.user_id = s.user_id
         LEFT JOIN scrim_rounds r ON r.id = s.round_id
         ORDER BY CASE WHEN s.status = 'open' THEN 0 ELSE 1 END, s.created_at DESC
-        LIMIT 100
+        LIMIT 400
         """
     ).fetchall()
     conn.close()
@@ -15173,11 +15211,17 @@ def api_admin_support_update(message_id):
         conn.close()
         return jsonify({"error": "Nachricht nicht gefunden."}), 404
     if reply:
+        # Beantwortet = erledigt (archiviert). Schreibt der Spieler zurück, kommt das als neue Nachricht.
+        # Eine spätere Antwort auf dieselbe Nachricht wird als Ergänzung angehängt.
+        addendum = bool(row["reply"])
+        full = (row["reply"] + f"\n\n— Ergänzung ({datetime.now(timezone.utc).strftime('%d.%m. %H:%M')} UTC):\n" + reply) if addendum else reply
         conn.execute(
-            "UPDATE support_messages SET reply = ?, status = ?, replied_at = ?, replied_by = ? WHERE id = ?",
-            (reply, "done" if done else "answered", now_iso(), session["user_id"], message_id),
+            "UPDATE support_messages SET reply = ?, status = 'answered', replied_at = ?, replied_by = ? WHERE id = ?",
+            (full[:6000], now_iso(), session["user_id"], message_id),
         )
-        create_notification(conn, row["user_id"], "support_reply", f"Antwort vom Support: {row['subject']}", reply, link=f"round:{row['round_id']}" if row["round_id"] else None)
+        create_notification(conn, row["user_id"], "support_reply",
+                            f"{'Ergänzung' if addendum else 'Antwort'} vom Support: {row['subject']}", reply,
+                            link=f"round:{row['round_id']}" if row["round_id"] else None)
     elif done:
         conn.execute("UPDATE support_messages SET status = 'done' WHERE id = ?", (message_id,))
     else:
