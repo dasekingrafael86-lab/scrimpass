@@ -13052,9 +13052,15 @@ def api_admin_qualification_compensate():
             qualified = set()
             for q in conn.execute("SELECT user_ids FROM tournament_qualifications"):
                 qualified.update(json.loads(q["user_ids"]))
+            only = {u.strip().lower() for u in ((request.get_json(silent=True) or {}).get("usernames") or []) if u}
+            if not only:
+                return jsonify({"error": "Bitte die Spieler angeben (usernames)."}), 400
             paid = []
-            for r in conn.execute("SELECT DISTINCT user_id FROM notifications WHERE type = 'qualified_revoked'").fetchall():
+            for r in conn.execute("SELECT DISTINCT n.user_id, u.username FROM notifications n JOIN users u ON u.id = n.user_id "
+                                  "WHERE n.type = 'qualified_revoked'").fetchall():
                 uid = r["user_id"]
+                if (r["username"] or "").lower() not in only:
+                    continue
                 if uid in qualified or conn.execute(
                         "SELECT 1 FROM credit_transactions WHERE user_id = ? AND reason = 'qualification_revoked_comp'",
                         (uid,)).fetchone():
