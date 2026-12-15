@@ -13014,6 +13014,61 @@ def api_admin_set_streamer():
         conn.close()
 
 
+@app.route("/api/admin/qualification-history")
+@admin_required
+def api_admin_qualification_history():
+    """Wer bekam "Qualifikation korrigiert" und ist jetzt nicht (mehr) im Finale? Mit Hinweis,
+    ob er aus anderen Quali-Tagen abgemeldet worden war und ob er schon entschädigt wurde.
+    POST-Variante (?pay=1) zahlt einmalig 2 Tokens Entschädigung."""
+    conn = get_db()
+    try:
+        out = []
+        qualified = set()
+        for q in conn.execute("SELECT user_ids FROM tournament_qualifications"):
+            qualified.update(json.loads(q["user_ids"]))
+        for r in conn.execute(
+                "SELECT n.user_id, MAX(n.created_at) AS at, u.username FROM notifications n JOIN users u ON u.id = n.user_id "
+                "WHERE n.type = 'qualified_revoked' GROUP BY n.user_id").fetchall():
+            removed = [x["title"] for x in conn.execute(
+                "SELECT title FROM notifications WHERE user_id = ? AND type = 'qualified' AND title LIKE '%Anmeldung entfernt%'",
+                (r["user_id"],))]
+            paid = conn.execute("SELECT 1 FROM credit_transactions WHERE user_id = ? AND reason = 'qualification_revoked_comp'",
+                                (r["user_id"],)).fetchone() is not None
+            out.append({"userId": r["user_id"], "user": r["username"], "revokedAt": r["at"],
+                        "nowQualified": r["user_id"] in qualified, "removedFrom": removed, "compensated": paid})
+        return jsonify({"users": out})
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/qualification-history/compensate", methods=["POST"])
+@admin_required
+def api_admin_qualification_compensate():
+    """Einmalig 2 Tokens für jeden, dessen Finalplatz durch eine Korrektur wegfiel (und der jetzt
+    nicht qualifiziert ist) -- mit kurzer Nachricht, dass er wieder Quali-Tage spielen kann."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            qualified = set()
+            for q in conn.execute("SELECT user_ids FROM tournament_qualifications"):
+                qualified.update(json.loads(q["user_ids"]))
+            paid = []
+            for r in conn.execute("SELECT DISTINCT user_id FROM notifications WHERE type = 'qualified_revoked'").fetchall():
+                uid = r["user_id"]
+                if uid in qualified or conn.execute(
+                        "SELECT 1 FROM credit_transactions WHERE user_id = ? AND reason = 'qualification_revoked_comp'",
+                        (uid,)).fetchone():
+                    continue
+                add_credits(conn, uid, 2, "qualification_revoked_comp", None)
+                create_notification(conn, uid, "welcome", "🎁 2 Tokens als Entschädigung",
+                                    "Sorry für den Hin-und-Her beim Finalplatz – du kannst dich wieder für Quali-Tage anmelden.")
+                paid.append(uid)
+            conn.commit()
+            return jsonify({"ok": True, "paid": len(paid)})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
