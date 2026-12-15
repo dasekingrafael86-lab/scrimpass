@@ -13113,6 +13113,23 @@ def api_admin_balance():
         conn.close()
 
 
+@app.route("/api/admin/balance/transactions")
+@admin_required
+def api_admin_balance_transactions():
+    """Einzelbuchungen zu einem Grund (Bilanz-Detail): ?reason=...&type=... -- mit Runde und Status."""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT t.user_id, t.amount, t.reason, t.meta, t.credit_type, t.created_at, u.username, "
+            "r.title, r.status AS round_status, r.starts_at FROM credit_transactions t LEFT JOIN users u ON u.id = t.user_id "
+            "LEFT JOIN scrim_rounds r ON CAST(r.id AS TEXT) = t.meta "
+            "WHERE t.reason LIKE ? AND (? = '' OR t.credit_type = ?) ORDER BY t.id DESC LIMIT 200",
+            (request.args.get("reason") or "%", request.args.get("type") or "", request.args.get("type") or "")).fetchall()
+        return jsonify({"rows": [dict(r) for r in rows]})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/replay-reader-check")
 @admin_required
 def api_admin_replay_reader_check():
