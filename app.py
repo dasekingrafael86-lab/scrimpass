@@ -13123,7 +13123,18 @@ def api_admin_balance():
                      "SUM(CASE WHEN amount > 0 AND created_at >= ? THEN amount ELSE 0 END) AS in7, "
                      "SUM(CASE WHEN amount < 0 AND created_at >= ? THEN -amount ELSE 0 END) AS out7 "
                      "FROM credit_transactions GROUP BY reason, credit_type ORDER BY pin + pout DESC", (week, week))]
+        # Wer hat wie viele auszahlbare Tokens? In 2er-Schritten aufgerundet (5 -> 6), über 20 zusammengefasst.
+        buckets = {b: 0 for b in range(2, 21, 2)}
+        over = 0
+        for r in conn.execute("SELECT credits FROM users WHERE credits > 0"):
+            c = r["credits"]
+            if c > 20:
+                over += 1
+            else:
+                buckets[min(20, ((c + 1) // 2) * 2)] += 1
+        holders = [{"label": f"{b}", "count": n} for b, n in buckets.items()] + [{"label": "> 20", "count": over}]
         return jsonify({
+            "holders": holders,
             "tokens": {"paid": u["paid"], "free": u["free"], "welcome": u["welcome"], "frozen": u["frozen"],
                        "holders": u["holders"], "users": u["users"]},
             "guthabenCents": u["guthaben"], "payouts": payouts, "plans": plans, "revenueCents": revenue,
