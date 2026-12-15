@@ -969,7 +969,7 @@
     if(!lobbies.length){ panel.innerHTML = '<div class="card" style="margin:6px 0 10px; font-size:12.5px;">Noch keine Lobby erkannt – sobald SP-Clients aus dem Spiel melden, erscheinen sie hier.</div>'; return; }
     const time = iso => new Date(iso.replace(' ', 'T') + 'Z').toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
     panel.innerHTML = `<div class="card" style="margin:6px 0 12px; font-size:12.5px;">
-      <div style="margin-bottom:8px; color:var(--text-dim);">Vergleiche mit dem Stream (Sieger / bekannte Spieler). ${data.lockedSessionId ? '<b style="color:#46e08a;">Hauptlobby ist bestätigt.</b>' : 'Vorläufig zählt die Lobby, die zuerst begann.'}</div>
+      <div style="margin-bottom:8px; color:var(--text-dim);">Vergleiche mit dem Stream (Sieger / bekannte Spieler). ${data.lockedSessionId ? '<b style="color:#46e08a;">Hauptlobby ist bestätigt.</b>' : lobbies.some(l => l.onlyLobby) ? '<b style="color:#46e08a;">Nur eine Lobby im Code – sie ist automatisch die Hauptlobby.</b>' : 'Vorläufig zählt die Lobby, die zuerst begann.'}</div>
       ${lobbies.map((l, i) => `
         <div style="border:1px solid ${l.chosen ? 'rgba(70,224,138,0.5)' : 'rgba(255,255,255,0.08)'}; border-radius:10px; padding:10px 12px; margin-bottom:8px;">
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -979,7 +979,7 @@
             ${l.modeOk ? '' : '<span style="color:#f0b429;">⚠ anderer Modus</span>'}
             ${l.eligible ? '' : '<span style="color:var(--text-faint);">(zu wenige für eine Turnier-Lobby)</span>'}
             <span>${l.parkedReplays} Replay${l.parkedReplays === 1 ? '' : 's'}</span>
-            ${l.chosen ? `<b style="color:#46e08a;">${l.locked ? '✓ Hauptlobby (bestätigt)' : '● wird gewertet (vorläufig)'}</b>` : ''}
+            ${l.chosen ? `<b style="color:#46e08a;">${l.locked ? '✓ Hauptlobby (bestätigt)' : l.onlyLobby ? '✓ Hauptlobby (einzige Lobby)' : '● wird gewertet (vorläufig)'}</b>` : ''}
             <span style="flex:1;"></span>
             ${l.locked ? `<button class="btn ghost small" data-lobby-unlock="${gameId}">Bestätigung aufheben</button>`
               : `<button class="btn small" data-lobby-lock="${gameId}" data-session="${l.sessionId}">Das ist die Hauptlobby</button>`}

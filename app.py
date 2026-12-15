@@ -9569,6 +9569,14 @@ def game_lobby_candidates(sessions, need, window, mode_check=True):
             if (s["mode_ok"] or not mode_check) and len(s["users"]) >= need and lo <= s["start"] < hi]
 
 
+def single_game_lobby(sessions, window):
+    """Session-ID, wenn im Zeitfenster eines Spiels genau EINE Lobby mit Angemeldeten
+    erkannt wurde -- dann ist sie die Hauptlobby, etwas anderes kann es nicht sein.
+    Kommt eine zweite dazu, gilt wieder die normale Wahl (offener Qualifier: Admin)."""
+    lobbies = game_lobby_candidates(sessions, 1, window, mode_check=False)
+    return lobbies[0][0] if len(lobbies) == 1 else None
+
+
 def resolve_event_sessions(conn, round_row):
     """{runden_id: session_id} -- welche Fortnite-Session für welches Spiel zählt.
 
@@ -9595,6 +9603,10 @@ def resolve_event_sessions(conn, round_row):
             chosen[g["id"]] = locked
             continue
         if not sessions:
+            continue
+        if open_lobby and single_game_lobby(sessions, windows[g["id"]]):
+            # Nur eine Lobby im Code -> sie ist die Hauptlobby (auch bei wenigen Angemeldeten).
+            chosen[g["id"]] = single_game_lobby(sessions, windows[g["id"]])
             continue
         candidates = game_lobby_candidates(sessions, need, windows[g["id"]])
         if not candidates:
@@ -9629,10 +9641,10 @@ def lobby_confirm_needed(conn, game):
     _games, sessions, need, windows = _event_session_data(conn, game)
     if game["id"] not in windows:
         return False
-    # Mehr Angemeldete als Plätze: Auch wenn der Server nur EINE Lobby sieht, kann Lobby 1
-    # ganz ohne SP-Client gespielt haben -- deshalb bestätigt der Admin die Hauptlobby,
-    # sobald überhaupt eine Lobby mit Angemeldeten im Zeitfenster erkannt wurde.
-    return len(game_lobby_candidates(sessions, 1, windows[game["id"]], mode_check=False)) >= 1
+    # Gibt es im Code nur EINE Lobby, ist sie die Hauptlobby -- nichts zu bestätigen.
+    # Erst ab zwei Lobbys mit Angemeldeten wählt der Admin. Wird dynamisch berechnet:
+    # taucht eine zweite Lobby auf, ist die Bestätigung wieder nötig.
+    return len(game_lobby_candidates(sessions, 1, windows[game["id"]], mode_check=False)) >= 2
 
 
 def event_lobbies(conn, game):
@@ -9643,6 +9655,7 @@ def event_lobbies(conn, game):
         return []
     lo, hi = windows[game["id"]]
     chosen = resolve_event_sessions(conn, game).get(game["id"])
+    only = single_game_lobby(sessions, windows[game["id"]])
     key = event_key_of(game)
     names = {r["user_id"]: r for r in conn.execute(
         "SELECT sp.user_id, u.username, t.name AS team_name, ec.display_name AS epic_display_name FROM scrim_participants sp "
@@ -9674,6 +9687,7 @@ def event_lobbies(conn, game):
         out.append({"sessionId": sid, "players": len(s["users"]), "startedAt": s["median"].strftime("%Y-%m-%d %H:%M:%S"),
                     "modeOk": s["mode_ok"], "eligible": len(s["users"]) >= need, "chosen": sid == chosen,
                     "locked": sid == (game["lobby_session_id"] if "lobby_session_id" in game.keys() else None),
+                    "onlyLobby": sid == only,
                     "parkedReplays": conn.execute("SELECT COUNT(*) AS c FROM parked_replays WHERE event_key = ? "
                                                   "AND session_id = ?", (key, sid)).fetchone()["c"],
                     "top": top, "playerList": players})

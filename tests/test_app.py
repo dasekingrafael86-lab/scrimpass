@@ -7628,6 +7628,68 @@ def test_open_qualifier_with_a_single_lobby_needs_no_confirmation(app_module, cl
     c.close()
 
 
+def test_open_qualifier_single_lobby_in_code_is_automatically_the_main_lobby(app_module, client, monkeypatch):
+    # Mehr Angemeldete als Plätze (Überlauf möglich), aber im Code läuft nur EINE Lobby:
+    # sie ist automatisch die Hauptlobby -- keine Admin-Bestätigung, normal abschließen.
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)
+    app_module.REPLAY_MATCH_MIN_PLAYERS = 1
+    players = ["p1", "p2", "p3", "p4"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    h = {u: _client_headers(app_module, client, u) for u in players}
+    for u in ("p1", "p2"):
+        _report(client, h[u], ids[0], None, session=5, started_min=-39)
+    assert _report(client, h["p1"], ids[0], 1, session=5, started_min=-39).get_json()["counted"] is True
+
+    def game():
+        c = app_module.get_db()
+        row = c.execute("SELECT * FROM scrim_rounds WHERE id=?", (ids[0],)).fetchone()
+        out = app_module.lobby_confirm_needed(c, row), app_module.resolve_event_sessions(c, row).get(ids[0])
+        c.close()
+        return out
+
+    assert game() == (False, _sid(5))
+    login_as(client, "admin_test_user")
+    lob = client.get(f"/api/admin/matches/{ids[0]}/lobbies").get_json()
+    assert lob["confirmNeeded"] is False and lob["lockedSessionId"] is None
+    assert len(lob["lobbies"]) == 1 and lob["lobbies"][0]["chosen"] and lob["lobbies"][0]["onlyLobby"]
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type='lobby_confirm'")["c"] == 0
+
+    # Eine zweite Lobby taucht auf -> wieder normale Wahl mit Admin-Bestätigung
+    for u in ("p3", "p4"):
+        _report(client, h[u], ids[0], None, session=8, started_min=-37)
+    confirm, chosen = game()
+    assert confirm is True and chosen == _sid(5)
+    lob = client.get(f"/api/admin/matches/{ids[0]}/lobbies").get_json()
+    assert lob["confirmNeeded"] and not any(l["onlyLobby"] for l in lob["lobbies"])
+
+    # Fällt die zweite Lobby wieder weg (z. B. Meldungen gelöscht), ist die erste wieder automatisch Hauptlobby
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("DELETE FROM client_match_sessions WHERE session_id = ?", (_sid(8),))
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), ids[0]))
+    conn.commit(); conn.close()
+    assert game() == (False, _sid(5))
+    c = app_module.get_db()
+    app_module.settle_finished_rounds_if_needed(c)
+    c.close()
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", ids[0])["status"] == "completed"
+    assert _placements(app_module, ids[0])["p1"] == 1
+
+
+def test_open_qualifier_single_lobby_counts_even_with_few_registered_players(app_module, client, monkeypatch):
+    # Einzige Lobby, aber weniger Angemeldete mit Client als die Mindestzahl für die Mehrheitswahl:
+    # trotzdem die Hauptlobby (sonst würde das Spiel ohne Wertung abgeschlossen).
+    monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)
+    monkeypatch.setattr(app_module, "session_min_players", lambda active: 99)
+    players = ["p1", "p2", "p3"]
+    t, ids = _live_tournament(app_module, client, players)
+    _open_lobby(app_module, t["id"])
+    h = _client_headers(app_module, client, "p1")
+    _report(client, h, ids[0], None, session=5, started_min=-39)
+    assert _report(client, h, ids[0], 2, session=5, started_min=-39).get_json()["counted"] is True
+    assert _placements(app_module, ids[0])["p1"] == 2
+
+
 def test_open_qualifier_rejects_replays_without_lobby_id_unless_they_match_the_main_lobby(app_module, client, monkeypatch):
     monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 1)       # mehr Angemeldete als Plätze -> Überlauf möglich
     app_module.REPLAY_MATCH_MIN_PLAYERS = 1
@@ -8399,28 +8461,29 @@ def test_open_qualifier_with_one_lobby_counts_manual_replays_and_client_reports(
     assert res.status_code == 200 and res.get_json().get("counted") is not False
 
 
-def test_open_qualifier_above_capacity_needs_admin_confirmation_even_with_one_seen_lobby(app_module, client, monkeypatch):
+def test_open_qualifier_above_capacity_with_one_seen_lobby_takes_it_as_main_lobby(app_module, client, monkeypatch):
+    # Regel: gibt es im Code nur eine Lobby, ist sie die Hauptlobby -- auch wenn mehr
+    # Angemeldete als Plätze den Code haben. Der Admin kann trotzdem manuell festlegen.
     monkeypatch.setattr(app_module, "LOBBY_CAPACITY", 3)
     app_module.REPLAY_MATCH_MIN_PLAYERS = 1
     players = ["p1", "p2", "p3", "p4"]
     t, ids = _live_tournament(app_module, client, players)
     _open_lobby(app_module, t["id"])
     h = {u: _client_headers(app_module, client, u) for u in ("p3", "p4")}
-    # Nur Spieler einer Lobby haben den SP-Client -- ob das Lobby 1 war, weiß der Server nicht.
     for u in ("p3", "p4"):
         _report(client, h[u], ids[0], None, session=8, started_min=-37)
     c = app_module.get_db()
     g1 = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (ids[0],)).fetchone()
     assert app_module.overflow_possible(c, g1) is True
-    assert app_module.lobby_confirm_needed(c, g1) is True
+    assert app_module.lobby_confirm_needed(c, g1) is False
+    assert app_module.resolve_event_sessions(c, g1)[ids[0]] == _sid(8)
     c.close()
-    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type='lobby_confirm'")["c"] >= 1
-    # Admin bestätigt -> kein Halt mehr
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type='lobby_confirm'")["c"] == 0
     login_as(client, "admin_test_user")
     assert client.post(f"/api/admin/matches/{ids[0]}/main-lobby", json={"sessionId": _sid(8)}).status_code == 200
     c = app_module.get_db()
     g1 = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (ids[0],)).fetchone()
-    assert app_module.lobby_confirm_needed(c, g1) is False
+    assert app_module.lobby_confirm_needed(c, g1) is False and g1["lobby_session_id"] == _sid(8)
     c.close()
 
 
