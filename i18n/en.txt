@@ -1909,3 +1909,4 @@ Solo-Scrim ||| Solo scrim
 0 Tokens ||| 0 tokens
 Dabei ||| Joined
 Freigegeben ||| Released
+nicht gewertet ||| not ranked

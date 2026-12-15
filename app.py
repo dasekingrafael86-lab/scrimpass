@@ -2159,7 +2159,8 @@ def init_db():
         )
         """
     )
-    for stmt in ("ALTER TABLE epic_connections ADD COLUMN platform TEXT",
+    for stmt in ("ALTER TABLE user_plans ADD COLUMN refunded_at TEXT",
+                 "ALTER TABLE epic_connections ADD COLUMN platform TEXT",
                  "ALTER TABLE epic_connections ADD COLUMN console_name TEXT",
                  "ALTER TABLE users ADD COLUMN is_streamer INTEGER NOT NULL DEFAULT 0"):
         try:
@@ -4515,7 +4516,7 @@ def _finalize_round_automatically(conn, round_row):
                       link=f"round:{round_id}")
     store_claim_placements(conn, round_row)
     conn.execute(
-        "UPDATE scrim_rounds SET status = 'completed', completed_at = ? WHERE id = ?",
+        "UPDATE scrim_rounds SET status = 'completed', completed_at = COALESCE(completed_at, ?) WHERE id = ?",
         (now_iso(), round_id),
     )
     unlock_welcome_for_round(conn, round_id)
@@ -5852,29 +5853,38 @@ def api_match_history():
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT scrim_rounds.id AS round_id, scrim_rounds.mode, scrim_rounds.team_size,
-               scrim_rounds.region, scrim_rounds.starts_at, scrim_rounds.completed_at,
+        SELECT scrim_rounds.*, scrim_rounds.id AS round_id,
                scrim_participants.placement, scrim_participants.credits_won,
-               scrim_participants.entry_paid, scrim_rounds.entry_fee
+               scrim_participants.entry_paid
         FROM scrim_participants
         JOIN scrim_rounds ON scrim_rounds.id = scrim_participants.round_id
         WHERE scrim_participants.user_id = ? AND scrim_participants.status = 'accepted'
           AND scrim_rounds.status = 'completed'
-        ORDER BY scrim_rounds.completed_at DESC
+        ORDER BY scrim_rounds.starts_at DESC
         """,
         (user_id,),
     ).fetchall()
-    conn.close()
+    # Nur Spiele, in denen man wirklich mitgespielt hat: mit Platzierung oder laut Replay in der Lobby
+    epic = conn.execute("SELECT epic_account_id FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+    eid = (epic["epic_account_id"] or "").lower() if epic else ""
+    in_lobby = {r["round_id"] for r in conn.execute(
+        "SELECT round_id FROM round_lobby_players WHERE lower(epic_id) = ?", (eid,))} if eid else set()
+    finalist_games = {r["round_id"] for r in conn.execute(
+        "SELECT round_id, user_ids FROM tournament_qualifications").fetchall() if user_id in json.loads(r["user_ids"])}
     matches = []
     for r in rows:
+        if r["placement"] is None and r["round_id"] not in in_lobby:
+            continue
         credits_won = r["credits_won"] or 0
         matches.append({
-            "roundId": r["round_id"], "mode": r["mode"], "teamSize": r["team_size"],
+            "roundId": r["round_id"], "mode": r["mode"], "teamSize": r["team_size"], "title": round_display_name(r),
+            "qualified": r["round_id"] in finalist_games,
             "region": r["region"], "startsAt": r["starts_at"], "completedAt": r["completed_at"],
             "placement": r["placement"], "creditsWon": credits_won,
             "entryFee": r["entry_fee"], "entryPaid": bool(r["entry_paid"]),
-            "win": credits_won > 0,
+            "win": credits_won > 0 or r["round_id"] in finalist_games,
         })
+    conn.close()
     return jsonify({"matches": matches})
 
 
@@ -13100,6 +13110,7 @@ def api_admin_balance():
         revenue = 0
         admins = tuple(ADMIN_USER_IDS) or ("",)
         for r in conn.execute(f"SELECT plan_key, COUNT(*) AS c FROM user_plans WHERE stripe_session_id IS NOT NULL "
+                              f"AND refunded_at IS NULL "
                               f"AND user_id NOT IN ({','.join('?' * len(admins))}) GROUP BY plan_key", admins):
             price = (PLANS.get(r["plan_key"]) or {}).get("price_cents", 0)
             revenue += price * r["c"]
@@ -13134,7 +13145,9 @@ def api_admin_balance_transactions():
             "LEFT JOIN scrim_rounds r ON CAST(r.id AS TEXT) = t.meta "
             "WHERE t.reason LIKE ? AND (? = '' OR t.credit_type = ?) ORDER BY t.id DESC LIMIT 200",
             (request.args.get("reason") or "%", request.args.get("type") or "", request.args.get("type") or "")).fetchall()
-        return jsonify({"rows": [dict(r) for r in rows]})
+        plans = conn.execute("SELECT p.id, p.plan_key, p.purchased_at, p.refunded_at, u.username FROM user_plans p "
+                             "LEFT JOIN users u ON u.id = p.user_id WHERE p.stripe_session_id IS NOT NULL ORDER BY p.id").fetchall()
+        return jsonify({"rows": [dict(r) for r in rows], "plans": [dict(r) for r in plans]})
     finally:
         conn.close()
 
@@ -13180,6 +13193,19 @@ def api_admin_qualifier_bonus_revoke_early():
             return jsonify({"ok": True, "undone": undone})
         finally:
             conn.close()
+
+
+@app.route("/api/admin/plans/<int:plan_id>/refunded", methods=["POST"])
+@admin_required
+def api_admin_plan_refunded(plan_id):
+    """Plan-Kauf als storniert/erstattet markieren (zählt nicht mehr zu den Einnahmen)."""
+    conn = get_db()
+    try:
+        cur = conn.execute("UPDATE user_plans SET refunded_at = COALESCE(refunded_at, ?) WHERE id = ?", (now_iso(), plan_id))
+        conn.commit()
+        return jsonify({"ok": bool(cur.rowcount)})
+    finally:
+        conn.close()
 
 
 @app.route("/api/admin/replay-reader-check")

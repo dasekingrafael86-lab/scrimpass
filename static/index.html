@@ -2073,7 +2073,10 @@
   .mh-row-label{font-size:10.5px; letter-spacing:.4px; color:var(--text-faint); font-weight:700; margin-bottom:4px;}
   .mh-row-mode-name{font-weight:700; font-size:15px;}
   .mh-row-type{min-width:120px;}
-  .mh-row-type-val{color:#c7b0ff; font-weight:700; font-size:14px;}
+  .mh-row-type-val{color:#c7b0ff; font-weight:700; font-size:14px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;}
+  .mh-place{display:inline-block; padding:4px 10px; border-radius:9px; background:rgba(124,92,255,0.16); border:1px solid rgba(124,92,255,0.35);}
+  .mh-prize{display:inline-block; padding:4px 9px; border-radius:9px; font-size:12.5px; background:rgba(70,224,138,0.14); color:#46e08a; border:1px solid rgba(70,224,138,0.35);}
+  .mh-prize.q{background:rgba(240,180,41,0.14); color:#f0b429; border-color:rgba(240,180,41,0.35);}
   .mh-row-date{min-width:110px;}
   .mh-row-date-val{font-weight:600; font-size:14px;}
   .mh-details-btn{
@@ -4160,7 +4163,7 @@
           <button class="mh-filter-btn active" data-mh-range="all">Gesamt</button>
           <div class="mh-filter-sep"></div>
           <button class="mh-filter-btn active" data-mh-sort="date">Datum <span class="mh-sort-arrow">↓</span></button>
-          <button class="mh-filter-btn" data-mh-sort="entryFee">Einsatz <span class="mh-sort-arrow"></span></button>
+          <button class="mh-filter-btn" data-mh-sort="placement">Platzierung <span class="mh-sort-arrow"></span></button>
           <button class="mh-filter-btn" data-mh-sort="creditsWon">Gewinn <span class="mh-sort-arrow"></span></button>
           <div class="mh-select">
             <select id="mh-filter-teamsize"><option value="">Modus</option></select>
@@ -4860,22 +4863,7 @@
       </div>
 
       <div class="myplan-content">
-        <div class="myplan-layout">
-          <div class="myplan-main" id="myplan-card-slot">
-            <!-- gerendert von renderMyPlan() -->
-          </div>
-          <aside class="myplan-info">
-            <div class="myplan-info-title">ℹ️ Gut zu wissen</div>
-            <ul class="myplan-info-list">
-              <li><span class="myplan-info-icon">🆓</span><span>Ohne Masterclass-Plan gewonnene Tokens kannst du ganz normal im <b>Shop</b> ausgeben.</span></li>
-              <li><span class="myplan-info-icon">🎯</span><span>Schließt du danach einen Masterclass-Plan ab, werden <b>übrig gebliebene Tokens automatisch in Snipes umgewandelt</b> — eine nachträgliche Auszahlung ist nicht möglich.</span></li>
-              <li><span class="myplan-info-icon">💶</span><span>Nur Tokens, die du <b>während eines aktiven Masterclass-Plans</b> gewinnst, sind gegen <b>echtes Geld</b> eintauschbar.</span></li>
-              <li><span class="myplan-info-icon">🏆</span><span><b>Ausnahme Turniere:</b> Turniergewinne kannst du immer auszahlen – auch ohne aktiven Plan.</span></li>
-            </ul>
-          </aside>
-        </div>
-
-        <h3 class="section-title display" id="myplan-pricing" style="margin-top:44px;">Masterclass-Angebote</h3>
+        <h3 class="section-title display" id="myplan-pricing" style="margin-top:6px;">Masterclass-Angebote</h3>
         <p class="section-sub">Einmalig freischalten — je größer das Angebot, desto länger dein Zugriff und desto mehr Tokens gibt's obendrauf.</p>
 
         <div class="pricing-grid">
@@ -4924,6 +4912,23 @@
             <button class="plan-cta" data-offer="Großes Angebot" data-grant="10">Angebot wählen</button>
           </div>
         </div>
+
+        <div class="myplan-layout" style="margin-top:40px;">
+          <div class="myplan-main" id="myplan-card-slot">
+            <!-- gerendert von renderMyPlan() -->
+          </div>
+          <aside class="myplan-info">
+            <div class="myplan-info-title">ℹ️ Gut zu wissen</div>
+            <ul class="myplan-info-list">
+              <li><span class="myplan-info-icon">🆓</span><span>Ohne Masterclass-Plan gewonnene Tokens kannst du ganz normal im <b>Shop</b> ausgeben.</span></li>
+              <li><span class="myplan-info-icon">🎯</span><span>Schließt du danach einen Masterclass-Plan ab, werden <b>übrig gebliebene Tokens automatisch in Snipes umgewandelt</b> — eine nachträgliche Auszahlung ist nicht möglich.</span></li>
+              <li><span class="myplan-info-icon">💶</span><span>Nur Tokens, die du <b>während eines aktiven Masterclass-Plans</b> gewinnst, sind gegen <b>echtes Geld</b> eintauschbar.</span></li>
+              <li><span class="myplan-info-icon">🏆</span><span><b>Ausnahme Turniere:</b> Turniergewinne kannst du immer auszahlen – auch ohne aktiven Plan.</span></li>
+            </ul>
+          </aside>
+        </div>
+
+
       </div>
     </section>
 
@@ -8451,9 +8456,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function matchHistoryFiltered(){
     const now = Date.now();
     const startOfToday = new Date(); startOfToday.setHours(0,0,0,0);
-    const startOfWeek = new Date(startOfToday); startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
+    const startOfWeek = new Date(startOfToday); startOfWeek.setDate(startOfWeek.getDate() - ((startOfWeek.getDay() + 6) % 7));   // ab Montag
     return matchHistoryRaw.filter(m => {
-      const at = new Date((m.completedAt || m.startsAt).replace(' ', 'T') + 'Z');
+      const at = new Date(m.startsAt.replace(' ', 'T') + 'Z');          // Spielzeit, nicht Auswertungszeit
       if(mhState.range === 'today' && at < startOfToday) return false;
       if(mhState.range === 'week' && at < startOfWeek) return false;
       if(mhState.teamSize && String(m.teamSize) !== mhState.teamSize) return false;
@@ -8461,8 +8466,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }).sort((a, b) => {
       let av, bv;
       if(mhState.sortKey === 'date'){
-        av = new Date((a.completedAt || a.startsAt).replace(' ', 'T') + 'Z').getTime();
-        bv = new Date((b.completedAt || b.startsAt).replace(' ', 'T') + 'Z').getTime();
+        av = new Date(a.startsAt.replace(' ', 'T') + 'Z').getTime() + (a.roundId / 1e6);
+        bv = new Date(b.startsAt.replace(' ', 'T') + 'Z').getTime() + (b.roundId / 1e6);
+      } else if(mhState.sortKey === 'placement'){
+        av = a.placement || 999; bv = b.placement || 999;        // ohne Platz ans Ende
+        return mhState.sortDir === 'asc' ? av - bv : bv - av;
       } else {
         av = a[mhState.sortKey] || 0;
         bv = b[mhState.sortKey] || 0;
@@ -8486,19 +8494,19 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return;
     }
     list.innerHTML = filtered.map(m => {
-      const at = new Date((m.completedAt || m.startsAt).replace(' ', 'T') + 'Z');
+      const at = new Date(m.startsAt.replace(' ', 'T') + 'Z');
       const dateLabel = at.toLocaleDateString(UI_LOCALE, {day:'numeric', month:'short', year:'numeric'});
-      const placementLabel = m.placement ? `Platz ${m.placement}` : 'Unbekannt';
+      const placementLabel = m.placement ? `Platz ${m.placement}` : t('nicht gewertet');
       return `
       <div class="mh-row ${m.win ? 'win' : 'loss'}">
         <div class="mh-row-icon">${m.win ? '🏆' : '✕'}</div>
         <div class="mh-row-mode">
           <div class="mh-row-label">SPIELMODUS</div>
-          <div class="mh-row-mode-name">${escapeHtml(m.mode)} — Runde ${m.roundId}</div>
+          <div class="mh-row-mode-name">${escapeHtml(m.title || m.mode)}</div>
         </div>
         <div class="mh-row-type">
           <div class="mh-row-label">PLATZIERUNG</div>
-          <div class="mh-row-type-val">${placementLabel}</div>
+          <div class="mh-row-type-val"><span class="mh-place">${placementLabel}</span>${m.creditsWon > 0 ? `<span class="mh-prize">+${m.creditsWon} Tokens</span>` : ''}${m.qualified ? `<span class="mh-prize q">🎟️ ${t('Finale')}</span>` : ''}</div>
         </div>
         <div class="mh-row-date">
           <div class="mh-row-label">DATUM</div>
@@ -8530,7 +8538,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         mhState.sortDir = mhState.sortDir === 'asc' ? 'desc' : 'asc';
       } else {
         mhState.sortKey = btn.dataset.mhSort;
-        mhState.sortDir = 'desc';
+        mhState.sortDir = btn.dataset.mhSort === 'placement' ? 'asc' : 'desc';
       }
       document.querySelectorAll('[data-mh-sort]').forEach(b => {
         b.classList.toggle('active', b === btn);
