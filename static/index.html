@@ -2465,6 +2465,11 @@
 
 
   /* ---------- Free-Scrims-Hinweis (gleicher Stil wie das Willkommensangebot) ---------- */
+  .elm-platforms{display:grid; grid-template-columns:repeat(4,1fr); gap:6px;}
+  .elm-platforms button{padding:9px 6px; border-radius:10px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.03);
+    color:var(--text-dim); font-weight:700; font-size:12.5px; cursor:pointer;}
+  .elm-platforms button.on{border-color:rgba(124,92,255,0.75); background:rgba(124,92,255,0.2); color:var(--text);}
+  .mdc-masked.plain{font-family:'Space Grotesk', monospace; letter-spacing:3px; font-size:30px; color:var(--text); user-select:all;}
   .sc-list{display:flex; flex-direction:column; gap:8px; margin:14px 0 12px; text-align:left;}
   .sc-row{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; border:1px solid var(--border-strong);
     background:rgba(255,255,255,0.03);}
@@ -5337,6 +5342,17 @@
         <label class="field-label" for="epic-link-name">DEIN FORTNITE-NAME (EPIC-ANZEIGENAME)</label>
         <input class="field-input" id="epic-link-name" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Genau so, wie er in Fortnite oben rechts steht">
       </div>
+      <div class="elm-field">
+        <label class="field-label">WORAUF SPIELST DU?</label>
+        <div class="elm-platforms" id="epic-link-platform">
+          <button type="button" data-pf="pc">🖥️ PC</button><button type="button" data-pf="playstation">🎮 PlayStation</button>
+          <button type="button" data-pf="xbox">🎮 Xbox</button><button type="button" data-pf="switch">🕹️ Switch</button>
+        </div>
+      </div>
+      <div class="elm-field" id="epic-link-console-wrap" hidden>
+        <label class="field-label" for="epic-link-console">DEIN PLAYSTATION-/XBOX-NAME (OPTIONAL)</label>
+        <input class="field-input" id="epic-link-console" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Falls er anders ist als dein Epic-Name">
+      </div>
     </div>
     <div class="elm-howto">
       <div class="elm-howto-step"><span class="elm-howto-no">1</span><span>Namen eintragen – genau wie in Fortnite (Groß-/Kleinschreibung egal).</span></div>
@@ -7747,7 +7763,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? new Date(m.matchCodeStart.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : '';
     card.classList.toggle('qualified', !!m.matchCodeQualified);
     document.getElementById('matchdetail-code-icon').textContent = m.matchCode ? '🔑' : m.matchCodeQualified ? '🏆' : '🔒';
-    if(m.matchCode){
+    const consolePlayer = ['playstation', 'xbox', 'switch'].includes(myPlatform);
+    value.classList.toggle('plain', !!(m.matchCode && consolePlayer));
+    if(m.matchCode && consolePlayer){
+      // Konsole: kein Kopieren in Fortnite möglich -- Code direkt zum Abschreiben zeigen
+      state.textContent = '● ' + t('Freigegeben');
+      value.textContent = m.matchCode;
+      copy.textContent = '📋 Code kopieren';
+      copy.classList.remove('done');
+    } else if(m.matchCode){
       state.textContent = '● Freigegeben';
       value.textContent = '•'.repeat(Math.min(14, Math.max(8, m.matchCode.length)));
       copy.textContent = '📋 Code kopieren';
@@ -9277,6 +9301,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     closeEpicLinkModal();
     openSupportModal(epicLinkSupportContext);
   });
+  // Plattform (für den Code im Klartext auf Konsole) + optionaler Konsolen-Name
+  let epicLinkPlatform = null;
+  function setEpicLinkPlatform(pf){
+    epicLinkPlatform = pf || null;
+    document.querySelectorAll('#epic-link-platform [data-pf]').forEach(b => b.classList.toggle('on', b.dataset.pf === pf));
+    document.getElementById('epic-link-console-wrap').hidden = !pf || pf === 'pc';
+  }
+  document.querySelectorAll('#epic-link-platform [data-pf]').forEach(b => b.addEventListener('click', () => setEpicLinkPlatform(b.dataset.pf)));
   document.getElementById('epic-link-submit').addEventListener('click', async () => {
     const nameEl = document.getElementById('epic-link-name');
     const idEl = document.getElementById('epic-link-id');
@@ -9294,7 +9326,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const res = await fetch('/api/epic/manual-link', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({accountId, displayName}),
+        body: JSON.stringify({accountId, displayName, platform: epicLinkPlatform,
+                              consoleName: (document.getElementById('epic-link-console').value || '').trim()}),
       });
       const data = await res.json().catch(() => ({}));
       if(!res.ok){
@@ -9760,6 +9793,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
   // ---------- Profil (Anzeigename, echt über Backend) ----------
   let currentUserId = null;
+  let myIsStreamer = false;
+  let myPlatform = null;
   let currentUsername = 'Player';
 
   function applyUsername(name){
@@ -9835,6 +9870,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const data = await res.json();
       currentUserId = data.userId;
       currentUsername = data.username;
+      myIsStreamer = !!data.isStreamer;
+      myPlatform = data.platform || null;
+      if(typeof setEpicLinkPlatform === 'function') try { setEpicLinkPlatform(myPlatform);
+        document.getElementById('epic-link-console').value = data.consoleName || ''; } catch(e){}
       applyUsername(currentUsername);
       applyEmail(data.email);
       applyCredits(data.credits);
@@ -11637,6 +11676,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('sc-all').addEventListener('click', () => { closeScrims(); showView('matches'); });
   async function showScrimsPopup(){
     if(new URLSearchParams(location.search).get('round')) return;     // direkt auf eine Runde verlinkt: nicht stören
+    if(myIsStreamer) return;                                           // stört im Stream
     let list;
     try { list = (await (await fetch('/api/matches?status=open')).json()).matches || []; } catch(e){ return; }
     const open = list.filter(m => !m.tournament && m.status === 'open' && !m.registrationClosed && !m.registrationNotOpen

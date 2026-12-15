@@ -2159,6 +2159,13 @@ def init_db():
         )
         """
     )
+    for stmt in ("ALTER TABLE epic_connections ADD COLUMN platform TEXT",
+                 "ALTER TABLE epic_connections ADD COLUMN console_name TEXT",
+                 "ALTER TABLE users ADD COLUMN is_streamer INTEGER NOT NULL DEFAULT 0"):
+        try:
+            conn.execute(stmt)
+        except sqlite3.OperationalError:
+            pass
     try:
         conn.execute("ALTER TABLE round_lobby_players ADD COLUMN platform TEXT")
     except sqlite3.OperationalError:
@@ -3832,7 +3839,7 @@ def absent_name_only_members(conn, round_row, epic, similar=None):
         "SELECT user_id FROM epic_name_suggestions WHERE round_id = ? AND status = 'open'", (round_row["id"],))}
     teams = {}
     for r in conn.execute(
-            "SELECT sp.user_id, sp.team_id, ec.epic_account_id, ec.display_name, u.username FROM scrim_participants sp "
+            "SELECT sp.user_id, sp.team_id, ec.epic_account_id, ec.display_name, ec.console_name, u.username FROM scrim_participants sp "
             "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id JOIN users u ON u.id = sp.user_id "
             "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.team_id IS NOT NULL", (round_row["id"],)):
         teams.setdefault(r["team_id"], []).append(r)
@@ -3855,7 +3862,8 @@ def absent_name_only_members(conn, round_row, epic, similar=None):
             eid = (m["epic_account_id"] or "").lower()
             if EPIC_ID_RE.match(eid) and eid in ids:
                 continue
-            if m["user_id"] in pending or (m["display_name"] and epic_name_key(m["display_name"]) in names):
+            if m["user_id"] in pending or (m["display_name"] and epic_name_key(m["display_name"]) in names) \
+                    or (m["console_name"] and epic_name_key(m["console_name"]) in names):
                 continue
             # Name nur anders/veraltet eingetragen ("LLethal7" vs. "sunny_LLethal7"): der tatsächliche
             # Mitspieler hat einen deutlich ähnlichen Namen und gehört keinem anderen Angemeldeten.
@@ -3907,6 +3915,29 @@ def adopt_similar_names(conn, round_row):
                               f"gespielt hat der Konsolen-Account „{name}“ mit seinem Mate. Automatisch zugeordnet – "
                               f"bei Zweifeln unter „Epic-Verknüpfungen“ prüfen.", link=f"round:{round_row['id']}")
     return done
+
+
+def is_streamer(conn, user_id):
+    if not user_id:
+        return False
+    r = conn.execute("SELECT is_streamer FROM users WHERE id = ?", (user_id,)).fetchone()
+    return bool(r and r["is_streamer"])
+
+
+def platform_group(code):
+    """Replay-Plattformcode -> 'pc' | 'playstation' | 'xbox' | 'switch' | 'mobile' | None."""
+    c = (code or "").upper()
+    if c in ("WIN", "MAC", "PC"):
+        return "pc"
+    if c in ("PS4", "PS5", "PSN", "PLAYSTATION"):
+        return "playstation"
+    if c in ("XBL", "XB1", "XSX", "XBOXONE", "XBOX"):
+        return "xbox"
+    if c in ("SWT", "SWITCH", "SW2"):
+        return "switch"
+    if c in ("IOS", "AND", "ANDROID", "MOBILE"):
+        return "mobile"
+    return None
 
 
 CONSOLE_PLATFORMS = {"PS4", "PS5", "PSN", "XBL", "XB1", "XSX", "XBOXONE", "SWT", "SWITCH", "SW2"}
@@ -5432,6 +5463,9 @@ def api_epic_manual_link():
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
     display_name = " ".join(str(data.get("displayName") or "").split())
+    platform = str(data.get("platform") or "").strip().lower()
+    platform = platform if platform in ("pc", "playstation", "xbox", "switch", "mobile") else None
+    console_name = " ".join(str(data.get("consoleName") or "").split())[:32] or None
     if not 3 <= len(display_name) <= 32:
         return jsonify({"error": "Bitte gib deinen Epic-Anzeigenamen an – so, wie er in Fortnite angezeigt wird (3 bis 32 Zeichen).",
                         "code": "epic_name_invalid"}), 400
@@ -5445,6 +5479,10 @@ def api_epic_manual_link():
         account_id = new_pending_epic_id()
     conn = get_db()
     outcome = link_epic_account(conn, user_id, account_id, display_name, verified=False)
+    if outcome in ("linked", "unchanged") and (platform or "consoleName" in data):
+        conn.execute("UPDATE epic_connections SET platform = COALESCE(?, platform), console_name = ? WHERE user_id = ?",
+                     (platform, console_name if platform != "pc" else None, user_id))
+        conn.commit()
     if outcome == "linked":
         # Neuer bzw. korrigierter Name: offene Spiele neu abgleichen und schon gewertete Turnierspiele
         # der letzten Tage neu werten (Leaderboard, Finalplätze) -- auch Tage später.
@@ -5769,9 +5807,14 @@ def api_profile():
     welcome_row = conn.execute("SELECT welcome_credits, welcome_frozen FROM users WHERE id = ?", (user_id,)).fetchone()
     welcome_plan_rounds = min(count_welcome_plan_rounds(conn, user_id), WELCOME_PLAN_ROUNDS_NEEDED)
     google_row = conn.execute("SELECT email FROM google_connections WHERE user_id = ?", (user_id,)).fetchone()
+    epic_row = conn.execute("SELECT platform, console_name FROM epic_connections WHERE user_id = ?", (user_id,)).fetchone()
+    streamer = is_streamer(conn, user_id)
     conn.commit()
     conn.close()
     return jsonify({
+        "isStreamer": streamer,
+        "platform": epic_row["platform"] if epic_row else None,
+        "consoleName": epic_row["console_name"] if epic_row else None,
         "userId": user_id,
         "username": username,
         "credits": credits,
@@ -8370,6 +8413,15 @@ def api_client_matches():
         """,
         (user_id,),
     ).fetchall()
+    if is_streamer(conn, user_id):
+        # Streamer: sein Client verfolgt jedes offene Turnierspiel der nächsten Stunden, auch ohne
+        # Anmeldung -- sein Zuschauer-Replay bis zum Matchende wertet das ganze Spiel.
+        have = {r["id"] for r in rows}
+        soon = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+        extra = conn.execute(
+            "SELECT scrim_rounds.*, NULL AS checked_in_at, NULL AS placement, 0 AS auto_reported FROM scrim_rounds "
+            "WHERE status = 'open' AND tournament_id IS NOT NULL AND starts_at <= ? ORDER BY starts_at", (soon,)).fetchall()
+        rows = list(rows) + [r for r in extra if r["id"] not in have]
     conn.close()
     return jsonify({"matches": [
         {
@@ -8404,6 +8456,9 @@ def api_client_activate(round_id):
         "SELECT checked_in_at FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
         (round_id, user_id),
     ).fetchone()
+    if not participant and is_streamer(conn, user_id) and round_row["tournament_id"]:
+        conn.close()
+        return jsonify({"ok": True, "streamer": True})          # Streamer: nur zuschauen + Replay
     if not participant:
         conn.close()
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
@@ -8858,6 +8913,11 @@ def record_lobby_players(conn, round_row, players, source):
     if source == "replay":
         conn.execute("UPDATE scrim_rounds SET lobby_roster_replays = lobby_roster_replays + 1 WHERE id = ?",
                      (round_row["id"],))
+        # Plattform laut Replay ins Profil übernehmen (z. B. für den Code im Klartext auf Konsole)
+        for r in rows:
+            grp = platform_group(r[6])
+            if grp:
+                conn.execute("UPDATE epic_connections SET platform = ? WHERE lower(epic_account_id) = ?", (grp, r[1]))
     match_lobby_names(conn, round_row["id"])
     return True
 
@@ -8916,7 +8976,7 @@ def match_lobby_names(conn, round_id):
         return
     full = bool(rnd["lobby_roster_replays"])
     links = conn.execute(
-        "SELECT sp.user_id, sp.epic_unmatched, ec.epic_account_id, ec.display_name, ec.verified_at "
+        "SELECT sp.user_id, sp.epic_unmatched, ec.epic_account_id, ec.display_name, ec.verified_at, ec.console_name "
         "FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
         "WHERE sp.round_id = ? AND sp.status = 'accepted'", (round_id,)).fetchall()
 
@@ -8952,6 +9012,13 @@ def match_lobby_names(conn, round_id):
         free = {i: n for i, n in roster.items() if i not in taken}
         key = epic_name_key(entered)
         exact = [i for i, n in free.items() if epic_name_key(n) == key]
+        if not exact and l["console_name"]:
+            # zweiter Name (PlayStation/Xbox): genau dieser Name in der Lobby -> dieses Konto
+            ckey = epic_name_key(l["console_name"])
+            cexact = [i for i, n in free.items() if epic_name_key(n) == ckey]
+            if len(cexact) == 1 and fill_epic_account_id(conn, uid, cexact[0], free[cexact[0]], "lobby"):
+                taken.add(cexact[0])
+                continue
         if exact:
             if len(exact) == 1 and len(claims.get(key, [])) == 1:
                 if fill_epic_account_id(conn, uid, exact[0], free[exact[0]], "lobby"):
@@ -9822,7 +9889,8 @@ def api_client_session(round_id):
         if not round_row:
             return jsonify({"error": "Runde nicht gefunden oder bereits abgeschlossen."}), 404
         if not conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
-                            (round_row["id"], user_id)).fetchone():
+                            (round_row["id"], user_id)).fetchone() \
+                and not (is_streamer(conn, user_id) and round_row["tournament_id"]):
             return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
         lo, hi = replay_upload_window(conn, round_row)
         now = datetime.now(timezone.utc)
@@ -10033,7 +10101,7 @@ def api_client_upload_replay(round_id):
         "SELECT * FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
         (round_id, user_id),
     ).fetchone()
-    if not participant:
+    if not participant and not (is_streamer(conn, user_id) and round_row["tournament_id"]):
         conn.close()
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
 
@@ -11125,7 +11193,8 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         if foreign:
             app.logger.warning("Replay für Runde #%s nicht übernommen: %s", round_id, foreign)
             return "no_match_found", foreign
-    trusted = uploader_user_id in ADMIN_USER_IDS     # Admin-Upload (z. B. eigenes Zuschauer-Replay)
+    # Admin oder Streamer (schaut jedes Spiel bis zum Ende zu): Replay zählt immer
+    trusted = uploader_user_id in ADMIN_USER_IDS or is_streamer(conn, uploader_user_id)
     if by_session is None and round_row and not trusted and overflow_possible(conn, round_row) \
             and isinstance(parsed.get("eliminations"), list):
         # Offener Qualifier: Ein Replay ohne Lobby-Kennung kann genauso gut aus einer
@@ -12927,6 +12996,22 @@ def api_admin_epic_assign():
             return jsonify({"ok": True})
         finally:
             conn.close()
+
+
+@app.route("/api/admin/users/streamer", methods=["POST"])
+@admin_required
+def api_admin_set_streamer():
+    """Streamer markieren ({"username", "on"}): kein Werbe-Popup, sein Client verfolgt jedes
+    Turnierspiel, sein Zuschauer-Replay zählt wie ein Admin-Upload."""
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        cur = conn.execute("UPDATE users SET is_streamer = ? WHERE username = ? COLLATE NOCASE",
+                           (1 if data.get("on", True) else 0, (data.get("username") or "").strip()))
+        conn.commit()
+        return jsonify({"ok": bool(cur.rowcount)})
+    finally:
+        conn.close()
 
 
 @app.route("/api/admin/replay-reader-check")

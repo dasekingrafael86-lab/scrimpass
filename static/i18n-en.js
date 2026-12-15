@@ -1778,7 +1778,8 @@ window.SP_I18N_EN = {
 "Trio-Scrim": "Trio scrim",
 "Solo-Scrim": "Solo scrim",
 "0 Tokens": "0 tokens",
-"Dabei": "Joined"
+"Dabei": "Joined",
+"Freigegeben": "Released"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

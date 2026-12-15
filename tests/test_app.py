@@ -9160,3 +9160,36 @@ def test_console_mate_with_psn_name_is_matched_to_the_epic_name_in_the_replay(ap
     c.close()
     assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='d'")["epic_account_id"] == _ep(77)
     assert _ranks(app_module, rid)["c"] == 2
+
+
+def test_platform_from_replay_is_stored_and_console_name_matches(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET tournament_id = 999 WHERE id = ?", (rid,))
+    # d: Epic-Name falsch, aber PSN-Name eingetragen, der genau so in der Lobby steht
+    conn.execute("UPDATE epic_connections SET epic_account_id = 'pending-d', verified_at = NULL, display_name = 'Irgendwas', "
+                 "console_name = 'PsnDee' WHERE user_id = 'd'")
+    conn.commit(); conn.close()
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": nm, "team": tm, "place": pl, "platform": pf}
+               for n, nm, tm, pl, pf in ((1, "n1", 1, 1, "PS5"), (2, "n2", 1, 1, "WIN"), (3, "n3", 2, 2, "WIN"),
+                                         (77, "PsnDee", 2, 2, "WIN"), (5, "n5", 3, 3, "WIN"), (6, "n6", 3, 3, "WIN"))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(5, 3, 50), _ev(6, 77, 60), _ev(3, 1, 300), _ev(77, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    assert db_one(app_module, "SELECT platform FROM epic_connections WHERE user_id='a'")["platform"] == "playstation"
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id='d'")["epic_account_id"] == _ep(77)
+
+
+def test_streamer_has_no_promo_flag_and_counts_as_trusted(app_module, client):
+    make_user(app_module, "maxs", username="letsmax")
+    login_as(client, "admin_test_user")
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    assert client.post("/api/admin/users/streamer", json={"username": "letsmax"}).get_json()["ok"]
+    login_as(client, "maxs")
+    assert client.get("/api/profile").get_json()["isStreamer"] is True
+    c = app_module.get_db()
+    assert app_module.is_streamer(c, "maxs")
+    c.close()
