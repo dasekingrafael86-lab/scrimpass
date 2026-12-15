@@ -2864,6 +2864,8 @@ def maybe_grant_welcome(conn, user_id):
 
 
 QUALIFIER_BONUS = 2
+# Die Teilnahme-Prämie gilt ab Quali-Tag 3. Für frühere Spiele bekommen sie nur die Finalisten.
+QUALIFIER_BONUS_FROM = "2026-12-15 00:00:00"
 
 
 def grant_qualifier_bonus(conn, game):
@@ -2877,13 +2879,18 @@ def grant_qualifier_bonus(conn, game):
         return 0
     roster = {(r["epic_id"] or "").lower() for r in conn.execute(
         "SELECT epic_id FROM round_lobby_players WHERE round_id = ? AND source = 'replay'", (game["id"],))}
+    only = None
+    if game["starts_at"] < QUALIFIER_BONUS_FROM:
+        only = set()
+        for q in conn.execute("SELECT user_ids FROM tournament_qualifications"):
+            only.update(json.loads(q["user_ids"]))
     given = 0
     for p in conn.execute(
             "SELECT sp.user_id, sp.placement, ec.epic_account_id FROM scrim_participants sp "
             "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
             "WHERE sp.round_id = ? AND sp.status = 'accepted'", (game["id"],)).fetchall():
         played = p["placement"] is not None or (p["epic_account_id"] or "").lower() in roster
-        if not played or p["user_id"] in ADMIN_USER_IDS:
+        if not played or p["user_id"] in ADMIN_USER_IDS or (only is not None and p["user_id"] not in only):
             continue
         cur = conn.execute("UPDATE users SET qualifier_bonus_at = ? WHERE id = ? AND qualifier_bonus_at IS NULL",
                            (now_iso(), p["user_id"]))
@@ -13091,7 +13098,9 @@ def api_admin_balance():
             "SELECT status, COUNT(*) AS c, COALESCE(SUM(amount_cents),0) AS s FROM payout_requests GROUP BY status")}
         plans = []
         revenue = 0
-        for r in conn.execute("SELECT plan_key, COUNT(*) AS c FROM user_plans WHERE stripe_session_id IS NOT NULL GROUP BY plan_key"):
+        admins = tuple(ADMIN_USER_IDS) or ("",)
+        for r in conn.execute(f"SELECT plan_key, COUNT(*) AS c FROM user_plans WHERE stripe_session_id IS NOT NULL "
+                              f"AND user_id NOT IN ({','.join('?' * len(admins))}) GROUP BY plan_key", admins):
             price = (PLANS.get(r["plan_key"]) or {}).get("price_cents", 0)
             revenue += price * r["c"]
             plans.append({"plan": r["plan_key"], "count": r["c"], "cents": price * r["c"]})
@@ -13128,6 +13137,49 @@ def api_admin_balance_transactions():
         return jsonify({"rows": [dict(r) for r in rows]})
     finally:
         conn.close()
+
+
+@app.route("/api/admin/qualifier-bonus/revoke-early", methods=["POST"])
+@admin_required
+def api_admin_qualifier_bonus_revoke_early():
+    """Korrektur: Die Quali-Prämie für Spiele vor QUALIFIER_BONUS_FROM war nur für Finalisten gedacht.
+    Allen anderen werden die 2 Tokens wieder abgezogen (höchstens so viel, wie noch da ist); sie
+    bekommen sie beim nächsten Quali-Spiel. Die ursprüngliche Benachrichtigung wird entfernt; wer
+    sie schon gelesen hatte, bekommt eine kurze Korrektur."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            finalists = set()
+            for q in conn.execute("SELECT user_ids FROM tournament_qualifications"):
+                finalists.update(json.loads(q["user_ids"]))
+            rows = conn.execute(
+                "SELECT t.user_id, t.amount FROM credit_transactions t JOIN scrim_rounds r ON CAST(r.id AS TEXT) = t.meta "
+                "WHERE t.reason = 'qualifier_bonus' AND r.starts_at < ?", (QUALIFIER_BONUS_FROM,)).fetchall()
+            undone = 0
+            for r in rows:
+                uid = r["user_id"]
+                if uid in finalists or conn.execute(
+                        "SELECT 1 FROM credit_transactions WHERE user_id = ? AND reason = 'qualifier_bonus_undo'", (uid,)).fetchone():
+                    continue
+                have = get_credits(conn, uid)
+                take = min(r["amount"], max(have, 0))
+                if take:
+                    add_credits(conn, uid, -take, "qualifier_bonus_undo", None)
+                else:
+                    conn.execute("INSERT INTO credit_transactions (user_id, amount, reason, meta, credit_type) "
+                                 "VALUES (?, 0, 'qualifier_bonus_undo', NULL, 'paid')", (uid,))
+                conn.execute("UPDATE users SET qualifier_bonus_at = NULL WHERE id = ?", (uid,))
+                seen = conn.execute("SELECT 1 FROM notifications WHERE user_id = ? AND title LIKE '%für deine Quali-Teilnahme' "
+                                    "AND read_at IS NOT NULL", (uid,)).fetchone()
+                conn.execute("DELETE FROM notifications WHERE user_id = ? AND title LIKE '%für deine Quali-Teilnahme'", (uid,))
+                if seen:
+                    create_notification(conn, uid, "welcome", "Korrektur: Quali-Prämie",
+                                        "Die 2 Tokens gibt es ab deinem nächsten Quali-Spiel – sorry für das Versehen.")
+                undone += 1
+            conn.commit()
+            return jsonify({"ok": True, "undone": undone})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/replay-reader-check")

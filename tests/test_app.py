@@ -9080,6 +9080,7 @@ def test_qualifier_bonus_is_paid_once_to_everyone_who_played(app_module, client)
     tid = conn.execute("INSERT INTO tournaments (title, format, prize_json, placement_json, games) VALUES ('Q', 'qualifier', '{}', '{}', 1)").lastrowid
     conn.execute("UPDATE scrim_rounds SET tournament_id = ?, game_no = 1 WHERE id = ?", (tid, rid))
     conn.commit(); conn.close()
+    app_module.QUALIFIER_BONUS_FROM = "2000-01-01 00:00:00"        # Prämie für alle Teilnehmer
     app_module.ADMIN_USER_IDS.add("admin_test_user")
     players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
                for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2))]     # T3 (e, f) war nicht dabei
@@ -9209,3 +9210,24 @@ def test_support_reply_archives_and_later_reply_is_an_addendum(app_module, clien
     row = db_one(app_module, "SELECT reply FROM support_messages WHERE id = ?", mid)
     assert "Erste Antwort" in row["reply"] and "Ergänzung" in row["reply"] and "Noch was" in row["reply"]
     assert client.get("/api/admin/balance").status_code == 200
+
+
+
+def test_qualifier_bonus_before_cutoff_only_for_finalists(app_module, client):
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    tid = conn.execute("INSERT INTO tournaments (title, format, prize_json, placement_json, games) VALUES ('Q', 'qualifier', '{}', '{}', 1)").lastrowid
+    conn.execute("UPDATE scrim_rounds SET tournament_id = ?, game_no = 1 WHERE id = ?", (tid, rid))
+    conn.execute("INSERT INTO tournament_qualifications (qualifier_id, round_id, game_no, entrant, user_ids, place, created_at) "
+                 "VALUES (?, ?, 1, 't1', '[\"a\", \"b\"]', 1, ?)", (tid, rid, iso(timedelta(0))))
+    conn.commit(); conn.close()
+    app_module.QUALIFIER_BONUS_FROM = "2999-01-01 00:00:00"        # Spiel liegt vor dem Stichtag
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2))]
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", {"ownPlacement": None, "totalPlayers": None,
+                                       "lobbyPlayers": players, "eliminations": [_ev(3, 1, 300), _ev(4, 2, 310)]})
+    g = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+    assert app_module.grant_qualifier_bonus(c, g) == 2               # nur a und b (Finalisten)
+    c.close()

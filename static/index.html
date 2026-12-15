@@ -11632,7 +11632,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(!wlState) await loadWelcome(false);
     if(wlState){ renderWelcome(wlState); wlOverlay.classList.add('open'); }
   }
-  document.getElementById('wl-card-btn').addEventListener('click', openWelcomeOffer);
+  document.getElementById('wl-card-btn').addEventListener('click', ev => { ev.stopPropagation(); openWelcomeOffer(); });
+  // Die ganze Karte öffnet das Freunde-Fenster (auch nachdem der Bonus schon gutgeschrieben ist)
+  document.getElementById('wl-card').addEventListener('click', openWelcomeOffer);
+  document.getElementById('wl-card').style.cursor = 'pointer';
 
   function renderWelcome(d){
     document.getElementById('wl-bonus').textContent = d.bonus;
@@ -11658,12 +11661,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       title.textContent = d.frozen ? `🔒 ${d.frozen} Tokens eingefroren` : `🎁 ${d.welcomeCredits} Willkommens-Tokens`;
       sub.textContent = `Plan-Runden: ${d.planRounds}/${d.planRoundsNeeded} — danach wird alles auszahlbar`;
       fill.style.width = (d.planRounds / d.planRoundsNeeded * 100) + '%';
-      btn.hidden = true;
+      btn.hidden = false;
     } else {
       title.textContent = `🎁 Willkommensbonus erhalten`;
       sub.textContent = `${d.bonus} Tokens gutgeschrieben – frei verwendbar.`;
       fill.style.width = '100%';
-      btn.hidden = true;
+      btn.hidden = false;
     }
   }
 
