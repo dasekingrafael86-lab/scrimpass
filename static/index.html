@@ -6067,6 +6067,26 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
     }
   }
   setInterval(pollLivePlayerCounts, 8000);
+  // Turnier: der Code soll bei allen praktisch gleichzeitig erscheinen. Alle 3 s nur den
+  // Stand der Code-Karte abfragen (leicht für den Server) -- ändert er sich, die Seite neu laden.
+  let codePollBusy = false;
+  const codeSig = c => JSON.stringify([c.matchCode || null, c.matchCodeAt || null, c.matchCodeGame || null,
+    !!c.matchCodeQualified, !!c.matchCodeTeamIncomplete, !!c.matchCodeIdle, !!c.matchCodeWaiting, !!c.matchCodePending]);
+  async function pollMatchCode(){
+    const m = lastMatchDetail;
+    if(document.hidden || codePollBusy || !m || !m.tournament || !m.joined || currentMatchDetailId == null) return;
+    if(!document.getElementById('view-matchdetail').classList.contains('active')) return;
+    codePollBusy = true;
+    try {
+      const rid = currentMatchDetailId;
+      const res = await fetch(`/api/matches/${rid}/code`, {cache: 'no-store'});
+      if(res.ok && rid === currentMatchDetailId){
+        const c = await res.json();
+        if(codeSig(c) !== codeSig(lastMatchDetail || {})) await refreshMatchDetail();
+      }
+    } catch(e){} finally { codePollBusy = false; }
+  }
+  setInterval(pollMatchCode, 3000);
   setInterval(() => { if(!document.hidden) refreshTournamentTabSilently(); }, 5000);
 
   document.querySelectorAll('[data-matches-status]').forEach(btn => {

@@ -7185,6 +7185,29 @@ def api_matches():
     return jsonify({"matches": matches})
 
 
+@app.route("/api/matches/<int:round_id>/code")
+@optional_login
+def api_match_code_state(round_id):
+    """Nur der Stand der Code-Karte (für die schnelle Abfrage alle paar Sekunden, wenn ein
+    Code fällig ist) -- ohne Leaderboard & Co., damit viele gleichzeitige Spieler den Code
+    praktisch gleichzeitig sehen, ohne den Server zu belasten."""
+    user_id = session.get("user_id")
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not row:
+            return jsonify({"error": "Runde nicht gefunden."}), 404
+        part = conn.execute("SELECT status FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                            (round_id, user_id)).fetchone() \
+            if user_id else None
+        out = match_code_view(conn, row, bool(part) and part["status"] == "accepted", user_id=user_id)
+    finally:
+        conn.close()
+    resp = jsonify(out)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.route("/api/matches/<int:round_id>")
 @optional_login
 def api_match_detail_player(round_id):
@@ -11014,7 +11037,7 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
         return
     try:
         result = subprocess.run(
-            [NODE_BIN, str(REPLAY_PARSER_SCRIPT), str(replay_path)],
+            NICE + [NODE_BIN, str(REPLAY_PARSER_SCRIPT), str(replay_path)],
             capture_output=True, text=True, timeout=180,
         )
     except (subprocess.TimeoutExpired, OSError) as e:
@@ -11068,6 +11091,9 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
 
 
 REPLAY_PLAYERS_TIMEOUT = 60
+# Replays mit niedriger Priorität auslesen: Seitenaufrufe (z. B. alle holen gerade den Code)
+# haben immer Vorrang vor der Auswertung im Hintergrund.
+NICE = ["nice", "-n", "15"] if shutil.which("nice") else []
 # Speichergrenze für den Node-Prozess (MB): lieber bricht das Auslesen ab, als dass
 # es dem Server den Arbeitsspeicher nimmt.
 REPLAY_PLAYERS_MAX_HEAP_MB = 256
@@ -11136,7 +11162,7 @@ def read_replay_lobby_players(round_id, replay_path):
            [NODE_BIN, f"--max-old-space-size={REPLAY_PLAYERS_MAX_HEAP_MB}", str(REPLAY_PARSER_SCRIPT),
             str(replay_path), "--players"])
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=REPLAY_PLAYERS_TIMEOUT)
+        result = subprocess.run(NICE + cmd, capture_output=True, text=True, timeout=REPLAY_PLAYERS_TIMEOUT)
     except (subprocess.TimeoutExpired, OSError) as e:
         return _replay_players_failed(round_id, e)
     if result.returncode != 0:
@@ -14922,9 +14948,26 @@ def api_admin_tournament_update(tid):
     return jsonify({"ok": True, "tournament": out})
 
 
+TOURNAMENT_CACHE_SECONDS = 5
+_tournament_cache = {}
+
+
+@app.after_request
+def _drop_tournament_cache_after_writes(resp):
+    # Jede Änderung (Admin-Eingabe, Anmeldung, Upload ...) zeigt sich sofort.
+    if request.method != "GET":
+        _tournament_cache.clear()
+    return resp
+
+
 @app.route("/api/tournaments/<int:tid>")
 @optional_login
 def api_tournament(tid):
+    # Für alle gleich (nur "me" ist persönlich): kurz zwischenspeichern -- sonst rechnet der
+    # Server die Wertung für jeden der vielen gleichzeitig Zuschauenden einzeln neu.
+    hit = None if app.config.get("TESTING") else _tournament_cache.get(tid)
+    if hit and time.time() - hit[0] < TOURNAMENT_CACHE_SECONDS:
+        return jsonify({"tournament": hit[1], "me": session.get("user_id")})
     conn = get_db()
     trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
     if not trow:
@@ -14932,6 +14975,7 @@ def api_tournament(tid):
         return jsonify({"error": "Turnier nicht gefunden."}), 404
     out = tournament_public(conn, trow, include_standings=True)
     conn.close()
+    _tournament_cache[tid] = (time.time(), out)
     return jsonify({"tournament": out, "me": session.get("user_id")})
 
 

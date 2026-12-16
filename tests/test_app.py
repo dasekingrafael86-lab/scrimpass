@@ -9445,3 +9445,14 @@ def test_final_teams_cannot_be_changed_or_left(app_module, client):
         res = client.post(url, json=body)
         assert res.status_code == 400 and "Finale" in res.get_json()["error"], (url, res.get_json())
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND user_id IN (?, ?)", f1, a1, a2)["c"] == 2
+
+
+def test_light_code_endpoint_matches_the_detail_page(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["p1", "p2"])
+    login_as(client, "p1")
+    full = client.get(f"/api/matches/{ids[1]}").get_json()["match"]
+    light = client.get(f"/api/matches/{ids[1]}/code").get_json()
+    for k in ("matchCode", "matchCodeAt", "matchCodeGame", "matchCodeIdle"):
+        assert light.get(k) == full.get(k), k
+    login_as(client, "nobody_here")
+    assert client.get(f"/api/matches/{ids[1]}/code").get_json()["matchCode"] is None
