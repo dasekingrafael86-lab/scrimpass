@@ -1792,7 +1792,18 @@ window.SP_I18N_EN = {
 "Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.": "In the final, teams stay as they qualified – no switching, no leaving. If someone can't play, their spot simply stays empty.",
 "beendete Runden (36 Std.)": "finished rounds (36 h)",
 "Keine beendeten Runden": "No finished rounds",
-"Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.": "All scrim rounds of the last 36 hours – with leaderboard and prizes."
+"Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.": "All scrim rounds of the last 36 hours – with leaderboard and prizes.",
+"Spiel {n} ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen die weiteren Platzierungen.": "Game {n} has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear.",
+"Das Spiel ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen hier die weiteren Platzierungen.": "The game has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear here.",
+"Auszahlung bestätigen": "Confirm payout",
+"Bearbeitungsgebühr": "Processing fee",
+"(1 Token)": "(1 token)",
+"Wird abgebucht": "Deducted in total",
+"Dafür reicht dein Guthaben inklusive Gebühr nicht – wähle einen etwas kleineren Betrag.": "Your balance doesn't cover this including the fee – choose a slightly smaller amount.",
+"Danach bleiben dir nur noch {n} Tokens": "You'll only have {n} tokens left",
+"Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei – die haben deutlich höhere Preispools als die Gratis-Runden.": "Better keep a few tokens: they let you join scrims with a 2-token entry – those have much bigger prize pools than the free rounds.",
+"Tokens behalten": "Keep tokens",
+"Trotzdem auszahlen": "Pay out anyway"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

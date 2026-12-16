@@ -5256,7 +5256,6 @@
 <!-- STATISTICS MODAL -->
 <div class="modal-overlay" id="scrims-overlay">
   <div class="wl-modal sc-modal" role="dialog" aria-modal="true" aria-labelledby="sc-title">
-    <button class="modal-close-x" id="sc-close" aria-label="Schließen">✕</button>
     <div class="wl-gift">⚔️</div>
     <div class="wl-eyebrow">FREE SCRIMS</div>
     <h2 class="display" id="sc-title">Spiel mit – gratis!</h2>
@@ -7038,7 +7037,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // gamesList (z. B. "1, 2, 4"): Hinweis für mehrere Spiele in der Gesamtwertung
   function pendingNoteHtml(gamesList){
     return `<div class="qx-pending"><span>⏳</span><div><b>${gamesList ? t('Einige Platzierungen werden noch ergänzt') : t('Platzierungen werden noch ergänzt')}</b>
-      <small>${gamesList ? t('In Spiel {n} fehlen noch Platzierungen – wir tragen sie in Kürze nach.', {n: gamesList}) : t('Für dieses Spiel fehlen noch Platzierungen – wir tragen sie in Kürze nach.')} ${t('Keine Sorge: Platzierungen, Kills und Finalplätze werden noch vollständig eingetragen.')}</small></div></div>`;
+      <small>${gamesList ? t('Spiel {n} ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen die weiteren Platzierungen.', {n: gamesList}) : t('Das Spiel ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen hier die weiteren Platzierungen.')} ${t('Keine Sorge: Platzierungen, Kills und Finalplätze werden noch vollständig eingetragen.')}</small></div></div>`;
   }
   async function loadQualifierGame(g, tn, me, quals, q){
     const box = document.getElementById('qx-lb');
@@ -9129,6 +9128,48 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let myFreeCredits = 0;
   let mySnipes = 0;
   let myGuthabenCents = 0;
+  // Auszahlung: Bearbeitungsgebühr + Bestätigung (warnt, wenn danach kaum Tokens bleiben)
+  let PAYOUT_FEES = {feePctBank: 3, feeGiftcardCents: 100};
+  fetch('/api/payout/options').then(r => r.json()).then(d => {
+    if(d && d.feePctBank != null) PAYOUT_FEES = {feePctBank: d.feePctBank, feeGiftcardCents: d.feeGiftcardCents};
+  }).catch(() => {});
+  function payoutFeeCents(method, amountCents){
+    return method === 'giftcard' ? PAYOUT_FEES.feeGiftcardCents : Math.ceil(amountCents * PAYOUT_FEES.feePctBank / 100);
+  }
+  const KEEP_TOKENS_HINT = 4;          // darunter: "Behalte ein paar Tokens für Scrims"
+  function confirmPayout(amountCents, method){
+    return new Promise(resolve => {
+      const fee = payoutFeeCents(method, amountCents);
+      const total = amountCents + fee;
+      const available = (myGuthabenCents || 0) + (myCredits || 0) * 100;
+      const leftTokens = Math.floor(Math.max(0, available - total) / 100);
+      const tooMuch = total > available;
+      const lowLeft = !tooMuch && leftTokens < KEEP_TOKENS_HINT;
+      const el = document.createElement('div');
+      el.className = 'modal-overlay open';
+      el.style.zIndex = 140;
+      el.innerHTML = `<div class="wl-modal" role="dialog" aria-modal="true" style="max-width:420px; text-align:left;">
+        <div class="modal-title" style="font-size:19px; font-weight:800; margin-bottom:12px;">${t('Auszahlung bestätigen')}</div>
+        <div class="pf-rows" style="display:grid; grid-template-columns:1fr auto; gap:8px 14px; font-size:14px;">
+          <span>${method === 'giftcard' ? t('Guthabenkarte') : t('Überweisung')}</span><b>${formatEuro(amountCents)}</b>
+          <span style="color:var(--text-dim);">${t('Bearbeitungsgebühr')} ${method === 'giftcard' ? t('(1 Token)') : `(${PAYOUT_FEES.feePctBank} %)`}</span><b style="color:var(--text-dim);">+ ${formatEuro(fee)}</b>
+          <span style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">${t('Wird abgebucht')}</span><b style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">${formatEuro(total)}</b>
+        </div>
+        ${tooMuch ? `<div class="pf-warn" style="margin-top:14px; padding:11px 13px; border-radius:12px; background:rgba(255,107,107,0.12); border:1px solid rgba(255,107,107,0.4); font-size:13px;">
+            ${t('Dafür reicht dein Guthaben inklusive Gebühr nicht – wähle einen etwas kleineren Betrag.')}</div>` : ''}
+        ${lowLeft ? `<div class="pf-warn" style="margin-top:14px; padding:12px 14px; border-radius:12px; background:rgba(240,180,41,0.12); border:1px solid rgba(240,180,41,0.45); font-size:13.5px; line-height:1.5;">
+            <b style="color:#f6c453;">⚠️ ${t('Danach bleiben dir nur noch {n} Tokens', {n: leftTokens})}</b><br>
+            ${t('Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei – die haben deutlich höhere Preispools als die Gratis-Runden.')}</div>` : ''}
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button type="button" class="btn-secondary" data-pf="no" style="flex:1;">${lowLeft ? t('Tokens behalten') : t('Abbrechen')}</button>
+          <button type="button" class="btn-primary" data-pf="yes" style="flex:1;" ${tooMuch ? 'disabled' : ''}>${lowLeft ? t('Trotzdem auszahlen') : t('Auszahlen')}</button>
+        </div></div>`;
+      document.body.appendChild(el);
+      const done = ok => { el.remove(); resolve(ok); };
+      el.querySelector('[data-pf="no"]').addEventListener('click', () => done(false));
+      el.querySelector('[data-pf="yes"]').addEventListener('click', () => done(true));
+    });
+  }
   let myWelcomeCredits = 0;
   let myWelcomeFrozen = 0;
   let myWelcomePlanRounds = 0, myWelcomePlanRoundsNeeded = 3;
@@ -9868,6 +9909,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return;
     }
     const amountCents = Math.round(euroValue * 100);
+    if(!(await confirmPayout(amountCents, po.method))) return;
     const body = {amountCents, method: po.method};
     if(gift){ body.giftBrand = po.brand; body.giftRegion = document.getElementById('po-region').value; }
     try {
@@ -11584,8 +11626,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const err = document.getElementById('wd-error');
     const btn = document.getElementById('wd-submit');
     err.hidden = true;
-    btn.disabled = true;
     const cents = wdAmountCents();
+    if(!(await confirmPayout(cents, 'bank'))) return;
+    btn.disabled = true;
     try {
       const res = await fetch('/api/payout/request', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({amountCents: cents, method: 'bank', fromTokens: true})});
@@ -11665,6 +11708,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const btn = document.getElementById('gc-submit');
     const err = document.getElementById('gc-error');
     err.hidden = true;
+    if(!(await confirmPayout(gcAmountEuro() * 100, 'giftcard'))) return;
     btn.disabled = true;
     try {
       const res = await fetch('/api/payout/request', {
@@ -11824,9 +11868,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Hinweis bei jedem Seitenaufruf: offene Free Scrims (keine Turniere) mit Gebühr und Preispool
   const scOverlay = document.getElementById('scrims-overlay');
   const closeScrims = () => scOverlay.classList.remove('open');
-  document.getElementById('sc-close').addEventListener('click', closeScrims);
+  // Bewusst kein ✕ und kein Schließen über den Hintergrund: "Alle Free Scrims ansehen" oder "Später"
   document.getElementById('sc-later').addEventListener('click', closeScrims);
-  scOverlay.addEventListener('click', e => { if(e.target === scOverlay) closeScrims(); });
   document.getElementById('sc-all').addEventListener('click', () => { closeScrims(); showView('matches'); });
   // beim Laden merken -- die Adresse wird danach umgeschrieben (?round= verschwindet)
   const OPENED_ON_ROUND = urlParams.has('round');

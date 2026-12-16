@@ -1756,7 +1756,7 @@ def test_payout_reject_refunds_guthaben(app_module, client):
     client.post("/api/payout/bank-details", json=BANK_DETAILS)
     client.post("/api/payout/request", json={"amountCents": 1500})
     request_id = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='po2'")["id"]
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po2'")["guthaben_cents"] == 1500
+    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po2'")["guthaben_cents"] == 1455   # 1500 + 3 % Gebühr
 
     login_as(client, "admin_test_user")
     res = client.post(f"/api/admin/payout-requests/{request_id}", json={"status": "rejected"})
@@ -3893,10 +3893,10 @@ def test_open_list_keeps_finished_rounds_for_30_minutes_with_phase(app_module, c
     live = make_round(app_module, starts_at=iso(timedelta(minutes=-10)))
     upcoming = make_round(app_module, starts_at=iso(timedelta(minutes=30)))
     recent = make_round(app_module, starts_at=iso(timedelta(minutes=-50)), status="completed")
-    old = make_round(app_module, starts_at=iso(timedelta(hours=-3)), status="completed")
+    old = make_round(app_module, starts_at=iso(timedelta(hours=-4)), status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
     conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-10)), recent))
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-45)), old))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-185)), old))
     conn.execute("INSERT INTO users (id) VALUES ('liveplayer')")
     conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'liveplayer', 'accepted', 1)", (live,))
     conn.execute("UPDATE scrim_rounds SET match_code = 'X' WHERE id = ?", (live,))
@@ -3920,7 +3920,7 @@ def test_tournament_stays_listed_until_30_minutes_after_last_game(app_module, cl
     conn.commit()
     m = {x["id"]: x for x in client.get("/api/matches").get_json()["matches"]}
     assert m[rid]["phase"] == "finished"
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE tournament_id = ?", (iso(timedelta(minutes=-31)), t["id"]))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE tournament_id = ?", (iso(timedelta(minutes=-181)), t["id"]))
     conn.commit()
     conn.close()
     assert rid not in [x["id"] for x in client.get("/api/matches").get_json()["matches"]]
@@ -4672,7 +4672,7 @@ def test_full_tournament_lifecycle(app_module, client):
     # --- Danach: 30 Minuten als "Beendet" in der Liste, dann nur noch unter "Meine Runden"
     c = card()
     assert c["phase"] == "finished" and c["endedAt"] and c["tournament"]["currentRoundId"] == ids[3]
-    _advance(app_module, 29)
+    _advance(app_module, 179)
     assert card() is not None
     _advance(app_module, 2)
     assert card() is None
@@ -6045,7 +6045,8 @@ def test_tournament_winnings_are_withdrawable_from_10_euros(app_module, client):
     assert res.status_code == 200 and res.get_json()["guthabenCents"] == 1200
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
     assert client.post("/api/payout/request", json={"amountCents": 999}).status_code == 400
-    assert client.post("/api/payout/request", json={"amountCents": 1200}).status_code == 200
+    assert client.post("/api/payout/request", json={"amountCents": 1200}).status_code == 400   # + 3 % Gebühr reicht nicht
+    assert client.post("/api/payout/request", json={"amountCents": 1100}).status_code == 200
     # Gratis-Tokens (z. B. aus Gratis-Runden) lassen sich nicht umtauschen
     conn = app_module.get_db()
     app_module.add_round_winnings(conn, "tw1", 5, 0, "match_reward", "r1")
@@ -7250,7 +7251,7 @@ def test_giftcard_payout_without_bank_details_and_code_delivery(app_module, clie
     # Gültig, ohne Bankdaten.
     res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation", "giftRegion": "AT"})
     assert res.status_code == 200, res.get_json()
-    assert res.get_json()["guthabenCents"] == 2500
+    assert res.get_json()["guthabenCents"] == 2400            # 25 € Karte + 1 € Gebühr
     rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='gc1'")["id"]
     mine = client.get("/api/payout/requests").get_json()["requests"][0]
     assert mine["method"] == "giftcard" and mine["giftLabel"] == "PlayStation Store" and mine["giftCode"] is None
@@ -7288,12 +7289,12 @@ def test_shop_giftcard_converts_missing_tokens_in_one_step(app_module, client):
                                                    "fromTokens": True})
     assert res.status_code == 200, res.get_json()
     d = res.get_json()
-    assert d["convertedTokens"] == 15 and d["credits"] == 5 and d["guthabenCents"] == 0
+    assert d["convertedTokens"] == 16 and d["credits"] == 4 and d["guthabenCents"] == 0
     # Zu wenig insgesamt -> nichts wird umgetauscht.
     res = client.post("/api/payout/request", json={"amountCents": 5000, "method": "giftcard", "giftBrand": "playstation",
                                                    "fromTokens": True})
     assert res.status_code == 400
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 5
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 4
 
 
 def test_bank_details_validate_iban_and_bic(app_module, client):
@@ -7323,7 +7324,7 @@ def test_bank_withdraw_converts_tokens_in_one_step(app_module, client):
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
     res = client.post("/api/payout/request", json={"amountCents": 1250, "method": "bank", "fromTokens": True})
     assert res.status_code == 200, res.get_json()
-    assert res.get_json()["convertedTokens"] == 8 and res.get_json()["guthabenCents"] == 50
+    assert res.get_json()["convertedTokens"] == 8 and res.get_json()["guthabenCents"] == 12   # 12,50 € + 0,38 € Gebühr
 
 
 # ---------------------------------------------------------------------------
@@ -8434,7 +8435,7 @@ def add_credits(app_module, uid, n):
 
 
 def test_giftcards_from_10_euros_except_nintendo(app_module, client):
-    make_user(app_module, "gc10", guthaben_cents=1000)
+    make_user(app_module, "gc10", guthaben_cents=1100)
     link_epic(app_module, "gc10", "c9" + "0" * 30, verified=True)
     login_as(client, "gc10")
     cards = {c["key"]: c for c in client.get("/api/payout/options").get_json()["giftCards"]}
@@ -9541,3 +9542,15 @@ def test_day_before_reminder_and_only_the_latest_reminder_stays(app_module):
     _move_start(app_module, rid, 59)
     _run_reminders(app_module)
     assert rows() == [("round_reminder", "⏰ Deine Runde Solo Scrim startet in 1 Std.")]
+
+
+def test_started_game_is_finished_at_the_latest_3_hours_after_start(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["p1", "p2"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K' WHERE id = ?", (iso(timedelta(hours=-3, minutes=-1)), ids[0]))
+    conn.commit(); conn.close()
+    c = app_module.get_db(); app_module.settle_finished_rounds_if_needed(c); c.close()
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id = ?", ids[0])["status"] == "completed"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type = 'placement_missing'")["c"] == 0
+    login_as(client, "p1")
+    assert client.get(f"/api/matches/{ids[0]}").get_json()["match"]["resultsPending"] is True

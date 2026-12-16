@@ -1288,7 +1288,7 @@ def round_slot_counts(conn, round_row):
 # Beendete Turniere bleiben so lange in der Turnier-Übersicht stehen.
 TOURNAMENT_LIST_KEEP = timedelta(days=10)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
-OPEN_LIST_KEEP_FINISHED = timedelta(minutes=30)
+OPEN_LIST_KEEP_FINISHED = timedelta(hours=3)
 # Filter "Beendete Runden": so lange bleibt eine beendete Scrim-Runde dort sichtbar
 COMPLETED_LIST_KEEP = timedelta(hours=36)
 
@@ -2133,6 +2133,11 @@ def init_db():
         )
         """
     )
+    try:
+        # Bearbeitungsgebühr (zusätzlich zum ausgezahlten Betrag abgebucht, bei Ablehnung erstattet)
+        conn.execute("ALTER TABLE payout_requests ADD COLUMN fee_cents INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
     try:
         conn.execute("ALTER TABLE payout_requests ADD COLUMN paid_by TEXT")
     except sqlite3.OperationalError:
@@ -5052,6 +5057,13 @@ def _finish_work(conn, now):
     # Offener Qualifier mit mehreren Lobbys: erst abschließen, wenn der Admin die
     # Hauptlobby bestätigt hat -- eine falsch gewählte Lobby wäre nicht mehr gutzumachen.
     due = [r for r in due if not lobby_confirm_needed(conn, r)]
+    # Hartes Limit: ein begonnenes Spiel (Code eingetragen, nicht aufgeschoben) ist
+    # ROUND_MAX_DURATION nach dem Start in jedem Fall vorbei.
+    have = {r["id"] for r in due}
+    due += [r for r in conn.execute(
+        "SELECT * FROM scrim_rounds WHERE status = 'open' AND starts_at <= ? AND held_reason IS NULL "
+        "AND match_code IS NOT NULL AND match_code != '' ORDER BY starts_at ASC, id ASC",
+        ((now - ROUND_MAX_DURATION).strftime("%Y-%m-%d %H:%M:%S"),)).fetchall() if r["id"] not in have]
     return stale, due
 
 
@@ -5073,7 +5085,12 @@ def settle_finished_rounds_if_needed(conn):
         for round_id in stale:
             conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ? AND finished_at IS NULL", (now_iso(), round_id))
         for round_row in due:
-            _finalize_round_automatically(conn, round_row)
+            overdue = parse_iso(round_row["starts_at"]) <= now - ROUND_MAX_DURATION
+            if overdue and not round_row["finished_at"]:
+                conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (now_iso(), round_row["id"]))
+            # nach dem Zeitlimit ohne "Platz fehlt"-Glocke: die Replays kommen oft erst noch
+            _finalize_round_automatically(conn, round_row, notify_missing=not overdue)
+            _live_lb_cache.pop(round_row["id"], None)
         conn.commit()
 
 
@@ -8803,6 +8820,9 @@ _live_lb_cache = {}
 # Offener Qualifier: nach der Hauptlobby-Bestätigung so schnell wird das Spiel gewertet.
 LOBBY_CONFIRM_PUBLISH_AFTER = timedelta(minutes=3)
 ROUND_STALE_FINISH = timedelta(minutes=90)
+# Spätestens so lange nach dem Start gilt ein begonnenes Spiel als beendet und wird mit dem
+# aktuellen Stand gewertet -- fehlende Platzierungen kommen mit späteren Replays nach.
+ROUND_MAX_DURATION = timedelta(hours=3)
 
 
 @app.route("/api/client/matches")
@@ -12882,10 +12902,21 @@ def api_payout_bank_details_post():
 def api_payout_options():
     return jsonify({
         "minCents": MIN_PAYOUT_CENTS,
+        "feePctBank": PAYOUT_FEE_PCT_BANK, "feeGiftcardCents": PAYOUT_FEE_GIFTCARD_CENTS,
         "giftCards": [{"key": k, "label": v["label"], "values": v.get("values"), "free": bool(v.get("free"))}
                       for k, v in GIFT_CARDS.items()],
         "regions": [{"key": k, "label": v} for k, v in GIFT_REGIONS.items()],
     })
+
+
+PAYOUT_FEE_PCT_BANK = 3          # Überweisung: 3 % des Betrags (aufgerundet auf volle Cent)
+PAYOUT_FEE_GIFTCARD_CENTS = 100  # Guthabenkarte: 1 € (= 1 Token) mehr als der Kartenwert
+
+
+def payout_fee_cents(method, amount_cents):
+    if method == "giftcard":
+        return PAYOUT_FEE_GIFTCARD_CENTS
+    return -(-amount_cents * PAYOUT_FEE_PCT_BANK // 100)
 
 
 @app.route("/api/payout/request", methods=["POST"])
@@ -12939,26 +12970,28 @@ def api_payout_request():
             "code": "epic_unverified",
         }), 400
 
+    fee_cents = payout_fee_cents(method, amount_cents)
+    total_cents = amount_cents + fee_cents
     guthaben_cents = get_guthaben_cents(conn, user_id)
     converted = 0
-    if amount_cents > guthaben_cents and data.get("fromTokens"):
+    if total_cents > guthaben_cents and data.get("fromTokens"):
         # Shop: fehlendes Guthaben im selben Schritt aus auszahlungsfähigen Tokens
         # umtauschen (1 Token = 1 €) -- kein Umweg über "erst umtauschen".
-        converted = -(-(amount_cents - guthaben_cents) // 100)
+        converted = -(-(total_cents - guthaben_cents) // 100)
         if converted > get_credits(conn, user_id):
             conn.close()
             return jsonify({"error": "Nicht genug Guthaben und auszahlungsfähige Tokens."}), 400
         add_credits(conn, user_id, -converted, "manual_conversion", None)
         add_guthaben_cents(conn, user_id, converted * 100, "manual_conversion", None)
         guthaben_cents = get_guthaben_cents(conn, user_id)
-    if amount_cents > guthaben_cents:
+    if total_cents > guthaben_cents:
         conn.close()
-        return jsonify({"error": "Nicht genug Guthaben."}), 400
+        return jsonify({"error": f"Nicht genug Guthaben (inkl. {format_euro_cents(fee_cents)} Bearbeitungsgebühr)."}), 400
 
-    add_guthaben_cents(conn, user_id, -amount_cents, "payout_request", None)
+    add_guthaben_cents(conn, user_id, -total_cents, "payout_request", None)
     conn.execute(
-        "INSERT INTO payout_requests (user_id, amount_cents, method, gift_brand, gift_region) VALUES (?, ?, ?, ?, ?)",
-        (user_id, amount_cents, method, brand, region),
+        "INSERT INTO payout_requests (user_id, amount_cents, method, gift_brand, gift_region, fee_cents) VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, amount_cents, method, brand, region, fee_cents),
     )
     conn.commit()
     guthaben_cents = get_guthaben_cents(conn, user_id)
@@ -15627,7 +15660,7 @@ def api_admin_payout_requests_update(request_id):
                 f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde überwiesen.", link="profile:payout",
             )
     if status == "rejected" and row["status"] != "rejected":
-        add_guthaben_cents(conn, row["user_id"], row["amount_cents"], "payout_rejected", str(request_id))
+        add_guthaben_cents(conn, row["user_id"], row["amount_cents"] + (row["fee_cents"] or 0), "payout_rejected", str(request_id))
         reason = (data.get("reason") or "").strip()[:300]
         create_notification(
             conn, row["user_id"], "payout_rejected", "Auszahlung abgelehnt",
