@@ -8246,12 +8246,8 @@ def test_duo_proven_winners_fill_every_alive_slot_even_with_a_solo_playing_team(
     assert _apply(app_module, rid, "e", parsed)[0] == "applied"
     assert _replay_done(app_module, rid) == 1
     r = _ranks(app_module, rid)
-    # T2 hat nicht mit der angemeldeten Besetzung gespielt -> nicht gewertet, T3 rückt auf
-    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, None, None, 2, 2)
-    c = app_module.get_db()
-    rr = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
-    assert app_module.placement_issues(c, rr, {"c", "d"}) == {"c": "mate_missing", "d": "mate_missing"}
-    c.close()
+    # T2 spielte allein (d kam nicht rein) -> zählt trotzdem (angemeldetes Duo, kein Fremder im Team)
+    assert (r["a"], r["b"], r["c"], r["d"], r["e"], r["f"]) == (1, 1, 2, 2, 3, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -8408,6 +8404,15 @@ def test_duo_that_lost_and_never_had_its_second_member_in_the_lobby_is_not_ranke
     assert _apply(app_module, rid, "a", parsed)[0] == "applied"
     r = _ranks(app_module, rid)
     assert (r["a"], r["b"], r["c"], r["d"]) == (1, 1, 2, 2)
+    # e spielte allein (f nie da) -- angemeldetes Duo, kein Fremder dabei -> wird gewertet
+    assert (r["e"], r["f"]) == (3, 3)
+    # Laut Lobby-Liste war aber ein nicht angemeldeter Spieler (99) mit e im Team -> nicht gewertet
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for e, pl in ((5, 3), (99, 3), (1, 1), (2, 1), (3, 2), (4, 2)):
+        conn.execute("INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) "
+                     "VALUES (?, ?, 'x', 'replay', ?, ?)", (rid, _ep(e), iso(timedelta(0)), pl))
+    conn.commit(); conn.close()
+    r = _ranks(app_module, rid)
     assert (r["e"], r["f"]) == (None, None)
 
 def all_rows(app_module, query, *args):
@@ -8522,7 +8527,8 @@ def test_short_replay_of_an_early_eliminated_player_counts_in_a_big_lobby(app_mo
 
 def test_duo_whose_registered_mate_was_in_another_match_does_not_count(app_module, client):
     # a ist mit b angemeldet, spielt aber mit einem nicht angemeldeten Freund: a's Client meldet
-    # die gewertete Lobby, b's Client gleichzeitig ein anderes Match.
+    # die gewertete Lobby, b's Client gleichzeitig ein anderes Match. (Ohne Freund -- b kam nur
+    # nicht rein -- würde a gewertet.)
     rid, _ = _duo_lobby(app_module, _THREE_DUOS)
     conn = sqlite3.connect(app_module.DB_PATH)
     started = iso(timedelta(minutes=-9))
@@ -8532,6 +8538,15 @@ def test_duo_whose_registered_mate_was_in_another_match_does_not_count(app_modul
     # a's eigenes Replay hätte Platz 3 ergeben, c/d Platz 1, e/f Platz 2
     for uid, pl in (("a", 3), ("b", 3), ("c", 1), ("d", 1), ("e", 2), ("f", 2)):
         conn.execute("UPDATE scrim_participants SET replay_placement = ? WHERE round_id = ? AND user_id = ?", (pl, rid, uid))
+    conn.commit(); conn.close()
+    r = _ranks(app_module, rid)
+    # Ohne Lobby-Liste ist nicht feststellbar, ob a allein oder mit jemand anderem spielte -> zählt
+    assert (r["a"], r["b"]) == (3, 3)
+    # Lobby-Liste: a war mit einem nicht angemeldeten Freund (77) im Team -> nicht gewertet
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for e, pl in ((1, 3), (77, 3), (3, 1), (4, 1), (5, 2), (6, 2)):
+        conn.execute("INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) "
+                     "VALUES (?, ?, 'x', 'replay', ?, ?)", (rid, _ep(e), iso(timedelta(0)), pl))
     conn.commit(); conn.close()
     r = _ranks(app_module, rid)
     assert (r["a"], r["b"]) == (None, None)
@@ -9373,3 +9388,20 @@ def test_admin_replay_upload_goes_to_the_chosen_game(app_module, client, monkeyp
     assert up["roundId"] == g2 and up["status"] == "pending"
     login_as(client, "p_nobody")
     assert client.post(f"/api/admin/matches/{g2}/admin-replay").status_code in (401, 403)
+
+
+def test_entering_the_next_code_ends_the_previous_game(app_module, client):
+    t, ids = _live_tournament(app_module, client, ["p1", "p2", "p3"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), ids[0]))
+    conn.execute("UPDATE scrim_rounds SET match_code = 'NEXT' WHERE id = ?", (ids[1],))
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    app_module.tournament_code_entered(c, [ids[1]])
+    c.commit(); c.close()
+    g1 = db_one(app_module, "SELECT status, finished_at FROM scrim_rounds WHERE id = ?", ids[0])
+    assert g1["status"] == "completed" and g1["finished_at"]
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id = ?", ids[1])["status"] == "open"
+    # noch ohne Replay: Hinweis "wird ergänzt", aber keine "Platz fehlt"-Glocke
+    assert client.get(f"/api/matches/{ids[0]}").get_json()["match"]["resultsPending"] is True
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type = 'placement_missing'")["c"] == 0

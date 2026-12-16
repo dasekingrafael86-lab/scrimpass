@@ -3775,7 +3775,7 @@ def replay_ranking(conn, round_row, participants):
             return _team_partial_place_ranks(conn, round_row, accepted, epic)
         counts, unverifiable = lineup_context(conn, round_row["id"])
         excluded = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present,
-                                                   counts, unverifiable)
+                                                   counts, unverifiable, lobby_places(conn, round_row["id"]))
         excluded |= split_lineup_teams(conn, round_row) | name_only_members_absent(conn, round_row, epic)
         if excluded:
             accepted = [p for p in accepted if p["team_id"] not in excluded]
@@ -3797,8 +3797,27 @@ def replay_ranking(conn, round_row, participants):
     return _solo_replay_ranks(accepted, epic, last_elim, kill_times, total, complete, present)
 
 
+def lobby_places(conn, round_id):
+    """{epic_id: Platz} aus der Lobby-Liste des Replays -- Mitspieler im selben Ingame-Team
+    haben denselben Platz."""
+    return {(r["epic_id"] or "").lower(): r["place"] for r in conn.execute(
+        "SELECT epic_id, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay' AND place IS NOT NULL",
+        (round_id,))}
+
+
+def played_with_stranger(member_epics, lobby_place):
+    """Hatten die anwesenden Mitglieder eines Teams laut Lobby-Liste einen Mitspieler, der
+    NICHT zu ihrem angemeldeten Team gehört? Allein gespielt (Mate kam nicht rein) ist erlaubt --
+    nur mit jemand anderem zu spielen nicht. Ohne Lobby-Liste: nicht feststellbar -> nein."""
+    if not lobby_place:
+        return False
+    mine = {e for e in member_epics if e}
+    places = {lobby_place[e] for e in mine if e in lobby_place}
+    return any(pl in places and e not in mine for e, pl in lobby_place.items())
+
+
 def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times, total, present=frozenset(),
-                                    team_counts=None, unverifiable=frozenset()):
+                                    team_counts=None, unverifiable=frozenset(), lobby_place=None):
     """Duo/Trio, nur bei einem Replay bis zum Matchende: Teams, die NICHT mit ihrer
     angemeldeten Besetzung gespielt haben -> werden nicht gewertet (die anderen rücken auf).
     In einer vollständigen Aufzeichnung scheidet jeder aus, der nicht im Siegerteam ist.
@@ -3807,6 +3826,9 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
     andere hat allein oder mit jemand anderem gespielt. Beim Team, das am Ende noch lebt,
     gilt das nur, wenn für das fehlende Mitglied kein Platz unter den Überlebenden bleibt.
     Teams ohne vollständige Anmeldung, die trotzdem in der Lobby waren, zählen auch nicht.
+    Fehlt ein Mitglied, zählt das Team trotzdem, wenn der Rest allein gespielt hat (der Mate kam
+    nicht rein) -- ausgeschlossen wird es nur, wenn laut Lobby-Liste (lobby_place) jemand
+    anderes mit im Team war.
     team_counts: {team_id: angemeldete Mitglieder} inkl. solcher ohne prüfbares Epic-Konto;
     unverifiable: Teams mit einem Mitglied, dessen Epic-Konto (noch) nicht feststeht --
     nur Name eingetragen, falsche ID --, werden nie wegen "nicht dabei" ausgeschlossen."""
@@ -3845,6 +3867,8 @@ def teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_t
             continue                      # ein Konto steht nicht fest -> nicht beurteilbar
         if len(there) == len(members):
             continue                      # alle Angemeldeten waren dabei
+        if not played_with_stranger([epic.get(m["user_id"]) for m in members], lobby_place):
+            continue                      # allein gespielt (Mate kam nicht rein) -> zählt
         alive_there = [m for m in there if alive(m)]
         if not alive_there:
             out.add(tid)                  # Team ist raus, ein Mitglied kam nie vor
@@ -3889,11 +3913,17 @@ def split_lineup_teams(conn, round_row):
     for r in conn.execute("SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted' "
                           "AND team_id IS NOT NULL", (round_row["id"],)).fetchall():
         teams.setdefault(r["team_id"], []).append(r["user_id"])
+    lp = lobby_places(conn, round_row["id"])
+    epic = {r["user_id"]: (r["epic_account_id"] or "").lower() for r in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec "
+        "JOIN scrim_participants sp ON sp.user_id = ec.user_id WHERE sp.round_id = ?", (round_row["id"],))}
     out = set()
     for tid, users in teams.items():
         in_main = [u for u in users if chosen in seen.get(u, ())]
         elsewhere = [u for u in users if seen.get(u) and chosen not in seen[u]]
-        if in_main and elsewhere:
+        # Der Mate war in einem anderen Match (z. B. nicht reingekommen): zählt, solange der
+        # andere allein gespielt hat -- nur mit einem Fremden im Team nicht.
+        if in_main and elsewhere and played_with_stranger([epic.get(u) for u in users], lp):
             out.add(tid)
     return out
 
@@ -3932,7 +3962,8 @@ def lineup_excluded_teams(conn, round_row):
         "SELECT epic_id FROM round_lobby_players WHERE round_id = ?", (round_row["id"],)).fetchall()}
     counts, unverifiable = lineup_context(conn, round_row["id"])
     out = teams_without_registered_lineup(round_row, accepted, epic, last_elim, kill_times,
-                                          round_row["replay_total_players"], present, counts, unverifiable)
+                                          round_row["replay_total_players"], present, counts, unverifiable,
+                                          lobby_places(conn, round_row["id"]))
     return out | name_only_members_absent(conn, round_row, epic)
 
 
@@ -3979,6 +4010,8 @@ def absent_name_only_members(conn, round_row, epic, similar=None):
         mate_ids = [i for i in ids if place_of.get(i) in team_places and i not in present
                     and i not in registered_ids and epic_name_key(name_of[i]) not in registered_names]
         unclaimed_mates = [name_of[i] for i in mate_ids]
+        if not any(place_of.get(i) in team_places for i in ids if i not in present):
+            continue                                   # allein gespielt (Mate kam nicht rein) -> zählt
         for m in members:
             eid = (m["epic_account_id"] or "").lower()
             if EPIC_ID_RE.match(eid) and eid in ids:
@@ -4580,7 +4613,7 @@ def notify_round_result(conn, user_id, round_id, placement, credits_won):
     create_notification(conn, user_id, "match_result", f"{name} ausgewertet", body, link=f"round:{round_id}")
 
 
-def _finalize_round_automatically(conn, round_row):
+def _finalize_round_automatically(conn, round_row, notify_missing=True):
     """Schließt eine Runde ohne Admin-Bestätigung ab: übernimmt für jeden
     Teilnehmer die per resolve_round_placements aufgelöste Platzierung,
     vergibt Credits und markiert die Runde als abgeschlossen. Wird sowohl
@@ -4614,7 +4647,8 @@ def _finalize_round_automatically(conn, round_row):
         if p["placement"] != placement and not open_claim_of(conn, round_id, p["user_id"]):
             # (offene Epic-Zuordnung: der Spieler hat schon die Nachfrage bekommen)
             notify_round_result(conn, p["user_id"], round_id, placement, credits_won)
-    notify_missing_placements(conn, round_row, participants, resolve)
+    if notify_missing:
+        notify_missing_placements(conn, round_row, participants, resolve)
     # Nur ein Zwischenstand bekannt (Aufnahme endete, bevor das Team ausschied):
     # gewertet wird er trotzdem, der Admin soll aber kurz drüberschauen.
     shaky = conn.execute(
@@ -10778,7 +10812,13 @@ def replay_still_needed(conn, round_id, started, uploader_user_id=None, length_m
         return row["status"] == "open" and not _replay_adds_nothing(conn, row, uploader_user_id, length_ms)
     live = [g for g in tournament_games(conn, row["tournament_id"])
             if g["status"] == "open" and game_live_at(g) <= started + REPLAY_START_SLACK]
-    return any(not _replay_adds_nothing(conn, g, uploader_user_id, length_ms) for g in live)
+    if any(not _replay_adds_nothing(conn, g, uploader_user_id, length_ms) for g in live):
+        return True
+    # Schon beendetes Spiel (z. B. per Code fürs nächste Spiel geschlossen), dem noch
+    # Platzierungen fehlen: ein Replay kann es noch vervollständigen.
+    return any(g["status"] == "completed" and results_pending(conn, g) and late_upload_round(conn, g["id"])
+               and game_live_at(g) <= started + REPLAY_START_SLACK
+               for g in tournament_games(conn, row["tournament_id"]))
 
 
 def _write_replay_job(job):
@@ -11175,7 +11215,8 @@ def route_tournament_replay(conn, round_row, parsed, started=None):
     if best:
         return best[1], None
     for g in games:
-        if g["status"] != "open":
+        # offen -- oder schon beendet (Code fürs nächste Spiel kam), aber noch nachträglich auswertbar
+        if g["status"] != "open" and not (g["status"] == "completed" and late_upload_round(conn, g["id"])):
             continue
         if conn.execute("SELECT 1 FROM round_eliminations WHERE round_id = ? LIMIT 1", (g["id"],)).fetchone():
             continue                      # hat schon das Replay eines anderen Matches
@@ -14817,6 +14858,22 @@ def api_tournament(tid):
 TOURNAMENT_NEXT_GAME_GAP = timedelta(minutes=40)
 
 
+def close_previous_games(conn, prev, now):
+    """Der Code fürs nächste Spiel ist da -> die Spiele davor sind vorbei: sofort mit dem
+    aktuellen Stand werten und als beendet führen. Fehlende Platzierungen zeigt das
+    Leaderboard als „wird ergänzt“; nachkommende Replays (SP-Client, Upload, Admin)
+    werten das Spiel nachträglich neu. Keine „Platz fehlt“-Glocke -- die Replays
+    kommen ja oft erst noch. Committet nicht."""
+    for x in prev:
+        x = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (x["id"],)).fetchone()
+        if not x or x["status"] != "open" or parse_iso(x["starts_at"]) > now:
+            continue
+        if not x["finished_at"]:
+            conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (now.strftime("%Y-%m-%d %H:%M:%S"), x["id"]))
+        _finalize_round_automatically(conn, x, notify_missing=False)
+        _live_lb_cache.pop(x["id"], None)
+
+
 def tournament_code_entered(conn, round_ids, notify=True):
     """Turnier: Ein Code wurde eingetragen -- das Spiel beginnt JETZT. Seine Startzeit wird
     auf jetzt gesetzt (die Zeitfenster für Replays/Client richten sich danach), spätere
@@ -14835,6 +14892,7 @@ def tournament_code_entered(conn, round_ids, notify=True):
             under_way = parse_iso(g["starts_at"]) - now <= timedelta(hours=1)
         if not under_way:
             continue        # im Voraus eingetragen: der Plan bleibt, der Code erscheint kurz vor dem Start
+        close_previous_games(conn, prev, now)
         start = now + MATCH_CODE_REVEAL_BEFORE
         conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code_set_at = ?, postponed_count = 0, "
                      "held_reason = NULL, held_at = NULL WHERE id = ?",
