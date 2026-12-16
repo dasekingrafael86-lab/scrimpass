@@ -9554,3 +9554,19 @@ def test_started_game_is_finished_at_the_latest_3_hours_after_start(app_module, 
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type = 'placement_missing'")["c"] == 0
     login_as(client, "p1")
     assert client.get(f"/api/matches/{ids[0]}").get_json()["match"]["resultsPending"] is True
+
+
+def test_keep_double_also_counts_a_team_that_already_qualified_earlier_that_day(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B", "C", "D", "E"])
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/tournaments/{q['id']}/keep-double", json={"on": True, "overrides": {"2": 3}})
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2}, teams)
+    _finish_game(app_module, q["id"], q["rounds"][1]["id"], {"A": 1, "C": 2, "D": 3, "E": 4}, teams)
+    shown = [(x["gameNo"], x["name"], bool(x.get("alreadyQualified"))) for x in
+             client.get(f"/api/tournaments/{q['id']}").get_json()["tournament"]["qualified"]]
+    assert (2, "A", True) in shown and (2, "C", False) in shown and (2, "D", False) in shown
+    assert not any(n == "E" for _, n, _ in shown)
+    finalists = sorted(x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"])
+    assert finalists == ["A", "B", "C", "D"]

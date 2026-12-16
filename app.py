@@ -905,10 +905,10 @@ def process_qualifier(conn, trow):
             # belegt. Rein kommt nur, wer auch dann sicher unter den Besten ist.
             unknown_above = max(0, place - 1 - known_above)
             known_above += 1
-            if keep_double and not banned and (entrant in elsewhere or elsewhere_users & set(users)) \
-                    and entrant not in target:
-                # Schon an einem anderen Tag qualifiziert: belegt hier trotzdem einen der Plätze
-                # (angezeigt als „schon qualifiziert“) -- niemand rückt dafür nach.
+            if keep_double and not banned and (entrant in taken or taken_users & set(users)):
+                # Schon qualifiziert (an einem anderen Tag oder in einem früheren Spiel dieses Tages):
+                # belegt hier trotzdem einen der Plätze (angezeigt als „schon qualifiziert“) --
+                # niemand rückt dafür nach.
                 if n + unknown_above >= per_game:
                     break
                 doubles.append((g["id"], g["game_no"], entrant, team_id, users, name, place))
