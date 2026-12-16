@@ -7460,6 +7460,7 @@ def api_match_detail_player(round_id):
         "lateUpload": bool(late_upload_round(conn, round_id)),
         "codeHint": row["code_hint"] if "code_hint" in row.keys() else None,
         "resultsPending": results_pending(conn, row),
+        "replayComplete": bool(row["replay_complete"]),
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
         # nie an Gäste oder nur angefragte/wartende Spieler.
@@ -13485,6 +13486,26 @@ def api_admin_qualifier_bonus_backfill():
             conn.close()
 
 
+def replay_accounts(conn, round_id, el, reg_by_epic):
+    ids = []
+    for e in el:
+        for x in (e["eliminated_epic_id"], e["eliminator_epic_id"]):
+            x = (x or "").lower()
+            if x and x not in ids:
+                ids.append(x)
+    out = []
+    for x in ids:
+        reg = reg_by_epic.get(x)
+        acc = conn.execute("SELECT u.username, ec.display_name FROM epic_connections ec JOIN users u ON u.id = ec.user_id "
+                           "WHERE LOWER(ec.epic_account_id) = ?", (x,)).fetchone()
+        out.append({"epicId": x, "user": acc["username"] if acc else None, "epicName": acc["display_name"] if acc else None,
+                    "registered": bool(reg), "placement": reg["placement"] if reg else None,
+                    "eliminated": sum(1 for e in el if (e["eliminated_epic_id"] or "").lower() == x),
+                    "kills": sum(1 for e in el if (e["eliminator_epic_id"] or "").lower() == x
+                                 and (e["eliminated_epic_id"] or "").lower() != x)})
+    return out
+
+
 @app.route("/api/admin/matches/<int:round_id>/coverage")
 @admin_required
 def api_admin_match_coverage(round_id):
@@ -13534,6 +13555,8 @@ def api_admin_match_coverage(round_id):
                              "self": sum(1 for e in el if e["eliminator_epic_id"] and e["eliminator_epic_id"] == e["eliminated_epic_id"]),
                              "outsideLobby": sum(1 for e in el if (e["eliminated_epic_id"] or "").lower() not in lobby_ids),
                              "distinctEliminated": len({e["eliminated_epic_id"] for e in el})},
+            # Jede Epic-ID aus den Eliminierungen: zu welchem ScrimPass-Konto gehört sie, angemeldet?
+            "replayAccounts": replay_accounts(conn, round_id, el, reg_by_epic),
         })
     finally:
         conn.close()

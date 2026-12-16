@@ -1803,7 +1803,10 @@ window.SP_I18N_EN = {
 "Danach bleiben dir nur noch {n} Tokens": "You'll only have {n} tokens left",
 "Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei – die haben deutlich höhere Preispools als die Gratis-Runden.": "Better keep a few tokens: they let you join scrims with a 2-token entry – those have much bigger prize pools than the free rounds.",
 "Tokens behalten": "Keep tokens",
-"Trotzdem auszahlen": "Pay out anyway"
+"Trotzdem auszahlen": "Pay out anyway",
+"Noch keine Platzierung zugeordnet": "No placement assigned yet",
+"Angemeldet, aber nicht teilgenommen (laut vollständigem Replay)": "Registered, but did not play (according to the full replay)",
+"Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays": "Not assigned yet – placement follows with more replays"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

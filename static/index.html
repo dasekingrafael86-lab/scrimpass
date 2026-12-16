@@ -997,6 +997,10 @@
   .maint-spin{width:13px; height:13px; border-radius:50%; border:2px solid rgba(255,255,255,0.25); border-top-color:#a995ff;
     animation:maintSpin .8s linear infinite;}
   @keyframes maintSpin{to{transform:rotate(360deg);}}
+  .lb-noplace-div{display:flex; align-items:center; gap:10px; margin:14px 2px 8px; font-size:11.5px; font-weight:800;
+    letter-spacing:.04em; text-transform:uppercase; color:var(--text-dim);}
+  .lb-noplace-div::before, .lb-noplace-div::after{content:""; flex:1; height:1px; background:rgba(255,255,255,0.35);}
+  .qx-row.noplace{opacity:.6;}
   .qx-pending{display:flex; align-items:flex-start; gap:12px; margin:0 0 14px; padding:13px 15px; border-radius:14px;
     background:linear-gradient(135deg, rgba(240,180,41,0.14), rgba(255,138,76,0.08)); border:1px solid rgba(240,180,41,0.42);
     box-shadow:0 8px 22px rgba(240,180,41,0.08);}
@@ -6931,13 +6935,22 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(r.prize) return `🪙 ${r.prize} ${t('Tokens')}`;
     return '';
   }
-  function boardRowsHtml(rows, isTeam){
+  // Überschrift für Angemeldete ohne Platzierung: Ist das Replay bis zum Matchende da, waren sie nicht dabei.
+  function noPlaceLabel(m){
+    return m && m.status === 'completed' && m.replayComplete
+      ? t('Angemeldet, aber nicht teilgenommen (laut vollständigem Replay)')
+      : t('Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays');
+  }
+  function boardRowsHtml(rows, isTeam, ctx){
     return rows.map((r, i) => {
       const badge = boardRowBadge(r);
+      // Angemeldete ohne Platzierung: eigener Abschnitt unter einer Trennlinie
+      const divider = r.place == null && (i === 0 ? !!(ctx && ctx.placedBefore) : rows[i - 1].place != null)
+        ? `<div class="lb-noplace-div"><span>${escapeHtml((ctx && ctx.noPlaceLabel) || t('Noch keine Platzierung zugeordnet'))}</span></div>` : '';
       // Nur der Team- bzw. Spielername -- Mitglieder, Epic-Namen und Kills stehen im Fenster beim Antippen.
       const members = '';
-      return `
-        <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
+      return divider + `
+        <div class="qx-row clickable ${r.qualified ? 'q' : ''} ${r.me ? 'me' : ''} ${r.place == null ? 'noplace' : ''}" data-brow="${i}" title="${t('Details ansehen')}">
           <span class="qx-place ${r.place && r.place <= 3 ? 'p' + r.place : ''}">${r.place == null ? '?' : r.place}</span>
           <span class="qx-name"><b>${escapeHtml(r.name || '')}${badge ? ` <span class="qx-badge inline ${r.qualified ? '' : 'prize'}">${badge}</span>` : ''}</b>${r.pending ? `<small>⏳ ${t('Epic-Konto – Zuordnung ausstehend')}</small>` : members}</span>
           ${r.killsKnown ? `<span class="qx-kills" ${r.partial ? `title="${t('Mindestens – die Aufzeichnung endet, bevor das Team ausschied')}"` : ''}><b>${r.partial ? '≥' : ''}${r.kills}</b>${r.kills === 1 ? t('Kill') : t('Kills')}</span>` : `<span class="qx-kills" title="${t('Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.')}"><b>–</b>${t('Kills')}</span>`}
@@ -6972,7 +6985,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         const a = i * BOARD_PAGE + 1, b = Math.min(rows.length, (i + 1) * BOARD_PAGE);
         return `<button type="button" class="lb-page ${i === page ? 'active' : ''}" data-lbpage="${i}">${t('Platz {a}–{b}', {a, b})}</button>`;
       }).join('')}</div>` : '';
-      el.innerHTML = boardRowsHtml(slice, isTeam) + pager;
+      el.innerHTML = boardRowsHtml(slice, isTeam, Object.assign({}, ctx, {placedBefore: page > 0 && rows[page * BOARD_PAGE - 1] && rows[page * BOARD_PAGE - 1].place != null})) + pager;
       bindBoardRows(el, slice, ctx);
       el.querySelectorAll('[data-lbpage]').forEach(b => b.addEventListener('click', () => {
         page = parseInt(b.dataset.lbpage, 10); boardPages[key] = page; draw(true);
@@ -7075,7 +7088,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>` : '';
       box.innerHTML = note + (live ? `<div class="qx-live-note">⏳ ${t('Live: Jedes Team erscheint hier, sobald es ausgeschieden ist – wer noch im Spiel ist, steht noch nicht drin. Endgültig kurz nach Spielende.')}</div>` : '')
         + mine + '<div class="lb-host"></div>' + unrankedHtml(data && data.unranked);
-      mountBoard(box.querySelector('.lb-host'), rows, isTeam, {gameLabel: t('Spiel {n}', {n: g.gameNo}), key: 'q' + g.id});
+      mountBoard(box.querySelector('.lb-host'), rows, isTeam, {gameLabel: t('Spiel {n}', {n: g.gameNo}), key: 'q' + g.id,
+                 noPlaceLabel: noPlaceLabel(data && data.match)});
       // "Deine Platzierung" oben: Klick öffnet die eigenen Stats (wie eine Zeile im Leaderboard)
       const mineCard = box.querySelector('.qx-mine .md-my-placement');
       if(mineCard && myRow){
@@ -7725,7 +7739,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } else {
       const boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
-                 {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id});
+                 {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
+                  noPlaceLabel: noPlaceLabel(m)});
     }
 
     const btn = document.getElementById('matchdetail-join-btn');

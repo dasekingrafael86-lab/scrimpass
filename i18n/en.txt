@@ -1937,3 +1937,6 @@ Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei
 Tokens behalten ||| Keep tokens
 Trotzdem auszahlen ||| Pay out anyway
 Abbrechen ||| Cancel
+Noch keine Platzierung zugeordnet ||| No placement assigned yet
+Angemeldet, aber nicht teilgenommen (laut vollständigem Replay) ||| Registered, but did not play (according to the full replay)
+Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays ||| Not assigned yet – placement follows with more replays
