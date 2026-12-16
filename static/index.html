@@ -6534,7 +6534,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const started = m.hasStarted || (m.tournament && m.tournament.started);
     // Offener Qualifier: den Mate kann man auch während des Turniers noch hinzufügen
     const late = !!(m.tournament && m.tournament.lateEntry);
-    const addLocked = started && !late;
+    // Finale: Teams stehen durch die Qualifikation fest -- kein Einladen, Wechseln oder Verlassen
+    const finalLocked = !!(m.tournament && m.tournament.format === 'final');
+    const addLocked = (started && !late) || finalLocked;
     const inTournament = !!m.tournament;
     const imPending = m.myStatus === 'pending';
     const size = ti.size || m.teamSize || 2;
@@ -6554,7 +6556,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const slot = (x) => `
       <div class="mt-slot filled ${x.userId === currentUserId ? 'me' : ''}">
         <div class="mt-slot-top">${x.owner ? '<span title="Captain">👑</span>' : '<span></span>'}
-          ${isCaptain && (!started || late) && x.userId !== currentUserId ? `<button type="button" class="mt-x" data-kick="${escapeHtml(x.userId)}" title="${t('Aus dem Team entfernen')}">✕</button>` : ''}</div>
+          ${isCaptain && (!started || late) && !finalLocked && x.userId !== currentUserId ? `<button type="button" class="mt-x" data-kick="${escapeHtml(x.userId)}" title="${t('Aus dem Team entfernen')}">✕</button>` : ''}</div>
         <div class="mt-avatar">${escapeHtml((x.username || '?').slice(0, 1).toUpperCase())}</div>
         <div class="mt-name" data-i18n-skip>${escapeHtml(x.username || '')}</div>
         <div class="mt-sub ${x.status === 'accepted' ? 'ok' : 'wait'}">${x.status === 'accepted' ? (x.userId === currentUserId ? t('Du') : t('✓ dabei')) : t('⏳ muss bestätigen')}</div>
@@ -6579,13 +6581,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <input type="search" class="mt-search" placeholder="${t('Spielername oder Epic-Name suchen …')}" autocomplete="off">
         <div class="mt-results"></div>
       </div>
-      ${missing ? `<div class="md-myteam-note">${imPending
+      ${missing && !finalLocked ? `<div class="md-myteam-note">${imPending
         ? t('Dein Team-Owner hat euch angemeldet. Bestätige deine Teilnahme, sonst kannst du nicht mitspielen – lehnst du ab, wird die ganze Team-Anmeldung zurückgezogen.')
         : started && late ? t('Das Turnier läuft – ohne vollständiges Team bekommst du keinen Code. Lade deinen Mate über ＋ ein: Sobald er annimmt, seid ihr ab dem nächsten Spiel dabei.')
         : started ? t('Die Runde hat begonnen – ihr spielt mit {n} von {s} Spielern.', {n: size - missing, s: size})
         : inTournament ? t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code – angemeldet bleibst du trotzdem.')
         : t('Lade deinen Mate über ＋ ein – sobald er annimmt, seid ihr zusammen angemeldet. Hat er sich schon allein angemeldet, wechselt er beim Annehmen automatisch in dein Team. Ohne vollständiges Team gibt es keinen Code, und beim Start wirst du abgemeldet.')}</div>` : ''}
-      ${started && !late ? '' : `<div class="md-myteam-actions">
+      ${finalLocked ? `<div class="md-myteam-note">🔒 ${t('Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.')}</div>`
+        : started && !late ? '' : `<div class="md-myteam-actions">
         ${imPending ? `<button type="button" class="primary" data-team-accept>${t('✓ Teilnahme bestätigen')}</button><button type="button" data-team-decline>${t('Ablehnen')}</button>` : ''}
         ${!imPending && ti.roundTeam && members.length > 1 ? `<button type="button" data-team-switch>${t('Team verlassen')}</button>` : ''}
         ${!imPending && ti.roundTeam && !started ? `<button type="button" data-team-leave>${t('Von der Runde abmelden')}</button>` : ''}

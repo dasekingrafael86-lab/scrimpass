@@ -9427,3 +9427,21 @@ def test_team_already_qualified_on_an_earlier_day_keeps_its_spot_when_keep_doubl
     assert (2, "D", False) in shown and (2, "E", False) in shown and (2, "B", True) in shown
     finalists = sorted(x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"])
     assert finalists == ["A", "B", "C", "D", "E"]          # niemand doppelt im Finale
+
+
+def test_final_teams_cannot_be_changed_or_left(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B"])
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2}, teams)
+    f1 = final["rounds"][0]["id"]
+    a1, a2 = teams["A"][1]
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND user_id IN (?, ?)", f1, a1, a2)["c"] == 2
+    login_as(client, a1)
+    for url, body in ((f"/api/matches/{f1}/team-leave", {"keep": True}), (f"/api/matches/{f1}/team-leave", {}),
+                      (f"/api/matches/{f1}/team-leave", {"userId": a2, "keep": True}),
+                      (f"/api/matches/{f1}/team-invite", {"username": "q_B_1"}),
+                      (f"/api/matches/{f1}/team-withdraw", {}), (f"/api/matches/{f1}/leave", {})):
+        res = client.post(url, json=body)
+        assert res.status_code == 400 and "Finale" in res.get_json()["error"], (url, res.get_json())
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND user_id IN (?, ?)", f1, a1, a2)["c"] == 2

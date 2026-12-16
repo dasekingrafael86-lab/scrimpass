@@ -7843,10 +7843,24 @@ def late_entry_open(conn, round_row):
                for g in tournament_games(conn, trow["id"]))
 
 
+FINAL_TEAM_LOCKED = ("Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein "
+                     "Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.")
+
+
+def is_final_round(conn, round_row):
+    """Gehört die Runde zu einem Finale (Teilnehmer kommen nur über die Qualifier)?"""
+    if not round_row or not round_row["tournament_id"]:
+        return False
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (round_row["tournament_id"],)).fetchone()
+    return trow is not None and tournament_format(trow) == "final"
+
+
 def round_team_change_error(conn, round_row, adding=False):
     """Fehlertext, wenn sich an Team-Anmeldungen dieser Runde nichts mehr ändern darf.
     adding: jemand kommt dazu (einladen, annehmen) -- im offenen Qualifier auch noch
-    während des Turniers erlaubt."""
+    während des Turniers erlaubt. Finale: nie (Teams stehen durch die Qualifikation fest)."""
+    if is_final_round(conn, round_row):
+        return FINAL_TEAM_LOCKED
     if adding and late_entry_open(conn, round_row):
         return None
     if not round_row or round_row["status"] != "open":
@@ -8109,6 +8123,8 @@ def free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=False):
     ).fetchone()
     if not round_row:
         return None, ("Runde nicht gefunden.", 404)
+    if is_final_round(conn, round_row):
+        return None, (FINAL_TEAM_LOCKED, 400)
     if round_row["tournament_id"]:
         # Mehrspiel-Turnier: die Anmeldung gehört zu Spiel 1 und gilt für alle Spiele --
         # ändern oder zurückziehen lässt sie sich nur, bevor das Turnier beginnt
@@ -8364,6 +8380,8 @@ def api_matches_team_withdraw(round_id):
         round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
         if not round_row or round_row["status"] != "open":
             return jsonify({"error": "Runde nicht gefunden oder nicht mehr offen."}), 404
+        if is_final_round(conn, round_row):
+            return jsonify({"error": FINAL_TEAM_LOCKED, "code": "final_locked"}), 400
         if entry_has_started(conn, round_row):
             return jsonify({"error": "Die Runde hat bereits begonnen – abmelden geht nicht mehr.", "code": "round_started"}), 400
         first = first_game(conn, round_row)
@@ -11643,7 +11661,9 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
                 "vermutlich nicht das richtige Match. Keine Platzierungen übernommen."
             )
 
-        candidate_round_ids = [
+        # Vom Admin ausgewähltes Spiel (fixed_round): keine Vermutung "passt besser zu Runde X" --
+        # z. B. haben die Quali-Tage fast dieselben Angemeldeten.
+        candidate_round_ids = [] if fixed_round else [
             r["round_id"] for r in conn.execute(
                 "SELECT scrim_participants.round_id FROM scrim_participants "
                 "JOIN scrim_rounds ON scrim_rounds.id = scrim_participants.round_id "
