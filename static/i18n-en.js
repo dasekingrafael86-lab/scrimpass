@@ -1806,7 +1806,14 @@ window.SP_I18N_EN = {
 "Trotzdem auszahlen": "Pay out anyway",
 "Noch keine Platzierung zugeordnet": "No placement assigned yet",
 "Angemeldet, aber nicht teilgenommen (laut vollständigem Replay)": "Registered, but did not play (according to the full replay)",
-"Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays": "Not assigned yet – placement follows with more replays"
+"Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays": "Not assigned yet – placement follows with more replays",
+"davon {d} schon qualifiziert": "{d} of them already qualified",
+"({k} davon war schon qualifiziert – deshalb ein Platz mehr.)": "({k} of them had already qualified – hence one extra spot.)",
+"Du hast gewonnen!": "You won!",
+"GEWONNEN": "YOU WON",
+"Weiter →": "Continue →",
+"dein Anteil": "your share",
+"Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.": "Free scrims you're registered for and all you've played appear here. Tournaments are in your match history."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

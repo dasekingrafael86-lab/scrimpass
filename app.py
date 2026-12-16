@@ -1137,6 +1137,13 @@ def qualifications_out(conn, where, args):
         f"WHERE {where} ORDER BY q.qualifier_id, q.game_no, q.place", args).fetchall()]
 
 
+def qualifier_double_spots(conn, tid):
+    """{spiel_nr: anzahl} Plätze, die an schon Qualifizierte gingen (keep_double) -- zählen nicht
+    als neue Finalplätze."""
+    return {r["game_no"]: r["n"] for r in conn.execute(
+        "SELECT game_no, COUNT(*) AS n FROM qualifier_doubles WHERE qualifier_id = ? GROUP BY game_no", (tid,))}
+
+
 def qualifier_doubles_out(conn, trow):
     """Teams, die hier einen Finalplatz belegt haben, aber schon an einem anderen Tag
     qualifiziert waren (keep_double_qualified) -- Anzeige wie Qualifizierte."""
@@ -1212,7 +1219,7 @@ def tournament_format_fields(conn, trow):
         fg = tournament_games(conn, final["id"]) if final else []
         out.update({
             "qualifyPerGame": trow["qualify_per_game"] or 2,
-            "qualifyOverrides": qualify_overrides(trow),
+            "qualifyOverrides": qualify_overrides(trow), "doubleSpots": qualifier_double_spots(conn, trow["id"]),
             "openLobby": tournament_open_lobby(trow),
             "finalId": final["id"] if final else None, "finalTitle": final["title"] if final else None,
             "finalRoundId": fg[0]["id"] if fg else None,
@@ -1438,7 +1445,7 @@ def tournament_card_fields(conn, row):
                        "killPoints": trow["kill_points"], "format": tournament_format(trow),
                        "qualifyPerGame": trow["qualify_per_game"] or 2,
                        "qualifyThisGame": qualify_count(trow, row["game_no"]),
-                       "qualifyOverrides": qualify_overrides(trow),
+                       "qualifyOverrides": qualify_overrides(trow), "doubleSpots": qualifier_double_spots(conn, trow["id"]),
                        "openLobby": tournament_open_lobby(trow),
                        "gameWinPrize": game_win_prize(trow),
                        "series": tournament_series(conn, trow),
@@ -1899,6 +1906,8 @@ def init_db():
         # Beginn aufgeschoben (statt automatisch zu stornieren): Grund + seit wann
         "ALTER TABLE scrim_rounds ADD COLUMN held_reason TEXT",
         "ALTER TABLE scrim_rounds ADD COLUMN held_at TEXT",
+        # Gewinn-Fenster: bis zu welcher Buchung der Spieler seine Gewinne schon gesehen hat
+        "ALTER TABLE users ADD COLUMN win_seen_id INTEGER NOT NULL DEFAULT 0",
         # Einzelrunde: für welchen Code die Angemeldeten schon benachrichtigt wurden
         "ALTER TABLE scrim_rounds ADD COLUMN code_notified TEXT",
         # Hinweis über der Code-Karte (z. B. "Im Modus Ranked Duo eingeben")
@@ -7291,14 +7300,12 @@ def api_matches():
     elif status_filter == "mine":
         # Meine Runden: angemeldete (kommend/live) und gespielte Runden; bei
         # Mehrspiel-Turnieren eine Karte für das ganze Turnier (Spiel 1).
+        # Nur Free Scrims (Einzelrunden) -- Turniere stehen im Matchverlauf.
         rows = conn.execute(
-            "SELECT * FROM scrim_rounds WHERE COALESCE(game_no, 1) = 1 AND ("
+            "SELECT * FROM scrim_rounds WHERE tournament_id IS NULL AND ("
             "id IN (SELECT round_id FROM scrim_participants WHERE user_id = ?) OR "
-            "id IN (SELECT round_id FROM cancelled_entries WHERE user_id = ?) OR "
-            "tournament_id IN (SELECT r2.tournament_id FROM scrim_rounds r2 WHERE r2.tournament_id IS NOT NULL AND ("
-            "r2.id IN (SELECT round_id FROM scrim_participants WHERE user_id = ?) OR "
-            "r2.id IN (SELECT round_id FROM cancelled_entries WHERE user_id = ?))))",
-            (user_id, user_id, user_id, user_id),
+            "id IN (SELECT round_id FROM cancelled_entries WHERE user_id = ?))",
+            (user_id, user_id),
         ).fetchall()
         for row in rows:
             phases[row["id"]], ended_at[row["id"]] = round_phase(conn, row, now)
@@ -7393,6 +7400,58 @@ def api_matches():
         })
     conn.close()
     return jsonify({"matches": matches})
+
+
+WIN_POPUP_DAYS = 7
+
+
+@app.route("/api/wins/unseen")
+@login_required
+def api_wins_unseen():
+    """Gewinne (Tokens aus Runden/Turnieren), die der Spieler noch nicht im Gewinn-Fenster
+    gesehen hat -- je Runde zusammengefasst, nur die der letzten WIN_POPUP_DAYS Tage."""
+    uid = session["user_id"]
+    conn = get_db()
+    try:
+        seen = conn.execute("SELECT win_seen_id FROM users WHERE id = ?", (uid,)).fetchone()
+        since = (datetime.now(timezone.utc) - timedelta(days=WIN_POPUP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+        rows = conn.execute(
+            "SELECT id, amount, reason, meta FROM credit_transactions WHERE user_id = ? AND id > ? AND amount > 0 "
+            "AND reason IN ('match_reward', 'tournament_reward') AND created_at >= ? ORDER BY id",
+            (uid, seen["win_seen_id"] if seen else 0, since)).fetchall()
+        wins, last = {}, 0
+        for r in rows:
+            last = max(last, r["id"])
+            w = wins.setdefault(r["meta"], {"amount": 0, "meta": r["meta"]})
+            w["amount"] += r["amount"]
+        out = []
+        for meta, w in wins.items():
+            if (meta or "").startswith("t") and meta[1:].isdigit():
+                t = conn.execute("SELECT title FROM tournaments WHERE id = ?", (int(meta[1:]),)).fetchone()
+                out.append({"title": (t["title"] if t else None) or "Turnier", "place": None, "amount": w["amount"],
+                            "roundId": None})
+            elif (meta or "").isdigit():
+                r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (int(meta),)).fetchone()
+                p = conn.execute("SELECT placement FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                                 (int(meta), uid)).fetchone()
+                out.append({"title": round_display_name(r) if r else "Runde", "place": p["placement"] if p else None,
+                            "amount": w["amount"], "roundId": int(meta), "teamSize": (r["team_size"] if r else 1)})
+        return jsonify({"wins": out, "upto": last})
+    finally:
+        conn.close()
+
+
+@app.route("/api/wins/seen", methods=["POST"])
+@login_required
+def api_wins_seen():
+    upto = (request.get_json(silent=True) or {}).get("upto")
+    if not isinstance(upto, int):
+        return jsonify({"error": "upto fehlt"}), 400
+    conn = get_db()
+    conn.execute("UPDATE users SET win_seen_id = MAX(win_seen_id, ?) WHERE id = ?", (upto, session["user_id"]))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/matches/<int:round_id>/code")

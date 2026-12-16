@@ -2537,6 +2537,20 @@
     width:68px; height:68px; margin:0 auto 12px; border-radius:20px; display:flex; align-items:center; justify-content:center;
     font-size:34px; background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 12px 30px rgba(124,92,255,0.3);
   }
+  .win-modal{position:relative; overflow:hidden; text-align:center;}
+  .win-trophy{animation:winPop .6s cubic-bezier(.2,1.6,.4,1) both;}
+  @keyframes winPop{from{transform:scale(.3) rotate(-12deg); opacity:0;} to{transform:scale(1) rotate(0); opacity:1;}}
+  .win-amount{font-size:40px; font-weight:900; margin:6px 0 14px; background:linear-gradient(135deg,#ffd76a,#f0b429 50%,#ff9f43);
+    -webkit-background-clip:text; background-clip:text; color:transparent; animation:winGlow 1.8s ease-in-out infinite;}
+  @keyframes winGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(240,180,41,0));} 50%{filter:drop-shadow(0 0 14px rgba(240,180,41,0.55));}}
+  .win-list{display:flex; flex-direction:column; gap:8px; margin-bottom:16px;}
+  .win-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 13px; border-radius:12px;
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); font-size:13.5px; text-align:left;}
+  .win-row small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
+  .win-row b.p{color:#f6c453; white-space:nowrap;}
+  .win-confetti{position:absolute; inset:0; pointer-events:none;}
+  .win-confetti i{position:absolute; top:-20px; font-style:normal; font-size:16px; animation:winFall linear forwards;}
+  @keyframes winFall{to{transform:translateY(460px) rotate(540deg); opacity:0;}}
   .wl-eyebrow{font-size:11px; font-weight:700; letter-spacing:1.2px; color:var(--gold); margin-bottom:6px;}
   .wl-modal h2{font-size:28px; letter-spacing:-0.5px; margin-bottom:6px;}
   .wl-sub{font-size:13.5px; color:var(--text-dim); margin-bottom:18px;}
@@ -5270,6 +5284,19 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="win-overlay">
+  <div class="wl-modal win-modal" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <button class="modal-close-x" id="win-close" aria-label="Schließen">✕</button>
+    <div class="win-confetti" aria-hidden="true"></div>
+    <div class="wl-gift win-trophy">🏆</div>
+    <div class="wl-eyebrow">GEWONNEN</div>
+    <h2 class="display" id="win-title">Du hast gewonnen!</h2>
+    <div class="win-amount" id="win-amount">+0 Tokens</div>
+    <div class="win-list" id="win-list"></div>
+    <button class="sc-all" id="win-ok" type="button">Weiter →</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="welcome-overlay">
   <div class="wl-modal" role="dialog" aria-modal="true" aria-labelledby="wl-title">
     <button class="modal-close-x" id="wl-close" aria-label="Schließen">✕</button>
@@ -6208,7 +6235,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🎮</div>
           <div class="profile-empty-title">Noch keine Runden</div>
-          <div class="profile-empty-sub">Hier erscheinen die Runden, für die du angemeldet bist, und alle, die du schon gespielt hast.</div>
+          <div class="profile-empty-sub">Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.</div>
         </div>
       ` : `
         <div class="profile-empty lg" style="grid-column:1/-1;">
@@ -6351,8 +6378,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const ov = tn.qualifyOverrides || {};
     const base = tn.qualifyPerGame || 2;
     const word = m.teamSize === 2 ? t('Duos') : m.teamSize === 3 ? t('Trios') : t('Spieler');
-    const spots = times.map((s, i) => ({no: i + 1, at: s, n: ov[i + 1] || base}));
-    const total = spots.reduce((a, x) => a + x.n, 0);
+    const dbl = tn.doubleSpots || {};
+    const spots = times.map((s, i) => ({no: i + 1, at: s, n: ov[i + 1] || base, d: dbl[i + 1] || 0}));
+    const total = spots.reduce((a, x) => a + x.n - x.d, 0);
     const prizes = Object.entries(tn.finalPrizes || {}).map(([p, v]) => [parseInt(p, 10), v]).sort((a, b) => a[0] - b[0]);
     const medal = p => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏆';
     const finalDays = [...new Set((tn.finalGameTimes || []).map(s => tzDay(s, true)))].join(' + ');
@@ -6361,7 +6389,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <span class="qp-ic">🎟️</span>
         <div><b>${t('{n} Finalplätze', {n: total})}</b><small>${t('Im Qualifier gibt es kein Preisgeld – die Besten jedes Spiels ziehen ins Finale ein.')}</small></div>
       </div>
-      <div class="qp-spots">${spots.map(x => `<div class="qp-spot ${x.n > base ? 'plus' : ''}"><span>${t('Spiel {n}', {n: x.no})}</span><b>${t('Top {n}', {n: x.n})}</b><small>${x.no === 1 ? tzClock(x.at) + UI_CLOCK_SUFFIX : t('danach')}</small></div>`).join('')}</div>
+      <div class="qp-spots">${spots.map(x => `<div class="qp-spot ${x.n > base ? 'plus' : ''}"><span>${t('Spiel {n}', {n: x.no})}</span><b>${t('Top {n}', {n: x.n})}</b><small>${x.d ? t('davon {d} schon qualifiziert', {d: x.d}) : x.no === 1 ? tzClock(x.at) + UI_CLOCK_SUFFIX : t('danach')}</small></div>`).join('')}</div>
       <div class="qp-bonus"><span>🎁</span><div><b>${t('+{n} Tokens für jeden Teilnehmer', {n: 2})}</b><small>${t('Einmalig, sobald du in einem Quali-Spiel mitgespielt hast – frei verwendbar.')}</small></div></div>
       ${tn.finalId ? `<div class="qp-final">
         <div class="qp-final-head"><span>👑 ${t('Finale')}${finalDays ? ' · ' + finalDays : ''}</span><b>${tn.finalPrizePool || 0} €</b></div>
@@ -6466,12 +6494,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     // Sonderregeln (z. B. Tag 5 und 6: im 1. Spiel die Top 3)
     const special = {};
     quals.forEach(m => Object.entries(m.tournament.qualifyOverrides || {}).forEach(([game, n]) => {
-      const key = `${game}|${n}`;
+      const d = (m.tournament.doubleSpots || {})[game] || 0;
+      const key = `${game}|${n}|${d}`;
       (special[key] = special[key] || []).push(m.tournament.series.dayNo);
     }));
     const specialText = Object.entries(special).map(([key, days]) => {
-      const [game, n] = key.split('|');
-      return t('An Quali-Tag {d} kommen im {g}. Spiel die Top {n} {w} weiter.', {d: days.join(' & '), g: game, n, w: teamWord});
+      const [game, n, d] = key.split('|');
+      return t('An Quali-Tag {d} kommen im {g}. Spiel die Top {n} {w} weiter.', {d: days.join(' & '), g: game, n, w: teamWord})
+        + (parseInt(d, 10) ? ' ' + t('({k} davon war schon qualifiziert – deshalb ein Platz mehr.)', {k: d}) : '');
     }).join(' ');
     const tiers = final ? Object.entries(final.breakdown || {}).map(([p, v]) => [parseInt(p, 10), v]).sort((a, b) => a[0] - b[0]) : [];
     const medal = p => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '🏆';
@@ -6558,7 +6588,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const ov = tn.qualifyOverrides || {};
     let sum = 0;
     for(let g = 1; g <= (tn.games || 0); g++) sum += ov[g] || tn.qualifyPerGame || 2;
-    return sum;
+    // Plätze, die an schon Qualifizierte gingen, sind keine neuen Finalplätze
+    return sum - Object.values(tn.doubleSpots || {}).reduce((a, b) => a + b, 0);
   }
 
   // Karte im Turnier-Reiter: statt der Preisverteilung der Spielplan.
@@ -6841,6 +6872,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const mine = quals.find(x => (x.members || []).some(mm => mm.userId === me));
     const ov = tn.qualifyOverrides || {};
     const qOf = g => ov[g.gameNo] || tn.qualifyPerGame || 2;
+    const dOf = g => (tn.doubleSpots || {})[g.gameNo] || 0;     // davon an schon Qualifizierte
     if(!tnQGame || tnQGame.tid !== tn.id || !games.some(g => g.id === tnQGame.id)){
       // Standard: das Spiel, um das es gerade geht (offene Seite), sonst das erste offene
       const open = games.find(g => g.status === 'open');
@@ -6865,7 +6897,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return `<button type="button" class="qx-tab ${g.id === sel.id ? 'active' : ''} ${st} ${g.resultsPending ? 'pending' : ''}" data-qx-game="${g.id}">
         <b>${t('Spiel {n}', {n: g.gameNo})}</b>
         <small>${st === 'done' && g.resultsPending ? '⏳ ' + t('wird ergänzt') : st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : g.gameNo === 1 ? tzClock(g.startsAt) + UI_CLOCK_SUFFIX : t('danach')}</small>
-        ${q !== (tn.qualifyPerGame || 2) ? `<i>${t('Top {n}', {n: q})}</i>` : ''}
+        ${q !== (tn.qualifyPerGame || 2) ? `<i title="${dOf(g) ? escapeHtml(t('davon {d} schon qualifiziert', {d: dOf(g)})) : ''}">${t('Top {n}', {n: q})}${dOf(g) ? '*' : ''}</i>` : ''}
       </button>`;
     };
     const st = stateOf(sel);
@@ -6885,7 +6917,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="qx-game-head">
             <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b>${sel.gameNo === 1 && st === 'next' ? `<span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span>` : ''}</div>
             <span class="qx-state ${st === 'soon' ? 'next' : st} ${st === 'done' && sel.resultsPending ? 'pending' : ''}">${st === 'done' && sel.resultsPending ? '⏳ ' + t('Wird ergänzt') : st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
-            <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
+            <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}${dOf(sel) ? ' · ' + t('davon {d} schon qualifiziert', {d: dOf(sel)}) : ''}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
           <div class="qx-foot">
@@ -11886,6 +11918,38 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Bewusst kein ✕ und kein Schließen über den Hintergrund: "Alle Free Scrims ansehen" oder "Später"
   document.getElementById('sc-later').addEventListener('click', closeScrims);
   document.getElementById('sc-all').addEventListener('click', () => { closeScrims(); showView('matches'); });
+  // Gewinn-Fenster: neue Gewinne (Runde/Turnier) einmal groß zeigen -- sofort oder beim nächsten Besuch
+  const winOverlay = document.getElementById('win-overlay');
+  let winUpto = 0, winBusy = false;
+  const closeWin = () => {
+    winOverlay.classList.remove('open');
+    if(winUpto) fetch('/api/wins/seen', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({upto: winUpto})}).catch(() => {});
+  };
+  document.getElementById('win-close').addEventListener('click', closeWin);
+  document.getElementById('win-ok').addEventListener('click', closeWin);
+  winOverlay.addEventListener('click', e => { if(e.target === winOverlay) closeWin(); });
+  async function checkWins(){
+    if(!isLoggedIn || winBusy || winOverlay.classList.contains('open') || document.hidden) return false;
+    winBusy = true;
+    try {
+      const d = await fetch('/api/wins/unseen').then(r => r.ok ? r.json() : null);
+      if(!d || !d.wins || !d.wins.length) return false;
+      winUpto = d.upto;
+      const total = d.wins.reduce((a, w) => a + w.amount, 0);
+      document.getElementById('win-amount').textContent = `+${total} ${total === 1 ? t('Token') : t('Tokens')}`;
+      document.getElementById('win-list').innerHTML = d.wins.map(w => `<div class="win-row"><div><b>${escapeHtml(w.title)}</b>
+          <small>${w.place ? (PLACE_MEDALS[w.place] || '🏅') + ' ' + t('{n}. Platz', {n: w.place}) : t('Gesamtwertung')}${(w.teamSize || 1) > 1 ? ' · ' + t('dein Anteil') : ''}</small></div>
+          <b class="p">+${w.amount}</b></div>`).join('');
+      const conf = winOverlay.querySelector('.win-confetti');
+      conf.innerHTML = Array.from({length: 26}, (_, i) =>
+        `<i style="left:${Math.random() * 100}%; animation-duration:${1.6 + Math.random() * 1.6}s; animation-delay:${Math.random() * 0.6}s;">${['🪙', '✨', '🎉', '⭐'][i % 4]}</i>`).join('');
+      winOverlay.classList.add('open');
+      if(typeof playMatchSound === 'function') playMatchSound(true);
+      return true;
+    } catch(e){ return false; } finally { winBusy = false; }
+  }
+  setInterval(checkWins, 30000);
+
   // beim Laden merken -- die Adresse wird danach umgeschrieben (?round= verschwindet)
   const OPENED_ON_ROUND = urlParams.has('round');
   async function showScrimsPopup(){
@@ -11918,7 +11982,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       applyWelcome(wlState.welcomeCredits, wlState.frozen, wlState.planRounds, wlState.planRoundsNeeded);
       renderWelcome(wlState);
       // Bei jedem Seitenaufruf: statt des Freunde-Angebots die offenen Free Scrims zeigen.
-      if(maybePopup) showScrimsPopup();
+      // Gewinne zuerst -- gibt es welche, wartet das Free-Scrims-Fenster bis zum nächsten Besuch
+      if(maybePopup){ if(!(await checkWins())) showScrimsPopup(); }
+      else checkWins();
     } catch(e){}
   }
 

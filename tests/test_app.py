@@ -4677,8 +4677,8 @@ def test_full_tournament_lifecycle(app_module, client):
     _advance(app_module, 2)
     assert card() is None
     login_as(client, "p1")
-    mine = card("mine")
-    assert mine is not None and mine["phase"] == "finished"
+    # "Meine Runden" zeigt nur Free Scrims -- Turniere stehen im Matchverlauf
+    assert card("mine") is None
 
 
 def test_tournament_with_too_few_players_is_held_as_a_whole_with_one_notice(app_module, client):
@@ -4714,7 +4714,7 @@ def test_tournament_with_too_few_players_is_held_as_a_whole_with_one_notice(app_
     assert notes == ["Nosam Turnier wurde abgesagt | Zu wenige Anmeldungen."]
     login_as(client, "c1")
     mine = [m for m in client.get("/api/matches?status=mine").get_json()["matches"] if m["id"] == rid]
-    assert mine and mine[0]["phase"] == "cancelled"
+    assert mine == []                      # Turniere nicht unter "Meine Runden"
 
 
 def test_admin_delete_removes_the_whole_tournament(app_module, client):
@@ -9570,3 +9570,17 @@ def test_keep_double_also_counts_a_team_that_already_qualified_earlier_that_day(
     assert not any(n == "E" for _, n, _ in shown)
     finalists = sorted(x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"])
     assert finalists == ["A", "B", "C", "D"]
+
+
+def test_win_popup_lists_unseen_wins_once(app_module, client):
+    make_user(app_module, "wn1")
+    rid = make_round(app_module, status="completed")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid, placement) VALUES (?, 'wn1', 'accepted', 1, 2)", (rid,))
+    conn.commit(); conn.close()
+    c = app_module.get_db(); app_module.add_round_winnings(c, "wn1", 5, 1, "match_reward", str(rid)); c.commit(); c.close()
+    login_as(client, "wn1")
+    d = client.get("/api/wins/unseen").get_json()
+    assert [(w["place"], w["amount"]) for w in d["wins"]] == [(2, 5)]
+    assert client.post("/api/wins/seen", json={"upto": d["upto"]}).status_code == 200
+    assert client.get("/api/wins/unseen").get_json()["wins"] == []
