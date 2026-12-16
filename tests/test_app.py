@@ -9294,3 +9294,63 @@ def test_qualifier_bonus_before_cutoff_only_for_finalists(app_module, client):
     g = c.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
     assert app_module.grant_qualifier_bonus(c, g) == 2               # nur a und b (Finalisten)
     c.close()
+
+
+def test_qualifier_registration_carries_over_to_the_other_quali_days(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q1 = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    q2 = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    for q in (q1, q2):
+        _open_lobby(app_module, q["id"])
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET entry_fee = 0 WHERE tournament_id IN (?, ?)", (q1["id"], q2["id"]))
+    conn.commit(); conn.close()
+    teams = _duos(app_module, q1, ["A", "B", "C"])
+    # B ist schon im Finale (A-Mate allein nicht betroffen); C meldet sich am zweiten Tag selbst ab
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO tournament_qualifications (qualifier_id, round_id, game_no, entrant, team_id, user_ids, name, place, final_id, created_at) "
+                 "VALUES (?, ?, 1, 't1', ?, ?, 'B', 1, ?, '2026-01-01 00:00:00')",
+                 (q1["id"], q1["rounds"][0]["id"], teams["B"][0], json.dumps(teams["B"][1]), final["id"]))
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    with app_module._write_lock:
+        added = app_module.carry_series_registrations(c, force=True)
+    c.commit()
+    g1, g2 = q2["rounds"][0]["id"], q2["rounds"][1]["id"]
+    rows = c.execute("SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'", (g1,)).fetchall()
+    c.close()
+    by = {r["user_id"]: r["team_id"] for r in rows}
+    assert added == 4 and set(by) == set(teams["A"][1] + teams["C"][1])
+    # gleicher Mate wie am ersten Tag, eigenes Runden-Team, auch für Spiel 2
+    assert by[teams["A"][1][0]] == by[teams["A"][1][1]] != by[teams["C"][1][0]]
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", g2)["c"] == 4
+    # Abgemeldet bleibt abgemeldet
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("DELETE FROM scrim_participants WHERE round_id IN (?, ?) AND user_id IN (?, ?)", (g1, g2, *teams["C"][1]))
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    with app_module._write_lock:
+        assert app_module.carry_series_registrations(c, force=True) == 0
+    c.commit(); c.close()
+    # Eine neue Anmeldung am zweiten Tag zählt umgekehrt auch für den ersten
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", q1["rounds"][0]["id"])["c"] == 6
+
+
+def test_tournament_games_flag_pending_results_until_the_replay_is_complete(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    g1 = q["rounds"][0]["id"]
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (g1,))
+    conn.commit(); conn.close()
+    pending = lambda: {r["id"]: r["resultsPending"] for r in client.get(f"/api/tournaments/{q['id']}").get_json()["tournament"]["rounds"]}
+    assert pending() == {g1: True, q["rounds"][1]["id"]: False}
+    assert client.get(f"/api/matches/{g1}").get_json()["match"]["resultsPending"] is True
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{g1}/results-final", json={"final": True}).status_code == 200
+    assert pending()[g1] is False
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET results_final_at = NULL, replay_complete = 1 WHERE id = ?", (g1,))
+    conn.execute("INSERT INTO round_eliminations (round_id, eliminated_epic_id) VALUES (?, 'x')", (g1,))
+    conn.commit(); conn.close()
+    assert pending()[g1] is False

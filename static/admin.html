@@ -824,6 +824,7 @@
                 : g.matchCode ? 'Code seit ' + new Date((g.matchCodeSetAt || g.startsAt).replace(' ', 'T') + 'Z').toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr'
                 : 'startet, sobald du den Code einträgst'} · ${status(g)}</span>
               <span style="min-width:128px; font-weight:700; color:${g.replayState === 'complete' ? '#46e08a' : g.replayState === 'partial' ? '#f0b429' : 'var(--text-dim)'};">${g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ Replay unvollständig' : 'kein Replay'}</span>
+              ${g.status === 'completed' && g.replayState !== 'complete' ? `<button type="button" class="btn ghost small" data-results-final="${g.id}" data-final="${g.resultsFinal ? '0' : '1'}" title="Steuert den Hinweis „Platzierungen werden nachgetragen“ im Leaderboard der Spieler">${g.resultsFinal ? '↩ Hinweis wieder zeigen' : '✓ Platzierungen endgültig'}</button>` : ''}
               <button type="button" class="btn ghost small" data-goto-match="${g.id}" title="Zur Runde #${g.id} in der Liste (Ergebnisse, Teilnehmer, Bearbeiten) – #${g.id} ist die interne Rundennummer">Zum Spiel → <span style="opacity:.55; font-weight:500; font-size:11px;">#${g.id}</span></button>
               <span>🔑</span>
               <input type="text" data-t-code="${t.id}" data-game="${g.gameNo}" value="${escapeHtml(g.matchCode || '')}" placeholder="leer = noch keiner" style="width:150px; font-family:monospace;">
@@ -921,6 +922,12 @@
     el.querySelectorAll('[data-t-restore]').forEach(btn => btn.addEventListener('click', () => restoreTournament(btn.dataset.tRestore)));
     el.querySelectorAll('[data-lobbies]').forEach(btn => btn.addEventListener('click', () => toggleLobbies(btn.dataset.lobbies)));
     el.querySelectorAll('[data-goto-match]').forEach(btn => btn.addEventListener('click', () => focusMatch(parseInt(btn.dataset.gotoMatch, 10))));
+    el.querySelectorAll('[data-results-final]').forEach(btn => btn.addEventListener('click', async () => {
+      await call(`/api/admin/matches/${btn.dataset.resultsFinal}/results-final`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({final: btn.dataset.final === '1'}),
+      });
+      loadTournaments();
+    }));
     el.querySelectorAll('[data-t-restart]').forEach(btn => btn.addEventListener('click', async () => {
       const code = prompt(`Spiel ${btn.dataset.gameNo} neu starten?\n\nAlle Ergebnisse, Replays und Client-Meldungen dieses Spiels werden verworfen, die Spieler werden benachrichtigt. Gewertet wird nur das neue Match.\n\nNeuer Code (leer lassen = Code wird entfernt, du trägst ihn danach ein):`, '');
       if(code === null) return;

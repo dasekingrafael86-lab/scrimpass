@@ -1176,7 +1176,8 @@ def tournament_public(conn, trow, include_standings=False):
         "gameWinPrize": game_win_prize(trow),
         "settled": bool(trow["settled_at"]),
         "rounds": [{"id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"],
-                    "hasCode": bool(g["match_code"]), "postponed": bool(g["postponed_count"])} for g in games],
+                    "hasCode": bool(g["match_code"]), "postponed": bool(g["postponed_count"]),
+                    "resultsPending": results_pending(conn, g)} for g in games],
         "teamSize": (games[0]["team_size"] or 1) if games else 1,
         "reload": is_reload(games[0]) if games else False,
         **tournament_format_fields(conn, trow),
@@ -1829,6 +1830,8 @@ def init_db():
         # Beginn aufgeschoben (statt automatisch zu stornieren): Grund + seit wann
         "ALTER TABLE scrim_rounds ADD COLUMN held_reason TEXT",
         "ALTER TABLE scrim_rounds ADD COLUMN held_at TEXT",
+        # Admin: Platzierungen dieses Turnierspiels sind endgültig (auch ohne vollständiges Replay)
+        "ALTER TABLE scrim_rounds ADD COLUMN results_final_at TEXT",
     ):
         try:
             conn.execute(ddl)
@@ -1882,6 +1885,11 @@ def init_db():
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
+    # Qualifier-Serie: wer für einen Quali-Tag angemeldet war, wird für die übrigen
+    # automatisch angemeldet -- je Spieler und Tag nur einmal (wer sich danach abmeldet,
+    # bleibt abgemeldet).
+    conn.execute("CREATE TABLE IF NOT EXISTS series_carry (user_id TEXT NOT NULL, tournament_id INTEGER NOT NULL, "
+                 "PRIMARY KEY (user_id, tournament_id))")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS tournament_qualifications (
@@ -3245,6 +3253,101 @@ def lock_round_teams(conn, first, reason="start"):
     conn.execute("UPDATE scrim_rounds SET teams_locked_at = ? WHERE id = ?", (now_iso(), first["id"]))
 
 
+SERIES_CARRY_EVERY = 60          # Sekunden zwischen zwei Abgleichen
+_series_carry_at = [0.0]
+
+
+def carry_series_registrations(conn, force=False):
+    """Qualifier-Serie (gleiches Finale): Wer sich für einen Quali-Tag angemeldet hat, ist
+    automatisch auch für alle anderen noch offenen Quali-Tage angemeldet -- mit demselben
+    Mate (sofern der noch nicht im Finale bzw. schon anders angemeldet ist, sonst allein,
+    dann kann er einen neuen Mate einladen). Nur kostenlose offene Qualifier, deren
+    Spiel 1 noch nicht begonnen hat. Jeder Spieler wird je Tag nur einmal übernommen;
+    wer sich danach abmeldet, bleibt abgemeldet. Committet nicht. Gibt die Anzahl
+    neu angemeldeter Spieler zurück."""
+    now = datetime.now(timezone.utc)
+    if not force and time.time() - _series_carry_at[0] < SERIES_CARRY_EVERY:
+        return 0
+    _series_carry_at[0] = time.time()
+    added = 0
+    quals = [t for t in conn.execute("SELECT * FROM tournaments WHERE final_id IS NOT NULL").fetchall()
+             if tournament_format(t) == "qualifier"]
+    firsts = {}
+    for t in quals:
+        games = tournament_games(conn, t["id"])
+        if games:
+            firsts[t["id"]] = games[0]
+    banned = {r["id"] for r in conn.execute("SELECT id FROM users WHERE banned = 1")}
+    for trow in quals:
+        first = firsts.get(trow["id"])
+        if not first or not tournament_open_lobby(trow) or first["status"] != "open" or (first["entry_fee"] or 0) > 0:
+            continue
+        if parse_iso(first["starts_at"]) <= now or registration_closed(first) or registration_not_open_yet(first):
+            continue
+        siblings = sorted([firsts[q["id"]] for q in quals if q["id"] != trow["id"] and q["final_id"] == trow["final_id"]
+                           and q["id"] in firsts], key=lambda g: g["starts_at"], reverse=True)
+        if not siblings:
+            continue
+        registered = {r["user_id"] for r in conn.execute(
+            "SELECT user_id FROM scrim_participants WHERE round_id = ?", (first["id"],))}
+        # Wer hier schon angemeldet ist (selbst oder übernommen), gilt als übernommen.
+        conn.executemany("INSERT OR IGNORE INTO series_carry (user_id, tournament_id) VALUES (?, ?)",
+                         [(u, trow["id"]) for u in registered])
+        carried = {r["user_id"] for r in conn.execute(
+            "SELECT user_id FROM series_carry WHERE tournament_id = ?", (trow["id"],))}
+        qualified = set()
+        for q in conn.execute("SELECT q.user_ids FROM tournament_qualifications q JOIN tournaments t ON t.id = q.qualifier_id "
+                              "WHERE t.final_id = ?", (trow["final_id"],)):
+            qualified.update(json.loads(q["user_ids"]))
+        blocked = lambda u: u in registered or u in carried or u in qualified or u in banned
+        # jüngste Anmeldung je Spieler (Team von dort)
+        latest = {}
+        for sib in siblings:
+            for r in conn.execute("SELECT user_id, team_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                  (sib["id"],)):
+                latest.setdefault(r["user_id"], (r["team_id"], sib["id"]))
+        owners = {}
+        for uid, (team_id, _src) in latest.items():
+            if team_id is not None and team_id not in owners:
+                row = conn.execute("SELECT owner_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+                owners[team_id] = row["owner_id"] if row else None
+        team_size = first["team_size"] or 1
+        changed = False
+        for uid in sorted(latest, key=lambda u: (owners.get(latest[u][0]) != u, str(u))):
+            if blocked(uid):
+                continue
+            team_id, src = latest[uid]
+            source = pay_entry(conn, uid, 0, first["id"])
+            if team_size <= 1:
+                conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, status, entry_source, via_invite) "
+                             "VALUES (?, ?, 1, 'accepted', ?, 0)", (first["id"], uid, source))
+            else:
+                mates = []
+                if team_id is not None:
+                    mates = [r["user_id"] for r in conn.execute(
+                        "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ? AND status = 'accepted' "
+                        "AND user_id != ?", (src, team_id, uid))]
+                mates = [m for m in mates if not blocked(m) and latest.get(m, (None, None))[1] == src][:team_size - 1]
+                new_team = create_round_team(conn, first, uid)
+                conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
+                             "VALUES (?, ?, 1, ?, 'accepted', ?, 0)", (first["id"], uid, new_team, source))
+                for m in mates:
+                    conn.execute("INSERT INTO team_members (team_id, user_id) VALUES (?, ?)", (new_team, m))
+                    conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
+                                 "VALUES (?, ?, 1, ?, 'accepted', ?, 0)", (first["id"], m, new_team, pay_entry(conn, m, 0, first["id"])))
+                    conn.execute("INSERT OR IGNORE INTO series_carry (user_id, tournament_id) VALUES (?, ?)", (m, trow["id"]))
+                    registered.add(m)
+                    added += 1
+                rename_round_team(conn, new_team)
+            conn.execute("INSERT OR IGNORE INTO series_carry (user_id, tournament_id) VALUES (?, ?)", (uid, trow["id"]))
+            registered.add(uid)
+            added += 1
+            changed = True
+        if changed:
+            sync_tournament_entries(conn, trow["id"])
+    return added
+
+
 def settle_expired_rounds_if_needed(conn):
     """
     Läuft die Startzeit einer offenen Runde ab, ohne dass die Mindestteilnehmerzahl
@@ -3257,6 +3360,16 @@ def settle_expired_rounds_if_needed(conn):
     fällig ist -- z. B. rücken beim Verschieben die Folgespiele mit).
     """
     now = datetime.now(timezone.utc)
+    if time.time() - _series_carry_at[0] >= SERIES_CARRY_EVERY:
+        if conn.in_transaction:
+            conn.commit()
+        with _write_lock:
+            try:
+                carry_series_registrations(conn)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                app.logger.exception("carry_series_registrations")
     if _rounds_with_teams_to_lock(conn, now):
         if conn.in_transaction:
             conn.commit()
@@ -7043,6 +7156,7 @@ def api_match_detail_player(round_id):
         "hasStarted": parse_iso(row["starts_at"]) <= datetime.now(timezone.utc),
         # Schon gewertetes Turnierspiel, das noch Replays annimmt (verbessert das Leaderboard)
         "lateUpload": bool(late_upload_round(conn, round_id)),
+        "resultsPending": results_pending(conn, row),
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
         # nie an Gäste oder nur angefragte/wartende Spieler.
@@ -11069,6 +11183,17 @@ def route_tournament_replay(conn, round_row, parsed, started=None):
     return None, "Dieses Replay passt zu keinem offenen Spiel des Turniers (alle Spiele haben schon ein anderes Replay oder das Spiel war noch nicht dran)."
 
 
+def results_pending(conn, g):
+    """Turnierspiel abgeschlossen, aber die Platzierungen sind noch nicht vollständig
+    (kein Replay bis zum Matchende) -- im Leaderboard steht dann ein Hinweis, dass sie
+    nachgetragen werden. Der Admin kann ein Spiel trotzdem als endgültig markieren."""
+    if not g["tournament_id"] or g["status"] != "completed":
+        return False
+    if "results_final_at" in g.keys() and g["results_final_at"]:
+        return False
+    return replay_state(conn, g) != "complete"
+
+
 def replay_state(conn, round_row):
     """Für den Admin: 'complete' = ein Replay zeigt das Matchende (Platzierungen und
     Kills stehen fest), 'partial' = nur ein Teil des Matches ist abgedeckt,
@@ -13787,6 +13912,24 @@ def admin_epic_claims(conn, tid):
     return list(out.values())
 
 
+@app.route("/api/admin/matches/<int:round_id>/results-final", methods=["POST"])
+@admin_required
+def api_admin_results_final(round_id):
+    """Turnierspiel als endgültig markieren ({"final": true}) -- der Hinweis
+    'Platzierungen werden nachgetragen' verschwindet, auch ohne vollständiges Replay."""
+    final = bool((request.get_json(silent=True) or {}).get("final", True))
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT id FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not r:
+            return jsonify({"error": "Runde nicht gefunden."}), 404
+        conn.execute("UPDATE scrim_rounds SET results_final_at = ? WHERE id = ?", (now_iso() if final else None, round_id))
+        conn.commit()
+        return jsonify({"ok": True, "final": final})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/close-gaps", methods=["POST"])
 @admin_required
 def api_admin_close_gaps(round_id):
@@ -14398,6 +14541,7 @@ def admin_tournament_out(conn, trow):
         "games_detail": [{
             "id": g["id"], "gameNo": g["game_no"], "startsAt": g["starts_at"], "status": g["status"],
             "matchCode": g["match_code"], "matchCodeSetAt": g["match_code_set_at"], "replayState": replay_state(conn, g),
+            "resultsFinal": bool(g["results_final_at"]), "resultsPending": results_pending(conn, g),
             "playerCount": conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (g["id"],)).fetchone()["c"],
             "lobbyLocked": bool(g["lobby_session_id"]),
             "lobbyConfirmNeeded": lobby_confirm_needed(conn, g),

@@ -1780,7 +1780,15 @@ window.SP_I18N_EN = {
 "0 Tokens": "0 tokens",
 "Dabei": "Joined",
 "Freigegeben": "Released",
-"nicht gewertet": "not ranked"
+"nicht gewertet": "not ranked",
+"wird ergänzt": "being completed",
+"Wird ergänzt": "Being completed",
+"Platzierungen folgen in Kürze": "Placements coming shortly",
+"Einige Platzierungen werden noch ergänzt": "Some placements are still being added",
+"Platzierungen werden noch ergänzt": "Placements are still being added",
+"In Spiel {n} fehlen noch Platzierungen – wir tragen sie in Kürze nach.": "Some placements in game {n} are still missing – we'll add them shortly.",
+"Für dieses Spiel fehlen noch Platzierungen – wir tragen sie in Kürze nach.": "Some placements for this game are still missing – we'll add them shortly.",
+"Keine Sorge: Platzierungen, Kills und Finalplätze werden noch vollständig eingetragen.": "Don't worry: placements, kills and final spots will all be entered."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

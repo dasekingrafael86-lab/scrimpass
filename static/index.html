@@ -976,6 +976,15 @@
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
   .qx-live-note{margin:0 0 12px; padding:9px 12px; border-radius:10px; font-size:12.5px; color:var(--text-dim);
     background:rgba(79,139,255,0.08); border:1px solid rgba(79,139,255,0.25);}
+  .qx-pending{display:flex; align-items:flex-start; gap:12px; margin:0 0 14px; padding:13px 15px; border-radius:14px;
+    background:linear-gradient(135deg, rgba(240,180,41,0.14), rgba(255,138,76,0.08)); border:1px solid rgba(240,180,41,0.42);
+    box-shadow:0 8px 22px rgba(240,180,41,0.08);}
+  .qx-pending > span{flex-shrink:0; width:34px; height:34px; display:grid; place-items:center; border-radius:10px; font-size:17px;
+    background:rgba(240,180,41,0.18); animation:qxPendingPulse 2.4s ease-in-out infinite;}
+  .qx-pending b{display:block; font-size:14px; color:#f6c453; margin-bottom:2px;}
+  .qx-pending small{display:block; font-size:12.5px; line-height:1.45; color:var(--text-dim);}
+  @keyframes qxPendingPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,180,41,0.35);} 50%{box-shadow:0 0 0 6px rgba(240,180,41,0);}}
+  .qx-tab.done.pending small{color:#f0b429;}
   .qx-row.clickable{cursor:pointer; transition:background .12s;}
   .md-my-placement.clickable{cursor:pointer; transition:border-color .12s, background .12s;}
   .md-my-placement.clickable:hover{border-color:rgba(124,92,255,0.5); background:rgba(124,92,255,0.06);}
@@ -6733,9 +6742,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const tabBtn = g => {
       const st = stateOf(g);
       const q = qOf(g);
-      return `<button type="button" class="qx-tab ${g.id === sel.id ? 'active' : ''} ${st}" data-qx-game="${g.id}">
+      return `<button type="button" class="qx-tab ${g.id === sel.id ? 'active' : ''} ${st} ${g.resultsPending ? 'pending' : ''}" data-qx-game="${g.id}">
         <b>${t('Spiel {n}', {n: g.gameNo})}</b>
-        <small>${st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : g.gameNo === 1 ? tzClock(g.startsAt) + UI_CLOCK_SUFFIX : t('danach')}</small>
+        <small>${st === 'done' && g.resultsPending ? '⏳ ' + t('wird ergänzt') : st === 'done' ? '✓ ' + t('gewertet') : st === 'live' ? '● ' + t('läuft') : st === 'soon' ? '⏳ ' + t('gleich') : g.gameNo === 1 ? tzClock(g.startsAt) + UI_CLOCK_SUFFIX : t('danach')}</small>
         ${q !== (tn.qualifyPerGame || 2) ? `<i>${t('Top {n}', {n: q})}</i>` : ''}
       </button>`;
     };
@@ -6755,7 +6764,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="qx-game">
           <div class="qx-game-head">
             <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b>${sel.gameNo === 1 && st === 'next' ? `<span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span>` : ''}</div>
-            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
+            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' && sel.resultsPending ? '⏳ ' + t('Wird ergänzt') : st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
             <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
@@ -6909,24 +6918,26 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('lbd-overlay').addEventListener('click', e => { if(e.target.id === 'lbd-overlay') closeBoardDetail(); });
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeBoardDetail(); });
 
+  // gamesList (z. B. "1, 2, 4"): Hinweis für mehrere Spiele in der Gesamtwertung
+  function pendingNoteHtml(gamesList){
+    return `<div class="qx-pending"><span>⏳</span><div><b>${gamesList ? t('Einige Platzierungen werden noch ergänzt') : t('Platzierungen werden noch ergänzt')}</b>
+      <small>${gamesList ? t('In Spiel {n} fehlen noch Platzierungen – wir tragen sie in Kürze nach.', {n: gamesList}) : t('Für dieses Spiel fehlen noch Platzierungen – wir tragen sie in Kürze nach.')} ${t('Keine Sorge: Platzierungen, Kills und Finalplätze werden noch vollständig eingetragen.')}</small></div></div>`;
+  }
   async function loadQualifierGame(g, tn, me, quals, q){
     const box = document.getElementById('qx-lb');
     const isTeam = (tn.teamSize || 1) > 1;
     const qualifiedHere = quals.filter(x => x.gameNo === g.gameNo);
     const qualUsers = new Set(qualifiedHere.flatMap(x => (x.members || []).map(mm => mm.userId)));
-    // Einmaliger Hinweis für ein bestimmtes Spiel (Quali Tag 1 · Spiel 1 musste neu gestartet werden)
-    const GAME_NOTES = {
-      35: 'Das Leaderboard für Spiel 1 wird in Kürze nachgetragen – das Spiel musste neu gestartet werden. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.',
-      36: 'Das Leaderboard für Spiel 2 wird in Kürze nachgetragen. Keine Sorge, eure Platzierungen und Kills werden noch eingetragen.',
-    };
-    const note = GAME_NOTES[g.id] ? `<div class="qx-live-note">ℹ️ ${t(GAME_NOTES[g.id])}</div>` : '';
     const render = data => {
       if(document.getElementById('qx-lb') !== box) return;
+      // Spiel gewertet, aber noch nicht alle Platzierungen da (kein Replay bis zum Matchende)
+      const pending = g.status === 'completed' && (data && data.match ? !!data.match.resultsPending : !!g.resultsPending);
+      const note = pending ? pendingNoteHtml() : '';
       const lb = (data && data.leaderboard) || [];
       const live = g.status !== 'completed' && !!(data && data.match && data.match.leaderboardLive);
       if((g.status !== 'completed' && !live) || !lb.length){
-        box.innerHTML = note + `<div class="qx-empty"><span>${g.status === 'completed' ? '🏁' : '⏱️'}</span>
-          <b>${g.status === 'completed' ? t('Keine Platzierungen erfasst') : t('Leaderboard folgt nach dem Spiel')}</b>
+        box.innerHTML = note + `<div class="qx-empty"><span>${pending ? '⏳' : g.status === 'completed' ? '🏁' : '⏱️'}</span>
+          <b>${pending ? t('Platzierungen folgen in Kürze') : g.status === 'completed' ? t('Keine Platzierungen erfasst') : t('Leaderboard folgt nach dem Spiel')}</b>
           <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
         return;
       }
@@ -7060,10 +7071,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const anyResult = rows.some(r => Object.values(r.games || {}).some(g => g.placement || g.kills));
     // Einzelnes Spiel im Leaderboard (Gesamt / Spiel 4 / 5 / 6 …)
     const gv = tnGameView && tnGameView.tid === t.id && games.some(g => g.gameNo === tnGameView.gameNo) ? tnGameView.gameNo : null;
-    const gameTabs = games.length > 1 ? `<div class="tn-daytabs tn-gametabs" role="tablist">
+    // Gewertete Spiele, denen noch Platzierungen fehlen: Hinweis über dem Leaderboard
+    const pendingGames = games.filter(g => g.resultsPending && (gv == null || g.gameNo === gv));
+    const gameTabs = (pendingGames.length ? pendingNoteHtml(gv == null ? pendingGames.map(g => g.gameNo).join(', ') : null) : '')
+      + (games.length > 1 ? `<div class="tn-daytabs tn-gametabs" role="tablist">
         <button type="button" class="tn-daytab ${gv == null ? 'active' : ''}" data-tn-gameview="">${dayIdx === 'all' ? window.t('Gesamt') : window.t('Tageswertung')}</button>
         ${games.map(g => `<button type="button" class="tn-daytab ${gv === g.gameNo ? 'active' : ''}" data-tn-gameview="${g.gameNo}">${window.t('Spiel {n}', {n: g.gameNo})}</button>`).join('')}
-      </div>` : '';
+      </div>` : '');
     let gameTable = '';
     if(gv != null){
       const g = games.find(x => x.gameNo === gv);
