@@ -9584,3 +9584,16 @@ def test_win_popup_lists_unseen_wins_once(app_module, client):
     assert [(w["place"], w["amount"]) for w in d["wins"]] == [(2, 5)]
     assert client.post("/api/wins/seen", json={"upto": d["upto"]}).status_code == 200
     assert client.get("/api/wins/unseen").get_json()["wins"] == []
+
+
+def test_admin_can_strike_a_double_winner_from_one_game(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B", "C", "D"])
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/tournaments/{q['id']}/keep-double",
+                json={"on": False, "overrides": {"1": 1, "2": 3}, "skip": {"1": teams["A"][1]}})
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2}, teams)
+    _finish_game(app_module, q["id"], q["rounds"][1]["id"], {"A": 1, "C": 2, "D": 3}, teams)
+    got = sorted((x["gameNo"], x["name"]) for x in client.get(f"/api/tournaments/{q['id']}").get_json()["tournament"]["qualified"])
+    assert got == [(1, "B"), (2, "A"), (2, "C"), (2, "D")]

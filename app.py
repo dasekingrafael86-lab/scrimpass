@@ -678,6 +678,15 @@ def qualify_overrides(trow):
         return {}
 
 
+def qualify_skip(trow):
+    """{spiel_nr: [user_ids]} -- in diesem Spiel gestrichen (zählt dort nicht, der Nächste rückt nach)."""
+    raw = trow["qualify_skip"] if trow is not None and "qualify_skip" in trow.keys() else None
+    try:
+        return {int(k): list(v) for k, v in json.loads(raw or "{}").items()}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
 def qualify_count(trow, game_no):
     """Wie viele Teams (Solo: Spieler) sich in diesem Spiel qualifizieren."""
     return qualify_overrides(trow).get(game_no or 1, max(1, trow["qualify_per_game"] or 2))
@@ -880,6 +889,7 @@ def process_qualifier(conn, trow):
         if g["status"] != "completed":
             continue
         per_game = qualify_count(trow, g["game_no"])
+        skip_users = set(qualify_skip(trow).get(g["game_no"] or 1, []))
         n = 0
         known_above = 0
         pending = {r["user_id"] for r in conn.execute(
@@ -905,6 +915,8 @@ def process_qualifier(conn, trow):
             # belegt. Rein kommt nur, wer auch dann sicher unter den Besten ist.
             unknown_above = max(0, place - 1 - known_above)
             known_above += 1
+            if skip_users & set(users):
+                continue                  # vom Admin in diesem Spiel gestrichen -> der Nächste rückt nach
             if keep_double and not banned and (entrant in taken or taken_users & set(users)):
                 # Schon qualifiziert (an einem anderen Tag oder in einem früheren Spiel dieses Tages):
                 # belegt hier trotzdem einen der Plätze (angezeigt als „schon qualifiziert“) --
@@ -1965,7 +1977,10 @@ def init_db():
                 "ALTER TABLE tournaments ADD COLUMN qualify_overrides TEXT",
                 # Qualifier: Teams, die schon an einem anderen Tag qualifiziert sind, belegen hier
                 # trotzdem ihren Platz (angezeigt als „schon qualifiziert“) statt nachrücken zu lassen
-                "ALTER TABLE tournaments ADD COLUMN keep_double_qualified INTEGER NOT NULL DEFAULT 0"):
+                "ALTER TABLE tournaments ADD COLUMN keep_double_qualified INTEGER NOT NULL DEFAULT 0",
+                # Admin: in Spiel X gestrichene Spieler/Teams ({"1": ["user_id", ...]}) -- z. B. wer sich
+                # doppelt qualifiziert hätte und nur in einem anderen Spiel zählen soll; der Nächste rückt nach
+                "ALTER TABLE tournaments ADD COLUMN qualify_skip TEXT"):
         try:
             conn.execute(ddl)
         except sqlite3.OperationalError:
@@ -13513,6 +13528,10 @@ def api_admin_keep_double(tid):
             if "overrides" in data:
                 conn.execute("UPDATE tournaments SET qualify_overrides = ? WHERE id = ?",
                              (json.dumps(parse_qualify_overrides(data["overrides"])), tid))
+            if "skip" in data:
+                # {"1": ["user_id", ...]}: in Spiel 1 gestrichen
+                skip = {str(int(k)): [str(u) for u in v] for k, v in (data["skip"] or {}).items() if v}
+                conn.execute("UPDATE tournaments SET qualify_skip = ? WHERE id = ?", (json.dumps(skip), tid))
             process_qualifier(conn, conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone())
             conn.commit()
             trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
