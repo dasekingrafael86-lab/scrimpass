@@ -299,6 +299,7 @@
     <button class="admin-tab" role="tab" type="button" data-admin-tab="epic">🎮 Spieler & Epic<span class="admin-tab-badge" data-badge="epic" hidden></span></button>
     <button class="admin-tab" role="tab" type="button" data-admin-tab="payout">💶 Auszahlungen<span class="admin-tab-badge" data-badge="payout" hidden></span></button>
     <button class="admin-tab" role="tab" type="button" data-admin-tab="balance">📈 Bilanz</button>
+    <button class="admin-tab" role="tab" type="button" data-admin-tab="replays">🎞️ Replays</button>
   </nav>
 
   <div class="admin-pane" data-admin-pane="overview">
@@ -527,6 +528,27 @@
     <div class="card" style="margin-top:12px;">
       <div class="stat-recent-title">Woher kommen die Tokens, wohin gehen sie?</div>
       <div id="bal-flows"><p class="empty">Lädt…</p></div>
+    </div>
+  </section>
+  </div>
+
+  <div class="admin-pane" data-admin-pane="replays">
+  <section>
+    <h2>🎞️ Replays auswerten</h2>
+    <p class="hint" style="color:var(--text-faint); margin-top:-6px;">Turnier/Quali-Tag und Spiel wählen, .replay-Dateien hineinziehen – sie werden genau diesem Spiel zugeordnet und ausgewertet. Bei schon gewerteten Spielen werden Leaderboard und Finalplätze automatisch neu berechnet.</p>
+    <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div class="field" style="flex:1; min-width:220px;"><label>TURNIER / QUALI-TAG</label><select id="rp-tournament"></select></div>
+        <div class="field" style="flex:1; min-width:220px;"><label>SPIEL</label><select id="rp-game"></select></div>
+      </div>
+      <div id="rp-game-info" style="font-size:12.5px; color:var(--text-dim);"></div>
+      <label id="rp-drop" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:28px 16px; border:2px dashed rgba(169,149,255,0.45); border-radius:14px; cursor:pointer; text-align:center; background:rgba(124,92,255,0.06);">
+        <span style="font-size:28px;">📂</span>
+        <b>.replay-Dateien hierher ziehen oder klicken</b>
+        <small style="color:var(--text-dim);">Mehrere Dateien gleichzeitig möglich (z. B. von verschiedenen Spielern desselben Spiels)</small>
+        <input type="file" id="rp-file" accept=".replay" multiple hidden>
+      </label>
+      <div id="rp-results"></div>
     </div>
   </section>
   </div>
@@ -1738,6 +1760,85 @@
   document.getElementById('bal-refresh').addEventListener('click', loadBalance);
   document.querySelector('[data-admin-tab="balance"]').addEventListener('click', loadBalance);
   if((location.hash || '').slice(1) === 'balance') loadBalance();
+
+  // ---- 🎞️ Replays auswerten ----
+  let rpTournaments = [];
+  const rpReplayLabel = g => g.replayState === 'complete' ? '✓ Replay vollständig' : g.replayState === 'partial' ? '⚠ unvollständig' : 'kein Replay';
+  async function loadReplayTab(){
+    const {res, data} = await call('/api/admin/tournaments');
+    if(!res.ok) return;
+    rpTournaments = (data.tournaments || data).slice().sort((a, b) => ((b.games_detail || [])[0]?.startsAt || '').localeCompare((a.games_detail || [])[0]?.startsAt || ''));
+    const sel = document.getElementById('rp-tournament');
+    const keep = sel.value;
+    // zuerst die Turniere mit gespielten Spielen (dort fehlen Replays)
+    const played = rpTournaments.filter(t => (t.games_detail || []).some(g => g.status === 'completed' || (g.status === 'open' && g.matchCode)));
+    const rest = rpTournaments.filter(t => !played.includes(t));
+    sel.innerHTML = [...played, ...rest].map(t => `<option value="${t.id}">${escapeHtml(t.title || ('Turnier #' + t.id))}</option>`).join('');
+    if(keep && rpTournaments.some(t => String(t.id) === keep)) sel.value = keep;
+    fillReplayGames();
+  }
+  function fillReplayGames(){
+    const t = rpTournaments.find(x => String(x.id) === document.getElementById('rp-tournament').value);
+    const sel = document.getElementById('rp-game');
+    const keep = sel.value;
+    const games = (t && t.games_detail) || [];
+    sel.innerHTML = games.map(g => `<option value="${g.id}">Spiel ${g.gameNo} · ${g.status === 'completed' ? 'gewertet' : g.status === 'cancelled' ? 'storniert' : 'offen'} · ${rpReplayLabel(g)}${g.resultsPending ? ' · ⏳ Platzierungen fehlen' : ''}</option>`).join('');
+    const firstPending = games.find(g => g.resultsPending);
+    if(keep && games.some(g => String(g.id) === keep)) sel.value = keep;
+    else if(firstPending) sel.value = firstPending.id;
+    showReplayGameInfo();
+  }
+  function showReplayGameInfo(){
+    const t = rpTournaments.find(x => String(x.id) === document.getElementById('rp-tournament').value);
+    const g = ((t && t.games_detail) || []).find(x => String(x.id) === document.getElementById('rp-game').value);
+    document.getElementById('rp-game-info').innerHTML = g ? `Runde #${g.id} · ${utcToShow(g.startsAt)} · ${g.playerCount || 0} Angemeldete · <b>${rpReplayLabel(g)}</b>` : 'Kein Spiel gewählt.';
+  }
+  async function uploadReplays(files){
+    const gameId = document.getElementById('rp-game').value;
+    if(!gameId || !files.length) return;
+    const gameLabel = document.getElementById('rp-game').selectedOptions[0].textContent.split(' · ')[0];
+    const tLabel = document.getElementById('rp-tournament').selectedOptions[0].textContent;
+    const box = document.getElementById('rp-results');
+    for(const file of files){
+      const row = document.createElement('div');
+      row.className = 'card';
+      row.style.cssText = 'margin-top:8px; padding:10px 12px; font-size:13px;';
+      row.innerHTML = `<b>${escapeHtml(file.name)}</b> → ${escapeHtml(tLabel)} · ${escapeHtml(gameLabel)}<div class="rp-st" style="color:var(--text-dim); margin-top:4px;">⬆️ Wird hochgeladen (${(file.size / 1048576).toFixed(1)} MB) …</div>`;
+      box.prepend(row);
+      const st = row.querySelector('.rp-st');
+      const fd = new FormData();
+      fd.append('replay', file);
+      const {res, data} = await call(`/api/admin/matches/${gameId}/admin-replay`, {method: 'POST', body: fd});
+      if(!res.ok){ st.innerHTML = `<span style="color:#ff8a8a;">❌ ${escapeHtml(data.error || 'Fehler beim Hochladen')}</span>`; continue; }
+      st.textContent = '⏳ Wird ausgewertet …';
+      pollReplayUpload(data.uploadId, st);
+    }
+  }
+  async function pollReplayUpload(id, st){
+    for(let i = 0; i < 120; i++){
+      await new Promise(r => setTimeout(r, 3000));
+      const {res, data} = await call(`/api/admin/replay-uploads/${id}`);
+      if(!res.ok) continue;
+      if(data.status && data.status !== 'pending'){
+        const ok = data.status === 'applied' || data.status === 'nothing_written';
+        st.innerHTML = `<span style="color:${ok ? '#46e08a' : '#ff8a8a'}; font-weight:700;">${ok ? '✓' : '❌'} ${escapeHtml(data.statusLabel || data.status)}</span>${data.detail ? ' – ' + escapeHtml(data.detail) : ''}`;
+        loadReplayTab();
+        return;
+      }
+    }
+    st.textContent = '⏳ Auswertung dauert noch – später unter „Manuelle Replay-Uploads“ nachsehen.';
+  }
+  document.getElementById('rp-tournament').addEventListener('change', fillReplayGames);
+  document.getElementById('rp-game').addEventListener('change', showReplayGameInfo);
+  document.getElementById('rp-file').addEventListener('change', e => { uploadReplays([...e.target.files]); e.target.value = ''; });
+  {
+    const drop = document.getElementById('rp-drop');
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.background = 'rgba(124,92,255,0.16)'; }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.background = 'rgba(124,92,255,0.06)'; }));
+    drop.addEventListener('drop', e => uploadReplays([...e.dataTransfer.files].filter(f => /\.replay$/i.test(f.name))));
+  }
+  document.querySelector('[data-admin-tab="replays"]').addEventListener('click', loadReplayTab);
+  if((location.hash || '').slice(1) === 'replays') loadReplayTab();
 
   async function loadSupport(){
     const el = document.getElementById('sup-list');

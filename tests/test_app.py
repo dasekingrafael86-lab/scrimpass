@@ -5073,7 +5073,7 @@ def test_replay_queue_takes_the_biggest_file_first_and_survives_a_restart(app_mo
     done, gate = [], _threading.Event()
 
     def fake_process(round_id, path, uploader, manual_upload_id=None, received_at=None, started_at=None, epic_hint=None,
-                     session_id=None):
+                     session_id=None, fixed_round=False):
         if not done:
             gate.wait(5)                     # erster Auftrag blockiert, bis alle eingereiht sind
         done.append(Path(path).name)
@@ -9354,3 +9354,22 @@ def test_tournament_games_flag_pending_results_until_the_replay_is_complete(app_
     conn.execute("INSERT INTO round_eliminations (round_id, eliminated_epic_id) VALUES (?, 'x')", (g1,))
     conn.commit(); conn.close()
     assert pending()[g1] is False
+
+
+def test_admin_replay_upload_goes_to_the_chosen_game(app_module, client, monkeypatch):
+    import io
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    g2 = q["rounds"][1]["id"]
+    jobs = []
+    monkeypatch.setattr(app_module, "replay_is_live", lambda p: False)
+    monkeypatch.setattr(app_module, "enqueue_replay", lambda *a, **k: jobs.append((a, k)))
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{g2}/admin-replay",
+                      data={"replay": (io.BytesIO(b"x" * 100), "UnsavedReplay.replay")}, content_type="multipart/form-data")
+    assert res.status_code == 200, res.get_json()
+    assert jobs and jobs[0][0][0] == g2 and jobs[0][1]["fixed_round"] is True
+    up = client.get(f"/api/admin/replay-uploads/{res.get_json()['uploadId']}").get_json()
+    assert up["roundId"] == g2 and up["status"] == "pending"
+    login_as(client, "p_nobody")
+    assert client.post(f"/api/admin/matches/{g2}/admin-replay").status_code in (401, 403)

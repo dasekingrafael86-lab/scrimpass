@@ -10789,10 +10789,11 @@ def _write_replay_job(job):
 
 
 def enqueue_replay(round_id, replay_path, uploader_user_id, manual_upload_id=None, started_at=None, received_at=None,
-                   epic_hint=None, session_id=None):
-    """Reiht ein hochgeladenes Replay zur Auswertung ein (siehe oben)."""
+                   epic_hint=None, session_id=None, fixed_round=False):
+    """Reiht ein hochgeladenes Replay zur Auswertung ein (siehe oben). fixed_round: der Admin
+    hat das Spiel ausgewählt -- keine automatische Zuordnung innerhalb des Turniers."""
     job = {
-        "round_id": round_id, "path": str(replay_path), "uploader": uploader_user_id,
+        "round_id": round_id, "path": str(replay_path), "uploader": uploader_user_id, "fixed_round": bool(fixed_round),
         "manual_upload_id": manual_upload_id, "epic_hint": epic_hint, "session_id": session_id,
         "received_at": (received_at or datetime.now(timezone.utc)).isoformat(),
         "started_at": started_at.isoformat() if started_at else None,
@@ -10835,6 +10836,7 @@ def _replay_worker():
                 started_at=parse_client_time(job.get("started_at")),
                 epic_hint=normalize_epic_hint(job.get("epic_hint")),
                 session_id=normalize_session_id(job.get("session_id")),
+                fixed_round=bool(job.get("fixed_round")),
             )
         except Exception:
             app.logger.exception("Replay-Auswertung für Runde #%s fehlgeschlagen", job.get("round_id"))
@@ -10880,7 +10882,7 @@ def recover_pending_replays():
 
 
 def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_id=None, received_at=None, started_at=None,
-                         epic_hint=None, session_id=None):
+                         epic_hint=None, session_id=None, fixed_round=False):
     """Wertet EIN hochgeladenes Replay aus (aufgerufen aus der Warteschlange,
     nicht blockierend für den Upload-Request). Jeder Fehler hier bleibt
     folgenlos für den Rest der App — bei Problemen (kein Node installiert,
@@ -10902,6 +10904,8 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
         needed = replay_still_needed(conn, round_id, latest_start, uploader_user_id, length_ms)
         if not needed and manual_upload_id is not None and late_upload_round(conn, round_id):
             needed = True                 # nachträglicher Upload für ein schon gewertetes Turnierspiel
+        if fixed_round:
+            needed = True                 # Admin hat das Spiel ausgewählt: immer auswerten
         if needed and manual_upload_id is None:
             rr = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             if overflow_replay_unneeded(conn, rr, session_id, length_ms):
@@ -10964,7 +10968,7 @@ def process_replay_async(round_id, replay_path, uploader_user_id, manual_upload_
         status, detail = apply_replay_placements(conn, round_id, uploader_user_id, parsed,
                                                  manual=manual_upload_id is not None,
                                                  received_at=received_at, started_at=started_at,
-                                                 epic_hint=epic_hint)
+                                                 epic_hint=epic_hint, fixed_round=fixed_round)
     finally:
         conn.close()
     _set_manual_upload_status(manual_upload_id, status, detail)
@@ -11310,13 +11314,13 @@ def game_live_at(g):
 
 
 def apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=False, received_at=None, started_at=None,
-                            epic_hint=None):
+                            epic_hint=None, fixed_round=False):
     """Trägt die Ergebnisse eines ausgewerteten Replays ein (Einzelheiten siehe
     _apply_replay_placements) -- unter der Schreibsperre, damit das nie mitten
     in eine automatische Abrechnung derselben Runde fällt."""
     with _write_lock:
         return _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual, received_at, started_at,
-                                        epic_hint)
+                                        epic_hint, fixed_round=fixed_round)
 
 
 def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=False, received_at=None, started_at=None,
@@ -12842,6 +12846,57 @@ def api_admin_parsed_replay(round_id):
             conn.close()
     return jsonify({"status": status, "detail": detail, "complete": bool(row and row["replay_complete"]),
                     "totalPlayers": row["replay_total_players"] if row else None})
+
+
+@app.route("/api/admin/matches/<int:round_id>/admin-replay", methods=["POST"])
+@admin_required
+def api_admin_upload_replay(round_id):
+    """Admin-Bereich „Replays auswerten“: .replay-Datei für ein ausgewähltes Spiel hochladen.
+    Wird genau diesem Spiel zugeordnet (keine automatische Zuordnung) und zählt wie ein
+    Admin-Replay; bei einem schon gewerteten Turnierspiel werden Leaderboard und
+    Finalplätze neu berechnet. Status über /api/admin/replay-uploads/<id>."""
+    conn = get_db()
+    row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": "Spiel nicht gefunden."}), 404
+    if row["status"] == "cancelled":
+        conn.close()
+        return jsonify({"error": "Das Spiel ist storniert."}), 400
+    if row["status"] == "completed" and not late_upload_round(conn, round_id):
+        conn.close()
+        return jsonify({"error": "Dieses Spiel nimmt keine Replays mehr an (Preisgeld ausgezahlt oder Finale läuft schon)."}), 400
+    if not make_room_for_upload(request.content_length):
+        conn.close()
+        return storage_full_response()
+    replay_file = request.files.get("replay")
+    if not replay_file or not replay_file.filename:
+        conn.close()
+        return jsonify({"error": "Keine Replay-Datei übermittelt."}), 400
+    round_dir = MANUAL_REPLAYS_DIR / str(round_id)
+    round_dir.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{secrets.token_hex(8)}.replay"
+    dest_path = round_dir / stored_name
+    try:
+        replay_file.save(dest_path)
+    except OSError:
+        _cleanup_replay(dest_path)
+        conn.close()
+        return storage_full_response()
+    live = replay_is_live(dest_path)
+    if live is not False:
+        dest_path.unlink(missing_ok=True)
+        conn.close()
+        return jsonify({"error": "Keine gültige Fortnite-Replay-Datei." if live is None
+                        else "Die Aufnahme ist nicht abgeschlossen (Fortnite wurde vor der Rückkehr in die Lobby beendet)."}), 400
+    upload_id = conn.execute(
+        "INSERT INTO manual_replay_uploads (round_id, user_id, original_filename, stored_path, status) "
+        "VALUES (?, ?, ?, ?, 'pending')",
+        (round_id, session["user_id"], Path(replay_file.filename).name, f"{round_id}/{stored_name}")).lastrowid
+    conn.commit()
+    conn.close()
+    enqueue_replay(round_id, dest_path, session["user_id"], manual_upload_id=upload_id, fixed_round=True)
+    return jsonify({"ok": True, "uploadId": upload_id})
 
 
 @app.route("/api/admin/replay-uploads/<int:upload_id>/reprocess", methods=["POST"])
