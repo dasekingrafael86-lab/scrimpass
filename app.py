@@ -1860,6 +1860,8 @@ def init_db():
         # Beginn aufgeschoben (statt automatisch zu stornieren): Grund + seit wann
         "ALTER TABLE scrim_rounds ADD COLUMN held_reason TEXT",
         "ALTER TABLE scrim_rounds ADD COLUMN held_at TEXT",
+        # Hinweis über der Code-Karte (z. B. "Im Modus Ranked Duo eingeben")
+        "ALTER TABLE scrim_rounds ADD COLUMN code_hint TEXT",
         # Admin: Platzierungen dieses Turnierspiels sind endgültig (auch ohne vollständiges Replay)
         "ALTER TABLE scrim_rounds ADD COLUMN results_final_at TEXT",
     ):
@@ -7248,6 +7250,7 @@ def api_match_detail_player(round_id):
         "hasStarted": parse_iso(row["starts_at"]) <= datetime.now(timezone.utc),
         # Schon gewertetes Turnierspiel, das noch Replays annimmt (verbessert das Leaderboard)
         "lateUpload": bool(late_upload_round(conn, round_id)),
+        "codeHint": row["code_hint"] if "code_hint" in row.keys() else None,
         "resultsPending": results_pending(conn, row),
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
@@ -14112,6 +14115,18 @@ def admin_epic_claims(conn, tid):
         e["candidates"].append({"claimId": r["id"], "userId": r["user_id"], "username": r["username"],
                                 "enteredName": r["entered"]})
     return list(out.values())
+
+
+@app.route("/api/admin/matches/<int:round_id>/code-hint", methods=["POST"])
+@admin_required
+def api_admin_code_hint(round_id):
+    """Kurzer Hinweis über der Code-Karte, z. B. in welchem Modus der Code einzugeben ist ({"hint": "..."})."""
+    hint = ((request.get_json(silent=True) or {}).get("hint") or "").strip()[:200] or None
+    conn = get_db()
+    conn.execute("UPDATE scrim_rounds SET code_hint = ? WHERE id = ?", (hint, round_id))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "hint": hint})
 
 
 @app.route("/api/admin/matches/<int:round_id>/results-final", methods=["POST"])

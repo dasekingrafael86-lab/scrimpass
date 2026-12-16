@@ -977,6 +977,10 @@
   .qx-kills b{display:block; font-size:15px; font-weight:800; color:var(--text);}
   .qx-live-note{margin:0 0 12px; padding:9px 12px; border-radius:10px; font-size:12.5px; color:var(--text-dim);
     background:rgba(79,139,255,0.08); border:1px solid rgba(79,139,255,0.25);}
+  .md-code-hint{display:flex; align-items:center; gap:10px; margin:0 0 10px; padding:11px 14px; border-radius:12px;
+    background:linear-gradient(135deg, rgba(255,107,107,0.16), rgba(240,180,41,0.12)); border:1px solid rgba(255,138,76,0.55);
+    color:var(--text); font-size:14px; font-weight:700; line-height:1.4;}
+  .md-code-hint > span{font-size:18px; flex-shrink:0;}
   .qx-pending{display:flex; align-items:flex-start; gap:12px; margin:0 0 14px; padding:13px 15px; border-radius:14px;
     background:linear-gradient(135deg, rgba(240,180,41,0.14), rgba(255,138,76,0.08)); border:1px solid rgba(240,180,41,0.42);
     box-shadow:0 8px 22px rgba(240,180,41,0.08);}
@@ -3970,6 +3974,7 @@
 
           <div class="md-myteam-card" id="matchdetail-team-card" hidden></div>
 
+          <div class="md-code-hint" id="matchdetail-code-hint" hidden></div>
           <div class="md-code-card" id="matchdetail-code-card" hidden>
             <div class="mdc-head">
               <div class="mdc-icon" id="matchdetail-code-icon">🔑</div>
@@ -7800,6 +7805,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     clearInterval(matchCodeTimer);
     currentMatchCode = m.matchCode || null;
     card.hidden = !m.matchCode && !m.matchCodePending && !m.matchCodeWaiting && !m.matchCodeExpired && !m.matchCodeTeamIncomplete && !m.matchCodeQualified;
+    // Hinweis des Admins (z. B. Spielmodus) direkt über der Code-Karte -- vor und während des Codes
+    const hintEl = document.getElementById('matchdetail-code-hint');
+    hintEl.hidden = !m.codeHint || (card.hidden && m.status !== 'open');
+    if(m.codeHint) hintEl.innerHTML = `<span>⚠️</span><div>${escapeHtml(m.codeHint)}</div>`;
     card.classList.toggle('locked', !m.matchCode);
     copy.hidden = !m.matchCode;
     document.getElementById('matchdetail-code-wait').hidden = !!m.matchCode || !!m.matchCodeExpired || !!m.matchCodeTeamIncomplete || !!m.matchCodeQualified;
