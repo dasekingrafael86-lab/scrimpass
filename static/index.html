@@ -919,6 +919,7 @@
   .qx-game-head > div span{font-size:13px; color:var(--text-dim); font-weight:600;}
   .qx-state{font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; background:rgba(255,255,255,0.06); color:var(--text-dim);}
   .qx-state.done{color:#46e08a; background:rgba(70,224,138,0.12);}
+  .qx-state.done.pending{color:#f0b429; background:rgba(240,180,41,0.14);}
   .qx-state.live{color:#ff6b6b; background:rgba(255,93,80,0.12);}
   .qx-q{font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; color:var(--gold); background:rgba(124,92,255,0.14);}
   .qx-q.plus{color:#f0b429; background:rgba(240,180,41,0.14);}
@@ -6764,7 +6765,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="qx-game">
           <div class="qx-game-head">
             <div><b>${t('Spiel {n}', {n: sel.gameNo})}</b>${sel.gameNo === 1 && st === 'next' ? `<span>${tzClock(sel.startsAt)}${UI_CLOCK_SUFFIX}</span>` : ''}</div>
-            <span class="qx-state ${st === 'soon' ? 'next' : st}">${st === 'done' && sel.resultsPending ? '⏳ ' + t('Wird ergänzt') : st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
+            <span class="qx-state ${st === 'soon' ? 'next' : st} ${st === 'done' && sel.resultsPending ? 'pending' : ''}">${st === 'done' && sel.resultsPending ? '⏳ ' + t('Wird ergänzt') : st === 'done' ? t('Gewertet') : st === 'live' ? t('Läuft gerade') : st === 'soon' ? t('Gleich') : sel.gameNo === 1 ? t('Startet in {d}', {d: formatStartsIn(sel.startsAt)}) : t('Nach Spiel {n}', {n: sel.gameNo - 1})}</span>
             <span class="qx-q ${qOf(sel) !== (tn.qualifyPerGame || 2) ? 'plus' : ''}">🎟️ ${t('Top {n} → Finale', {n: qOf(sel)})}</span>
           </div>
           <div id="qx-lb" class="qx-lb"><div class="qx-empty">${t('Wird geladen …')}</div></div>
@@ -11702,8 +11703,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('sc-later').addEventListener('click', closeScrims);
   scOverlay.addEventListener('click', e => { if(e.target === scOverlay) closeScrims(); });
   document.getElementById('sc-all').addEventListener('click', () => { closeScrims(); showView('matches'); });
+  // beim Laden merken -- die Adresse wird danach umgeschrieben (?round= verschwindet)
+  const OPENED_ON_ROUND = urlParams.has('round');
   async function showScrimsPopup(){
-    if(new URLSearchParams(location.search).get('round')) return;     // direkt auf eine Runde verlinkt: nicht stören
+    if(OPENED_ON_ROUND || new URLSearchParams(location.search).get('round')) return;     // direkt auf eine Runde verlinkt: nicht stören
     if(myIsStreamer) return;                                           // stört im Stream
     let list;
     try { list = (await (await fetch('/api/matches?status=open')).json()).matches || []; } catch(e){ return; }
