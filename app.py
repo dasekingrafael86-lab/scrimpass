@@ -14841,8 +14841,9 @@ def api_admin_match_results(round_id):
         if placement and member["placement"] != placement:
             notify_round_result(conn, user_id, round_id, placement, credits_won)
 
-    if round_row["status"] == "open":
+    if round_row["status"] == "open" and not data.get("silent"):
         # Erstabschluss von Hand: wer danach keine Platzierung hat, erfährt warum.
+        # ("silent": Ergebnisse kommen später per Replay nach -- keine Glocke.)
         parts = conn.execute("SELECT * FROM scrim_participants WHERE round_id = ?", (round_id,)).fetchall()
         notify_missing_placements(conn, round_row, parts, lambda part: (part["placement"], None))
     conn.execute(
