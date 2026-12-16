@@ -9456,3 +9456,19 @@ def test_light_code_endpoint_matches_the_detail_page(app_module, client):
         assert light.get(k) == full.get(k), k
     login_as(client, "nobody_here")
     assert client.get(f"/api/matches/{ids[1]}/code").get_json()["matchCode"] is None
+
+
+def test_admin_client_follows_every_open_round_and_code_is_announced(app_module, client):
+    rid = make_round(app_module, team_size=1, entry_fee=0, min_players=1, starts_at=iso(timedelta(minutes=1)))
+    h = _client_headers(app_module, client, "admin_test_user")
+    ids = [m["id"] for m in client.get("/api/client/matches", headers=h).get_json()["matches"]]
+    assert rid in ids
+    # Code eingetragen -> sichtbar (Start in 1 Min.) -> Angemeldete bekommen eine Benachrichtigung, einmal
+    make_user(app_module, "cn1")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'cn1', 'accepted', 1)", (rid,))
+    conn.execute("UPDATE scrim_rounds SET match_code = 'ABC', match_code_set_at = ? WHERE id = ?", (iso(timedelta(0)), rid))
+    conn.commit(); conn.close()
+    login_as(client, "cn1")
+    client.get("/api/notifications"); client.get("/api/notifications")
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='cn1' AND type='match_code'")["c"] == 1

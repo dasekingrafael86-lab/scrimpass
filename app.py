@@ -1860,6 +1860,8 @@ def init_db():
         # Beginn aufgeschoben (statt automatisch zu stornieren): Grund + seit wann
         "ALTER TABLE scrim_rounds ADD COLUMN held_reason TEXT",
         "ALTER TABLE scrim_rounds ADD COLUMN held_at TEXT",
+        # Einzelrunde: für welchen Code die Angemeldeten schon benachrichtigt wurden
+        "ALTER TABLE scrim_rounds ADD COLUMN code_notified TEXT",
         # Hinweis über der Code-Karte (z. B. "Im Modus Ranked Duo eingeben")
         "ALTER TABLE scrim_rounds ADD COLUMN code_hint TEXT",
         # Admin: Platzierungen dieses Turnierspiels sind endgültig (auch ohne vollständiges Replay)
@@ -3385,6 +3387,36 @@ def carry_series_registrations(conn, force=False):
     return added
 
 
+def _rounds_with_code_to_announce(conn, now):
+    """Einzelrunden (kein Turnier), deren Code gerade für die Spieler sichtbar geworden ist,
+    die dazu aber noch nicht benachrichtigt wurden (bzw. deren Code sich geändert hat)."""
+    out = []
+    for r in conn.execute(
+            "SELECT * FROM scrim_rounds WHERE tournament_id IS NULL AND status = 'open' AND match_code IS NOT NULL "
+            "AND match_code != '' AND COALESCE(code_notified, '') != match_code").fetchall():
+        reveal = parse_iso(r["starts_at"]) - MATCH_CODE_REVEAL_BEFORE
+        shown_from = max(reveal, parse_iso(r["match_code_set_at"])) if r["match_code_set_at"] else reveal
+        if shown_from <= now <= shown_from + MATCH_CODE_SHOW_FOR:
+            out.append(r)
+    return out
+
+
+def announce_round_codes(conn, now):
+    """Einzelrunde: Sobald der Code sichtbar ist, bekommen alle Angemeldeten (mit vollständigem
+    Team) eine Benachrichtigung mit Ton -- wie bei Turnieren. Committet nicht."""
+    for r in _rounds_with_code_to_announce(conn, now):
+        conn.execute("UPDATE scrim_rounds SET code_notified = ? WHERE id = ?", (r["match_code"], r["id"]))
+        skip = incomplete_team_users(conn, r) if (r["team_size"] or 1) > 1 else {}
+        name = round_display_name(r)
+        for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                              (r["id"],)).fetchall():
+            if p["user_id"] in skip:
+                continue
+            create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",
+                                f"Jetzt kopieren – {int(MATCH_CODE_SHOW_FOR.total_seconds() // 60)} Minuten sichtbar.",
+                                link=f"round:{r['id']}")
+
+
 def settle_expired_rounds_if_needed(conn):
     """
     Läuft die Startzeit einer offenen Runde ab, ohne dass die Mindestteilnehmerzahl
@@ -3397,6 +3429,12 @@ def settle_expired_rounds_if_needed(conn):
     fällig ist -- z. B. rücken beim Verschieben die Folgespiele mit).
     """
     now = datetime.now(timezone.utc)
+    if _rounds_with_code_to_announce(conn, now):
+        if conn.in_transaction:
+            conn.commit()
+        with _write_lock:
+            announce_round_codes(conn, now)
+            conn.commit()
     if time.time() - _series_carry_at[0] >= SERIES_CARRY_EVERY:
         if conn.in_transaction:
             conn.commit()
@@ -4106,6 +4144,15 @@ def adopt_similar_names(conn, round_row):
                               f"gespielt hat der Konsolen-Account „{name}“ mit seinem Mate. Automatisch zugeordnet – "
                               f"bei Zweifeln unter „Epic-Verknüpfungen“ prüfen.", link=f"round:{round_row['id']}")
     return done
+
+
+def client_spectates(conn, user_id, round_row):
+    """Darf der SP-Client dieses Kontos eine Runde ohne Anmeldung verfolgen und ihr Replay
+    hochladen? Streamer: jedes Turnierspiel. Admin: jede Runde (spielt/schaut mit, sein
+    Replay bis zum Matchende wertet die ganze Lobby)."""
+    if user_id in ADMIN_USER_IDS:
+        return True
+    return bool(round_row["tournament_id"]) and is_streamer(conn, user_id)
 
 
 def is_streamer(conn, user_id):
@@ -8657,14 +8704,15 @@ def api_client_matches():
         """,
         (user_id,),
     ).fetchall()
-    if is_streamer(conn, user_id):
+    if user_id in ADMIN_USER_IDS or is_streamer(conn, user_id):
         # Streamer: sein Client verfolgt jedes offene Turnierspiel der nächsten Stunden, auch ohne
-        # Anmeldung -- sein Zuschauer-Replay bis zum Matchende wertet das ganze Spiel.
+        # Anmeldung -- sein Zuschauer-Replay bis zum Matchende wertet das ganze Spiel. Admin: jede Runde.
         have = {r["id"] for r in rows}
         soon = (datetime.now(timezone.utc) + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
+        only_tournaments = "" if user_id in ADMIN_USER_IDS else "AND tournament_id IS NOT NULL "
         extra = conn.execute(
             "SELECT scrim_rounds.*, NULL AS checked_in_at, NULL AS placement, 0 AS auto_reported FROM scrim_rounds "
-            "WHERE status = 'open' AND tournament_id IS NOT NULL AND starts_at <= ? ORDER BY starts_at", (soon,)).fetchall()
+            f"WHERE status = 'open' {only_tournaments}AND starts_at <= ? ORDER BY starts_at", (soon,)).fetchall()
         rows = list(rows) + [r for r in extra if r["id"] not in have]
     conn.close()
     return jsonify({"matches": [
@@ -8700,7 +8748,7 @@ def api_client_activate(round_id):
         "SELECT checked_in_at FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
         (round_id, user_id),
     ).fetchone()
-    if not participant and is_streamer(conn, user_id) and round_row["tournament_id"]:
+    if not participant and client_spectates(conn, user_id, round_row):
         conn.close()
         return jsonify({"ok": True, "streamer": True})          # Streamer: nur zuschauen + Replay
     if not participant:
@@ -10148,7 +10196,7 @@ def api_client_session(round_id):
             return jsonify({"error": "Runde nicht gefunden oder bereits abgeschlossen."}), 404
         if not conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
                             (round_row["id"], user_id)).fetchone() \
-                and not (is_streamer(conn, user_id) and round_row["tournament_id"]):
+                and not client_spectates(conn, user_id, round_row):
             return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
         lo, hi = replay_upload_window(conn, round_row)
         now = datetime.now(timezone.utc)
@@ -10359,7 +10407,7 @@ def api_client_upload_replay(round_id):
         "SELECT * FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
         (round_id, user_id),
     ).fetchone()
-    if not participant and not (is_streamer(conn, user_id) and round_row["tournament_id"]):
+    if not participant and not client_spectates(conn, user_id, round_row):
         conn.close()
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
 
