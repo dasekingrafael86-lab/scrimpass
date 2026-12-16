@@ -3008,18 +3008,21 @@ def _move_start(app_module, round_id, minutes):
 
 def test_round_reminders_at_30_15_5_minutes_once_each(app_module):
     make_user(app_module, "rm1")
-    round_id = make_round(app_module, starts_at=iso(timedelta(minutes=45)))
+    round_id = make_round(app_module, starts_at=iso(timedelta(minutes=400)))
     _join_accepted(app_module, round_id, "rm1")
     _run_reminders(app_module)
-    assert _reminders(app_module, "rm1") == []          # noch zu früh
+    assert _reminders(app_module, "rm1") == []          # noch zu früh (über 6 Std.)
 
-    for minutes, expected in ((29, 1), (28, 1), (14, 2), (4.5, 3), (3, 3)):
+    sent = lambda: [r[0] for r in all_rows(app_module, "SELECT minutes FROM round_reminders_sent WHERE user_id = 'rm1' "
+                                           "AND minutes BETWEEN 1 AND 1000 ORDER BY minutes DESC")]
+    for minutes, expected, title in ((359, 1, "6 Std."), (170, 2, "3 Std."), (59, 3, "1 Std."), (29, 4, "29 Min."),
+                                     (28, 4, "29 Min."), (14, 5, "14 Min."), (4.5, 6, "5 Min."), (3, 6, "5 Min.")):
         _move_start(app_module, round_id, minutes)
         _run_reminders(app_module)
-        assert len(_reminders(app_module, "rm1")) == expected, minutes
-    titles = _reminders(app_module, "rm1")
-    assert titles[0] == "Solo Scrim startet in 29 Min."
-    assert titles[2] == "Solo Scrim startet in 5 Min."
+        assert len(sent()) == expected, minutes
+        # immer nur die aktuelle Erinnerung sichtbar
+        assert _reminders(app_module, "rm1") == [f"⏰ Deine Runde Solo Scrim startet in {title}"], minutes
+    assert sent() == [360, 180, 60, 30, 15, 5]
 
 
 def test_round_reminder_late_join_skips_missed_stage_and_shows_real_time(app_module):
@@ -3034,7 +3037,7 @@ def test_round_reminder_late_join_skips_missed_stage_and_shows_real_time(app_mod
     )
     conn.commit(); conn.close()
     _run_reminders(app_module)
-    assert _reminders(app_module, "rm2") == ["Solo Scrim startet in 10 Min."]
+    assert _reminders(app_module, "rm2") == ["⏰ Deine Runde Solo Scrim startet in 10 Min."]
     assert _reminders(app_module, "rm3") == []          # nur bestätigte Teilnehmer
 
 
@@ -4559,7 +4562,7 @@ def test_full_tournament_lifecycle(app_module, client):
     c = card()
     assert c["phase"] == "upcoming" and c["registrationClosed"] is True
     assert c["tournament"]["currentGameNo"] == 1 and c["tournament"]["started"] is False
-    assert any(x.startswith("Nosam Turnier · Spiel 1 startet in 30 Min.") for x in _titles(app_module, "p1"))
+    assert any(x.startswith("⏰ Deine Runde Nosam Turnier · Spiel 1 startet in 30 Min.") for x in _titles(app_module, "p1"))
 
     # --- Schlüssel 10 Minuten vorher eingetragen: Spieler sehen ihn erst ab 2 Minuten vorher
     _advance(app_module, 20)
@@ -9495,3 +9498,46 @@ def test_qualifier_bonus_audit_finds_and_fixes_double_payments(app_module, clien
     assert [o["userId"] for o in a["overpaid"]] == ["qb1"]
     assert client.post("/api/admin/qualifier-bonus/audit").get_json()["fixed"] == 1
     assert client.get("/api/admin/qualifier-bonus/audit").get_json()["overpaid"] == []
+
+
+def test_finished_rounds_filter_shows_scrims_of_the_last_36_hours(app_module, client):
+    recent = make_round(app_module, starts_at=iso(timedelta(hours=-3)), status="completed")
+    old = make_round(app_module, starts_at=iso(timedelta(hours=-50)), status="completed")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-2)), recent))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-40)), old))
+    conn.commit(); conn.close()
+    ids = [m["id"] for m in client.get("/api/matches?status=completed").get_json()["matches"]]
+    assert recent in ids and old not in ids
+
+
+def test_everyone_else_gets_a_join_reminder(app_module):
+    make_user(app_module, "jr_in"); make_user(app_module, "jr_out"); make_user(app_module, "jr_noepic")
+    link_epic(app_module, "jr_out", "ab" * 16)
+    round_id = make_round(app_module, starts_at=iso(timedelta(minutes=170)))
+    _join_accepted(app_module, round_id, "jr_in")
+    _run_reminders(app_module)
+    titles = lambda u: [r["title"] for r in all_rows(app_module, "SELECT title FROM notifications WHERE user_id = ? AND type = 'round_join'", u)]
+    assert titles("jr_out") == ["📣 Solo Scrim startet in 3 Std."]
+    assert titles("jr_in") == [] and titles("jr_noepic") == []
+    _run_reminders(app_module)
+    assert len(titles("jr_out")) == 1                       # je Stufe nur einmal
+
+
+def test_day_before_reminder_and_only_the_latest_reminder_stays(app_module):
+    import pytest
+    now = datetime.now(timezone.utc)
+    hours = next((h for h in (23.5, 23, 20, 15, 10, 7) if app_module.berlin_date(now + timedelta(hours=h))
+                  == app_module.berlin_date(now) + timedelta(days=1)), None)
+    if hours is None:
+        pytest.skip("kurz nach Mitternacht -- kein passender Zeitpunkt für 'morgen'")
+    make_user(app_module, "db1")
+    rid = make_round(app_module, starts_at=iso(timedelta(hours=hours)))
+    _join_accepted(app_module, rid, "db1")
+    _run_reminders(app_module)
+    rows = lambda: [(r["type"], r["title"]) for r in all_rows(app_module, "SELECT type, title FROM notifications WHERE user_id = 'db1' AND link = ?", f"round:{rid}")]
+    assert len(rows()) == 1 and rows()[0][0] == "round_tomorrow" and rows()[0][1].startswith("📅 Morgen um ")
+    # Spieltag, 1 Std. vorher (dazwischen nicht online): nur die aktuelle Erinnerung bleibt
+    _move_start(app_module, rid, 59)
+    _run_reminders(app_module)
+    assert rows() == [("round_reminder", "⏰ Deine Runde Solo Scrim startet in 1 Std.")]

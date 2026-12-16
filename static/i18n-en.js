@@ -1789,7 +1789,10 @@ window.SP_I18N_EN = {
 "In Spiel {n} fehlen noch Platzierungen – wir tragen sie in Kürze nach.": "Some placements in game {n} are still missing – we'll add them shortly.",
 "Für dieses Spiel fehlen noch Platzierungen – wir tragen sie in Kürze nach.": "Some placements for this game are still missing – we'll add them shortly.",
 "Keine Sorge: Platzierungen, Kills und Finalplätze werden noch vollständig eingetragen.": "Don't worry: placements, kills and final spots will all be entered.",
-"Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.": "In the final, teams stay as they qualified – no switching, no leaving. If someone can't play, their spot simply stays empty."
+"Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.": "In the final, teams stay as they qualified – no switching, no leaving. If someone can't play, their spot simply stays empty.",
+"beendete Runden (36 Std.)": "finished rounds (36 h)",
+"Keine beendeten Runden": "No finished rounds",
+"Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.": "All scrim rounds of the last 36 hours – with leaderboard and prizes."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

@@ -1289,6 +1289,8 @@ def round_slot_counts(conn, round_row):
 TOURNAMENT_LIST_KEEP = timedelta(days=10)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
 OPEN_LIST_KEEP_FINISHED = timedelta(minutes=30)
+# Filter "Beendete Runden": so lange bleibt eine beendete Scrim-Runde dort sichtbar
+COMPLETED_LIST_KEEP = timedelta(hours=36)
 
 
 def _neg_ts(value):
@@ -3080,7 +3082,55 @@ def add_guthaben_cents(conn, user_id, amount_cents, reason, meta=None):
 
 
 # Erinnerungen vor Rundenstart: "Regeln nochmal durchlesen".
-ROUND_REMINDER_MINUTES = (30, 15, 5)
+ROUND_REMINDER_MINUTES = (1440, 360, 180, 60, 30, 15, 5)
+DAY_BEFORE = 1440                    # Stufe "morgen um ..." (nur am Vortag, nur für Angemeldete)
+JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt anmelden" (eigener Schlüssel)
+REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
+
+
+def replace_reminder(conn, user_id, round_id, ntype, title, body):
+    """Erinnerung zu einer Runde anlegen und ältere Erinnerungen derselben Runde entfernen --
+    wer länger nicht online war, sieht nur die aktuelle statt aller Stufen auf einmal."""
+    conn.execute(f"DELETE FROM notifications WHERE user_id = ? AND link = ? AND type IN ({','.join('?' * len(REMINDER_TYPES))})",
+                 (user_id, f"round:{round_id}", *REMINDER_TYPES))
+    create_notification(conn, user_id, ntype, title, body, link=f"round:{round_id}")
+
+
+def berlin_date(dt):
+    return berlin_time(dt).date()
+
+
+def reminder_left_text(left_min):
+    """Restzeit für Erinnerungen: "6 Std.", "1 Std.", "15 Min." """
+    if left_min > 50:
+        return f"{max(1, round(left_min / 60))} Std."
+    return f"{max(1, math.ceil(left_min))} Min."
+
+
+def join_reminder_targets(conn, r):
+    """Wer eine "Jetzt anmelden"-Erinnerung für Runde r bekommt: alle mit verknüpftem Epic-Konto,
+    die (noch) nicht dabei sind -- nur solange die Anmeldung offen ist und Plätze frei sind.
+    Turnier: nur Spiel 1 (der Tag), kein Finale; schon fürs Finale Qualifizierte nicht."""
+    if r["status"] != "open" or (r["game_no"] or 1) > 1 or registration_closed(r) or registration_not_open_yet(r):
+        return []
+    trow = tournament_row(conn, r) if r["tournament_id"] else None
+    if trow is not None and tournament_format(trow) == "final":
+        return []
+    if not (trow is not None and tournament_open_lobby(trow)):
+        taken = conn.execute("SELECT COUNT(*) FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                             (r["id"],)).fetchone()[0]
+        if taken >= (r["max_players"] or 100):
+            return []
+    skip = set()
+    if trow is not None and trow["final_id"]:
+        for q in conn.execute("SELECT q.user_ids FROM tournament_qualifications q JOIN tournaments t ON t.id = q.qualifier_id "
+                              "WHERE t.final_id = ?", (trow["final_id"],)):
+            skip.update(json.loads(q["user_ids"]))
+    rows = conn.execute(
+        "SELECT ec.user_id FROM epic_connections ec JOIN users u ON u.id = ec.user_id "
+        "WHERE COALESCE(u.banned, 0) = 0 AND ec.user_id NOT IN (SELECT user_id FROM scrim_participants WHERE round_id = ?)",
+        (r["id"],)).fetchall()
+    return [x["user_id"] for x in rows if x["user_id"] not in skip]
 ROUND_REMINDER_CHECK_INTERVAL_S = 15
 _last_reminder_check = None  # None = noch nie geprüft
 
@@ -3112,6 +3162,11 @@ def _send_round_reminders(conn):
     ).fetchall()
     thresholds = sorted(ROUND_REMINDER_MINUTES, reverse=True)
     changed = False
+    # "Morgen um ..." gilt nur am Vortag: am Spieltag (deutsche Zeit) verschwindet sie
+    for r in rounds:
+        if berlin_date(parse_iso(r["starts_at"])) == berlin_date(now):
+            cur = conn.execute("DELETE FROM notifications WHERE type = 'round_tomorrow' AND link = ?", (f"round:{r['id']}",))
+            changed = changed or bool(cur.rowcount)
     for r in rounds:
         left_min = (parse_iso(r["starts_at"]) - now).total_seconds() / 60
         # Aktuelle Stufe: die kleinste Schwelle, die noch >= Restzeit ist.
@@ -3122,6 +3177,21 @@ def _send_round_reminders(conn):
                 stage = t
                 break
         if stage is None:
+            continue
+        start_dt = parse_iso(r["starts_at"])
+        if stage == DAY_BEFORE:
+            # "Morgen um ..." nur am Vortag -- am Spieltag selbst wäre sie falsch
+            if (r["game_no"] or 1) > 1 or berlin_date(start_dt) != berlin_date(now) + timedelta(days=1):
+                continue
+            for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                  (r["id"],)).fetchall():
+                cur = conn.execute("INSERT OR IGNORE INTO round_reminders_sent (round_id, user_id, minutes) VALUES (?, ?, ?)",
+                                   (r["id"], p["user_id"], DAY_BEFORE))
+                if cur.rowcount:
+                    replace_reminder(conn, p["user_id"], r["id"], "round_tomorrow",
+                                     f"📅 Morgen um {berlin_time(start_dt).strftime('%H:%M')} Uhr: {round_display_name(r, with_game=False)}",
+                                     "Du bist angemeldet – wir erinnern dich nochmal kurz vorher.")
+                    changed = True
             continue
         # Folgespiele eines Turniers: nur die letzte Erinnerung -- die früheren
         # fielen mitten ins laufende Spiel davor.
@@ -3142,17 +3212,17 @@ def _send_round_reminders(conn):
             )
             if cur.rowcount:
                 create_notification(
-                    conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)} startet in {shown} Min.",
+                    conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)} startet in {reminder_left_text(left_min)}",
                     f"Bestätige deine Teilnahme für „{p['team_name']}“ – sonst kannst du nicht mitspielen "
                     f"und zählst nicht für dein Team.", link=f"round:{r['id']}")
-                if stage in (thresholds[0], thresholds[-1]) and p["owner_id"]:
+                if stage in (30, 5) and p["owner_id"]:
                     create_notification(
                         conn, p["owner_id"], "match_request", f"{round_display_name(r, with_game=False)}: Teammate fehlt noch",
                         f"{p['username'] or 'Dein Teammate'} hat die Teilnahme für „{p['team_name']}“ noch nicht bestätigt.",
                         link=f"round:{r['id']}")
                 changed = True
         # Duo/Trio allein angemeldet: rechtzeitig an den Mate erinnern (einmal je Stufe).
-        if (r["team_size"] or 1) > 1 and (r["game_no"] or 1) == 1 and stage in (thresholds[0], thresholds[-1]):
+        if (r["team_size"] or 1) > 1 and (r["game_no"] or 1) == 1 and stage in (30, 5):
             for p in conn.execute(
                 "SELECT sp.user_id FROM scrim_participants sp WHERE sp.round_id = ? AND sp.status = 'accepted' "
                 "AND sp.team_id IS NOT NULL AND (SELECT COUNT(*) FROM scrim_participants x WHERE x.round_id = sp.round_id "
@@ -3173,10 +3243,19 @@ def _send_round_reminders(conn):
                 (r["id"], p["user_id"], stage),
             )
             if cur.rowcount:
-                create_notification(
-                    conn, p["user_id"], "round_reminder", f"{round_display_name(r)} startet in {shown} Min.",
-                    "Viel Erfolg!", link=f"round:{r['id']}",
-        )
+                replace_reminder(conn, p["user_id"], r["id"], "round_reminder",
+                                 f"⏰ Deine Runde {round_display_name(r)} startet in {reminder_left_text(left_min)}",
+                                 "Du bist angemeldet – viel Erfolg!")
+                changed = True
+        # Alle anderen: "Jetzt noch anmelden" zu denselben Zeiten
+        for uid in join_reminder_targets(conn, r):
+            cur = conn.execute("INSERT OR IGNORE INTO round_reminders_sent (round_id, user_id, minutes) VALUES (?, ?, ?)",
+                               (r["id"], uid, JOIN_KEY + stage))
+            if cur.rowcount:
+                replace_reminder(conn, uid, r["id"], "round_join",
+                                 f"📣 {round_display_name(r, with_game=False)} startet in {reminder_left_text(left_min)}",
+                                 "Noch Plätze frei – melde dich jetzt noch an!" if not (r["entry_fee"] or 0)
+                                 else f"Noch Plätze frei – jetzt anmelden ({r['entry_fee']} Tokens).")
                 changed = True
     # Immer abschließen -- auch ein ignoriertes INSERT öffnet eine Transaktion, und
     # mit offener Transaktion darf nie auf die Anfrage-Sperre gewartet werden.
@@ -7185,9 +7264,13 @@ def api_matches():
     phases = {}
     ended_at = {}
     if status_filter == "completed":
+        # Beendete Scrim-Runden (keine Turniere) der letzten COMPLETED_LIST_KEEP, neueste zuerst
         rows = conn.execute(
-            "SELECT * FROM scrim_rounds WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 50"
-        ).fetchall()
+            "SELECT * FROM scrim_rounds WHERE status = 'completed' AND tournament_id IS NULL AND completed_at >= ? "
+            "ORDER BY completed_at DESC LIMIT 100",
+            ((now - COMPLETED_LIST_KEEP).strftime("%Y-%m-%d %H:%M:%S"),)).fetchall()
+        for row in rows:
+            phases[row["id"]], ended_at[row["id"]] = round_phase(conn, row, now)
     elif status_filter == "mine":
         # Meine Runden: angemeldete (kommend/live) und gespielte Runden; bei
         # Mehrspiel-Turnieren eine Karte für das ganze Turnier (Spiel 1).

@@ -3925,6 +3925,7 @@
 
       <div class="mh-filter-row" style="padding:0 34px; margin-bottom:6px;">
         <button class="mh-filter-btn active" data-matches-status="open">Offene Runden</button>
+        <button class="mh-filter-btn" data-matches-status="completed">Beendete Runden</button>
         <button class="mh-filter-btn" data-matches-status="mine">Meine Runden</button>
       </div>
 
@@ -6087,7 +6088,8 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
       openMatches = [];
     }
     document.getElementById('open-rounds-count').textContent = countListedRounds();
-    document.getElementById('open-rounds-label').textContent = matchesStatusFilter === 'mine' ? 'meine Runden' : 'offene Runden';
+    document.getElementById('open-rounds-label').textContent = matchesStatusFilter === 'mine' ? t('meine Runden')
+      : matchesStatusFilter === 'completed' ? t('beendete Runden (36 Std.)') : t('offene Runden');
     document.getElementById('open-rounds-dot').style.display = matchesStatusFilter === 'completed' ? 'none' : '';
     renderMatches();
     if(currentMatchDetailId != null) refreshMatchDetail();
@@ -6186,14 +6188,20 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
 
   // "X offene Runden": eben beendete Runden stehen noch kurz in der Liste, zählen aber nicht mit.
   function countListedRounds(){
-    return matchesStatusFilter === 'mine' ? openMatches.length
+    return matchesStatusFilter === 'mine' || matchesStatusFilter === 'completed' ? openMatches.length
       : openMatches.filter(m => !m.tournament && m.phase !== 'finished' && m.phase !== 'cancelled').length;
   }
 
   function renderMatches(){
     const grid = document.getElementById('match-grid');
     if(openMatches.length === 0){
-      grid.innerHTML = matchesStatusFilter === 'mine' ? `
+      grid.innerHTML = matchesStatusFilter === 'completed' ? `
+        <div class="profile-empty lg" style="grid-column:1/-1;">
+          <div class="profile-empty-icon-circle">🏁</div>
+          <div class="profile-empty-title">${t('Keine beendeten Runden')}</div>
+          <div class="profile-empty-sub">${t('Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.')}</div>
+        </div>
+      ` : matchesStatusFilter === 'mine' ? `
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🎮</div>
           <div class="profile-empty-title">Noch keine Runden</div>
@@ -11861,7 +11869,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // 15s /api/notifications ab. Neue Einträge erscheinen genau einmal als
   // Pop-up oben rechts (der Server speichert popped_at), danach nur noch in
   // der Glocke.
-  const NOTIF_ICONS = {match_code: '🔑', match_code_nomate: '👥', match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
+  const NOTIF_ICONS = {round_tomorrow: '📅', round_join: '📣', match_code: '🔑', match_code_nomate: '👥', match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
   // Hängt ein "Mehr" an, wenn ein Benachrichtigungstext auf 2 Zeilen gekürzt ist.
