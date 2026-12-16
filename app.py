@@ -13406,6 +13406,38 @@ def api_admin_lineup_debug(round_id):
         conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/finalists-in-lobby")
+@admin_required
+def api_admin_finalists_in_lobby(tid):
+    """Qualifier: Haben schon Qualifizierte (andere Tage desselben Finales) in diesem Tag mitgespielt?
+    Je Spiel die Lobby-Spieler (laut Replay), deren Epic-Konto einem Finalisten gehört, mit Platz."""
+    conn = get_db()
+    try:
+        trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+        if not trow or not trow["final_id"]:
+            return jsonify({"error": "Qualifier nicht gefunden."}), 404
+        fin = {}
+        for q in conn.execute("SELECT q.user_ids, q.name, t.title FROM tournament_qualifications q "
+                              "JOIN tournaments t ON t.id = q.qualifier_id WHERE t.final_id = ? AND q.qualifier_id != ?",
+                              (trow["final_id"], tid)):
+            for uid in json.loads(q["user_ids"]):
+                e = conn.execute("SELECT epic_account_id, display_name FROM epic_connections WHERE user_id = ?", (uid,)).fetchone()
+                if e and e["epic_account_id"]:
+                    fin[e["epic_account_id"].lower()] = {"team": q["name"], "day": q["title"], "epicName": e["display_name"]}
+        out = []
+        for g in tournament_games(conn, tid):
+            rows = conn.execute("SELECT epic_id, name, place FROM round_lobby_players WHERE round_id = ? AND source = 'replay'",
+                                (g["id"],)).fetchall()
+            for r in rows:
+                f = fin.get((r["epic_id"] or "").lower())
+                if f:
+                    out.append({"gameNo": g["game_no"], "place": r["place"], "inGame": r["name"], **f})
+        out.sort(key=lambda x: (x["gameNo"], x["place"] or 999))
+        return jsonify({"finalistsInLobby": out})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
