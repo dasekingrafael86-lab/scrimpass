@@ -2321,6 +2321,7 @@
     const d = data;
     const tile = (label, value, sub, hl) => `<div class="stat-tile ${hl ? 'hl' : ''}"><div class="l">${label}</div><div class="v">${value}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
     document.getElementById('stat-grid').innerHTML = [
+      `<div class="stat-tile hl" id="stat-live"><div class="l">🟢 Jetzt online</div><div class="v">${d.live3m}</div><div class="s">Konten aktiv (letzte 3 Min.) · ${d.live15m} in 15 Min. · ${d.guests3m} Besucher ohne Konto</div></div>`,
       tile('Neue Konten heute', d.usersToday, 'seit 0:00 UTC', true),
       tile('Letzte 24 Std.', d.users24h, ''),
       tile('Letzte 7 Tage', d.users7d, ''),
@@ -2338,6 +2339,16 @@
     recentHasMore = !!d.recentHasMore;
     renderRecentUsers();
   }
+
+  // Live-Zahl alle 20 s still aktualisieren, solange die Übersicht offen ist
+  setInterval(async () => {
+    const tile = document.getElementById('stat-live');
+    if(!tile || document.hidden || !tile.closest('.admin-pane.active')) return;
+    const {res, data} = await call('/api/admin/stats');
+    if(!res.ok) return;
+    tile.querySelector('.v').textContent = data.live3m;
+    tile.querySelector('.s').textContent = `Konten aktiv (letzte 3 Min.) · ${data.live15m} in 15 Min. · ${data.guests3m} Besucher ohne Konto`;
+  }, 20000);
 
   // "Neueste Konten": erst 10, dann je 25 weitere nachladen; "Weniger anzeigen" klappt zurück.
   let recentUsers = [], recentHasMore = false;

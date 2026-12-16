@@ -390,6 +390,36 @@ _UPLOAD_ENDPOINTS = frozenset({"api_client_upload_replay", "api_manual_upload_re
                                "api_epic_verification_submit"})
 SMALL_BODY_LIMIT = 2 * 1024 * 1024
 LOCK_STUCK_AFTER_S = 60
+# Reine Lese-Abfragen, die sehr viele gleichzeitig stellen (Code-Karte alle 3 s, Turnierwertung):
+# ohne die Sperre -- sonst warten sie z. B. hinter einer Replay-Auswertung. Was sie ggf. lazy
+# schreiben, holt sich die (wiedereintrittsfähige) Sperre selbst.
+_LOCK_FREE_ENDPOINTS = frozenset({"api_match_code_state", "api_tournament"})
+
+# Wer gerade auf der Seite ist (nur im Speicher, kein Datenbankzugriff): Konto bzw. Besucher -> Zeit
+_last_seen_users, _last_seen_guests = {}, {}
+
+
+@app.before_request
+def _track_presence():
+    if not request.path.startswith("/api/"):
+        return None
+    now = time.time()
+    uid = session.get("user_id")
+    if uid:
+        _last_seen_users[uid] = now
+    else:
+        _last_seen_guests[hashlib.sha256((request.remote_addr or "").encode()).hexdigest()[:16]] = now
+    if len(_last_seen_guests) > 20000:          # alte Einträge gelegentlich aufräumen
+        for k in [k for k, t in _last_seen_guests.items() if now - t > 3600]:
+            _last_seen_guests.pop(k, None)
+    return None
+
+
+def presence_counts():
+    now = time.time()
+    count = lambda d, sec: sum(1 for t in list(d.values()) if now - t <= sec)
+    return {"live3m": count(_last_seen_users, 180), "live15m": count(_last_seen_users, 900),
+            "guests3m": count(_last_seen_guests, 180)}
 
 
 def _is_page_or_file_request():
@@ -399,6 +429,8 @@ def _is_page_or_file_request():
 @app.before_request
 def _serialize_requests():
     if _is_page_or_file_request() or request.endpoint in _UPLOAD_ENDPOINTS:
+        return None
+    if request.method == "GET" and request.endpoint in _LOCK_FREE_ENDPOINTS:
         return None
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         # Erst den (kleinen) Inhalt der Anfrage vollständig empfangen, DANN die
@@ -1613,6 +1645,11 @@ def get_db():
 
 def init_db():
     conn = get_db()
+    try:
+        # Lesen parallel zum Schreiben (viele gleichzeitige Abfragen, z. B. beim Code)
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.OperationalError:
+        pass
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -3060,6 +3097,13 @@ def send_round_reminders_if_needed(conn):
     if _last_reminder_check is not None and mono - _last_reminder_check < ROUND_REMINDER_CHECK_INTERVAL_S:
         return
     _last_reminder_check = mono
+    if conn.in_transaction:
+        conn.commit()
+    with _write_lock:                       # auch aus Abfragen ohne Anfrage-Sperre aufgerufen
+        _send_round_reminders(conn)
+
+
+def _send_round_reminders(conn):
     now = datetime.now(timezone.utc)
     horizon = (now + timedelta(minutes=max(ROUND_REMINDER_MINUTES))).strftime("%Y-%m-%d %H:%M:%S")
     rounds = conn.execute(
@@ -12923,6 +12967,7 @@ def api_admin_stats():
         return conn.execute(sql, args).fetchone()[0] or 0
 
     stats = {
+        **presence_counts(),
         "usersTotal": one(f"SELECT COUNT(*) FROM users WHERE {real}"),
         "usersToday": one(f"SELECT COUNT(*) FROM users WHERE {real} AND created_at >= ?", day_start),
         "users24h": one(f"SELECT COUNT(*) FROM users WHERE {real} AND created_at >= ?", h24),

@@ -981,6 +981,22 @@
     background:linear-gradient(135deg, rgba(255,107,107,0.16), rgba(240,180,41,0.12)); border:1px solid rgba(255,138,76,0.55);
     color:var(--text); font-size:14px; font-weight:700; line-height:1.4;}
   .md-code-hint > span{font-size:18px; flex-shrink:0;}
+  #maint-overlay{position:fixed; inset:0; z-index:10000; display:none; align-items:center; justify-content:center; padding:20px;
+    background:rgba(8,8,20,0.72); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);}
+  #maint-overlay.open{display:flex; animation:maintIn .25s ease;}
+  @keyframes maintIn{from{opacity:0;} to{opacity:1;}}
+  .maint-card{max-width:420px; width:100%; text-align:center; padding:30px 26px 24px; border-radius:22px;
+    background:linear-gradient(160deg, rgba(124,92,255,0.22), rgba(79,139,255,0.10) 60%, rgba(20,20,40,0.95));
+    border:1px solid rgba(169,149,255,0.45); box-shadow:0 24px 60px rgba(0,0,0,0.5);}
+  .maint-icon{width:64px; height:64px; margin:0 auto 14px; display:grid; place-items:center; font-size:32px; border-radius:18px;
+    background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 10px 28px rgba(124,92,255,0.45);}
+  .maint-title{font-size:21px; font-weight:800; color:#fff; margin-bottom:8px;}
+  .maint-body{font-size:14.5px; line-height:1.55; color:rgba(255,255,255,0.78);}
+  .maint-check{margin-top:18px; display:inline-flex; align-items:center; gap:9px; font-size:12.5px; font-weight:700;
+    color:rgba(255,255,255,0.6); padding:7px 13px; border-radius:999px; background:rgba(255,255,255,0.06);}
+  .maint-spin{width:13px; height:13px; border-radius:50%; border:2px solid rgba(255,255,255,0.25); border-top-color:#a995ff;
+    animation:maintSpin .8s linear infinite;}
+  @keyframes maintSpin{to{transform:rotate(360deg);}}
   .qx-pending{display:flex; align-items:flex-start; gap:12px; margin:0 0 14px; padding:13px 15px; border-radius:14px;
     background:linear-gradient(135deg, rgba(240,180,41,0.14), rgba(255,138,76,0.08)); border:1px solid rgba(240,180,41,0.42);
     box-shadow:0 8px 22px rgba(240,180,41,0.08);}
@@ -5612,6 +5628,69 @@
 </div>
 
 <script>
+// Wartungsbild: Startet der Server nach einem Update neu (1–2 Min. "Bad Gateway"), sehen Spieler
+// mit offener Seite statt Fehlern eine ruhige Karte, die von selbst verschwindet.
+(function(){
+  const EN = window.SP_LANG === 'en';
+  const TXT = EN
+    ? {title: 'Quick maintenance', body: 'We\'re installing an update – this takes no longer than 1–2 minutes. The page continues automatically, you don\'t need to do anything.', check: 'Checking connection …'}
+    : {title: 'Kurze Wartung', body: 'Wir spielen gerade ein Update ein – das dauert nicht länger als 1–2 Minuten. Die Seite läuft danach automatisch weiter, du musst nichts tun.', check: 'Verbindung wird geprüft …'};
+  const origFetch = window.fetch.bind(window);
+  let fails = 0, lastFail = 0, shown = false, probing = false;
+  const GATEWAY = new Set([502, 503, 504]);
+  function overlay(){
+    let el = document.getElementById('maint-overlay');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'maint-overlay';
+      el.innerHTML = `<div class="maint-card"><div class="maint-icon">🛠️</div><div class="maint-title">${TXT.title}</div>
+        <div class="maint-body">${TXT.body}</div><div class="maint-check"><span class="maint-spin"></span>${TXT.check}</div></div>`;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function show(){
+    if(shown) return;
+    shown = true;
+    overlay().classList.add('open');
+    probe();
+  }
+  async function probe(){
+    if(probing) return;
+    probing = true;
+    while(shown){
+      await new Promise(r => setTimeout(r, 4000));
+      try {
+        const r = await origFetch('/?alive=' + Date.now(), {method: 'HEAD', cache: 'no-store'});
+        if(r.ok){
+          shown = false; fails = 0;
+          overlay().classList.remove('open');
+          window.dispatchEvent(new Event('sp-back-online'));
+        }
+      } catch(e){}
+    }
+    probing = false;
+  }
+  function failed(){
+    if(navigator.onLine === false) return;               // Gerät selbst offline: keine Wartung
+    const now = Date.now();
+    fails = now - lastFail < 15000 ? fails + 1 : 1;
+    lastFail = now;
+    if(fails >= 2) show();
+  }
+  window.fetch = async function(input, init){
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const ours = url.startsWith('/') || url.startsWith(location.origin);
+    try {
+      const res = await origFetch(input, init);
+      if(ours){ if(GATEWAY.has(res.status)) failed(); else if(res.status < 500) fails = 0; }
+      return res;
+    } catch(e){
+      if(ours && !(e && e.name === 'AbortError')) failed();
+      throw e;
+    }
+  };
+})();
 // Sprache der Oberfläche (siehe /i18n.js): Datums-/Zahlenformat passend dazu.
 const UI_LOCALE = window.SP_LANG === 'en' ? 'en-GB' : 'de-DE';
 const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
@@ -7246,6 +7325,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
   }
 
+  // Nach einer Wartung (Server wieder da): offene Ansicht still neu laden
+  window.addEventListener('sp-back-online', () => {
+    if(currentMatchDetailId != null && document.getElementById('view-matchdetail').classList.contains('active')) refreshMatchDetail();
+    if(typeof pollNotifications === 'function') pollNotifications();
+  });
   async function refreshMatchDetail(){
     if(currentMatchDetailId == null) return;
     try {
