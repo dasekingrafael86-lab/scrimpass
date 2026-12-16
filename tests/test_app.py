@@ -9405,3 +9405,25 @@ def test_entering_the_next_code_ends_the_previous_game(app_module, client):
     # noch ohne Replay: Hinweis "wird ergänzt", aber keine "Platz fehlt"-Glocke
     assert client.get(f"/api/matches/{ids[0]}").get_json()["match"]["resultsPending"] is True
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE type = 'placement_missing'")["c"] == 0
+
+
+def test_team_already_qualified_on_an_earlier_day_keeps_its_spot_when_keep_double_is_on(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q1 = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    q2 = _make_format_tournament(app_module, client, "qualifier", 2, finalId=final["id"])
+    teams = _duos(app_module, q1, ["A", "B", "C", "D", "E"])
+    _finish_game(app_module, q1["id"], q1["rounds"][0]["id"], {"A": 1, "B": 2}, teams)
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/tournaments/{q2['id']}/keep-double", json={"on": True, "overrides": {"2": 3}})
+    assert res.status_code == 200 and res.get_json()["overrides"] == {"2": 3}
+    # Tag 2, Spiel 1: A (schon qualifiziert) gewinnt -> belegt einen der 2 Plätze, nur C kommt neu dazu
+    _finish_game(app_module, q2["id"], q2["rounds"][0]["id"], {"A": 1, "C": 2, "D": 3}, teams)
+    # Spiel 2: 3 Plätze
+    _finish_game(app_module, q2["id"], q2["rounds"][1]["id"], {"D": 1, "E": 2, "B": 3}, teams)
+    qs = client.get(f"/api/tournaments/{q2['id']}").get_json()["tournament"]["qualified"]
+    shown = [(q["gameNo"], q["name"], bool(q.get("alreadyQualified"))) for q in qs]
+    assert (1, "A", True) in shown and (1, "C", False) in shown and (1, "D", False) not in shown
+    # Spiel 2: D, E neu; B (Tag 1) belegt den dritten Platz
+    assert (2, "D", False) in shown and (2, "E", False) in shown and (2, "B", True) in shown
+    finalists = sorted(x["name"] for x in client.get(f"/api/tournaments/{final['id']}").get_json()["tournament"]["qualified"])
+    assert finalists == ["A", "B", "C", "D", "E"]          # niemand doppelt im Finale

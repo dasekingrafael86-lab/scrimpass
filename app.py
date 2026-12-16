@@ -840,6 +840,9 @@ def process_qualifier(conn, trow):
     nicht begonnen hat. Committet nicht."""
     tid = trow["id"]
     taken, taken_users = qualifier_entrants_elsewhere(conn, trow)
+    elsewhere, elsewhere_users = set(taken), set(taken_users)
+    keep_double = "keep_double_qualified" in trow.keys() and bool(trow["keep_double_qualified"])
+    doubles = []
     target = {}
     for g in tournament_games(conn, tid):
         if g["status"] != "completed":
@@ -870,6 +873,15 @@ def process_qualifier(conn, trow):
             # belegt. Rein kommt nur, wer auch dann sicher unter den Besten ist.
             unknown_above = max(0, place - 1 - known_above)
             known_above += 1
+            if keep_double and not banned and (entrant in elsewhere or elsewhere_users & set(users)) \
+                    and entrant not in target:
+                # Schon an einem anderen Tag qualifiziert: belegt hier trotzdem einen der Plätze
+                # (angezeigt als „schon qualifiziert“) -- niemand rückt dafür nach.
+                if n + unknown_above >= per_game:
+                    break
+                doubles.append((g["id"], g["game_no"], entrant, team_id, users, name, place))
+                n += 1
+                continue
             if banned or entrant in taken or taken_users & set(users):
                 continue
             if n + unknown_above >= per_game:
@@ -888,6 +900,10 @@ def process_qualifier(conn, trow):
             taken.add(entrant)
             taken_users.update(users)
             n += 1
+    conn.execute("DELETE FROM qualifier_doubles WHERE qualifier_id = ?", (tid,))
+    conn.executemany("INSERT INTO qualifier_doubles (qualifier_id, round_id, game_no, entrant, team_id, user_ids, name, place) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     [(tid, rid, gno, ent, team, json.dumps(us), nm, pl) for rid, gno, ent, team, us, nm, pl in doubles])
     current = {q["entrant"]: q for q in conn.execute(
         "SELECT * FROM tournament_qualifications WHERE qualifier_id = ?", (tid,)).fetchall()}
     final = conn.execute("SELECT * FROM tournaments WHERE id = ?", (trow["final_id"],)).fetchone() \
@@ -1089,6 +1105,19 @@ def qualifications_out(conn, where, args):
         f"WHERE {where} ORDER BY q.qualifier_id, q.game_no, q.place", args).fetchall()]
 
 
+def qualifier_doubles_out(conn, trow):
+    """Teams, die hier einen Finalplatz belegt haben, aber schon an einem anderen Tag
+    qualifiziert waren (keep_double_qualified) -- Anzeige wie Qualifizierte."""
+    return [{
+        "qualifierId": d["qualifier_id"], "qualifierTitle": trow["title"] or "Qualifier",
+        "gameNo": d["game_no"], "roundId": d["round_id"], "place": d["place"], "name": d["name"],
+        "teamId": d["team_id"], "registered": True, "alreadyQualified": True,
+        "members": [{"userId": u, "username": (conn.execute("SELECT username FROM users WHERE id = ?", (u,)).fetchone()
+                                               or {"username": None})["username"]} for u in json.loads(d["user_ids"])],
+    } for d in conn.execute("SELECT * FROM qualifier_doubles WHERE qualifier_id = ? ORDER BY game_no, place",
+                            (trow["id"],)).fetchall()]
+
+
 def notify_admins(conn, kind, title, text, link=None):
     for admin_id in ADMIN_USER_IDS:
         create_notification(conn, admin_id, kind, title, text, link=link)
@@ -1156,7 +1185,8 @@ def tournament_format_fields(conn, trow):
             "finalId": final["id"] if final else None, "finalTitle": final["title"] if final else None,
             "finalRoundId": fg[0]["id"] if fg else None,
             "finalStartsAt": fg[0]["starts_at"] if fg else None,
-            "qualified": qualifications_out(conn, "q.qualifier_id = ?", (trow["id"],)),
+            "qualified": sorted(qualifications_out(conn, "q.qualifier_id = ?", (trow["id"],)) + qualifier_doubles_out(conn, trow),
+                                key=lambda q: (q["gameNo"] or 0, q["place"] or 0)),
         })
     elif fmt == "final":
         out.update({
@@ -1880,11 +1910,16 @@ def init_db():
                 # damit im Finale auch ohne Chance auf die Top 3 jedes Spiel zählt.
                 "ALTER TABLE tournaments ADD COLUMN game_win_prize INTEGER NOT NULL DEFAULT 0",
                 # Qualifier: abweichende Zahl Qualifizierter für einzelne Spiele, JSON {"1": 3}
-                "ALTER TABLE tournaments ADD COLUMN qualify_overrides TEXT"):
+                "ALTER TABLE tournaments ADD COLUMN qualify_overrides TEXT",
+                # Qualifier: Teams, die schon an einem anderen Tag qualifiziert sind, belegen hier
+                # trotzdem ihren Platz (angezeigt als „schon qualifiziert“) statt nachrücken zu lassen
+                "ALTER TABLE tournaments ADD COLUMN keep_double_qualified INTEGER NOT NULL DEFAULT 0"):
         try:
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
+    conn.execute("CREATE TABLE IF NOT EXISTS qualifier_doubles (qualifier_id INTEGER NOT NULL, round_id INTEGER, "
+                 "game_no INTEGER, entrant TEXT NOT NULL, team_id INTEGER, user_ids TEXT NOT NULL, name TEXT, place INTEGER)")
     # Qualifier-Serie: wer für einen Quali-Tag angemeldet war, wird für die übrigen
     # automatisch angemeldet -- je Spieler und Tag nur einmal (wer sich danach abmeldet,
     # bleibt abgemeldet).
@@ -13093,6 +13128,31 @@ def api_admin_lineup_debug(round_id):
                         "lineupExcluded": sorted(lineup_excluded_teams(conn, r)), "user": info})
     finally:
         conn.close()
+
+
+@app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
+@admin_required
+def api_admin_keep_double(tid):
+    """Qualifier: schon anderswo Qualifizierte belegen hier ihren Platz ({"on": true}) und
+    optional abweichende Plätze je Spiel ({"overrides": {"2": 3}}). Rechnet die Finalplätze neu."""
+    data = request.get_json(silent=True) or {}
+    with _write_lock:
+        conn = get_db()
+        try:
+            trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+            if not trow or tournament_format(trow) != "qualifier":
+                return jsonify({"error": "Qualifier nicht gefunden."}), 404
+            conn.execute("UPDATE tournaments SET keep_double_qualified = ? WHERE id = ?", (1 if data.get("on", True) else 0, tid))
+            if "overrides" in data:
+                conn.execute("UPDATE tournaments SET qualify_overrides = ? WHERE id = ?",
+                             (json.dumps(parse_qualify_overrides(data["overrides"])), tid))
+            process_qualifier(conn, conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone())
+            conn.commit()
+            trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+            return jsonify({"ok": True, "keepDouble": bool(trow["keep_double_qualified"]),
+                            "overrides": qualify_overrides(trow)})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/tournaments/<int:tid>/replay-sources")
