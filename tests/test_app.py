@@ -9472,3 +9472,26 @@ def test_admin_client_follows_every_open_round_and_code_is_announced(app_module,
     login_as(client, "cn1")
     client.get("/api/notifications"); client.get("/api/notifications")
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='cn1' AND type='match_code'")["c"] == 1
+
+
+def test_duo_prizes_must_split_evenly(app_module, client):
+    rid = make_round(app_module, team_size=2, entry_fee=0, min_players=1, starts_at=iso(timedelta(days=1)))
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{rid}/edit", json={"prizeBreakdown": "17, 12, 8"})
+    assert res.status_code == 200 and "gerade Zahlen" in res.get_json()["warning"] and "Platz 1: 17" in res.get_json()["warning"]
+    res = client.post(f"/api/admin/matches/{rid}/edit", json={"prizeBreakdown": "12, 10, 8"})
+    assert res.status_code == 200 and "warning" not in res.get_json()
+
+
+def test_qualifier_bonus_audit_finds_and_fixes_double_payments(app_module, client):
+    make_user(app_module, "qb1"); make_user(app_module, "qb2")
+    c = app_module.get_db()
+    for uid, n in (("qb1", 2), ("qb2", 1)):
+        for _ in range(n):
+            app_module.add_credits(c, uid, 2, "qualifier_bonus", "1")
+    c.commit(); c.close()
+    login_as(client, "admin_test_user")
+    a = client.get("/api/admin/qualifier-bonus/audit").get_json()
+    assert [o["userId"] for o in a["overpaid"]] == ["qb1"]
+    assert client.post("/api/admin/qualifier-bonus/audit").get_json()["fixed"] == 1
+    assert client.get("/api/admin/qualifier-bonus/audit").get_json()["overpaid"] == []

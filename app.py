@@ -4615,6 +4615,23 @@ def withdraw_team_entry(conn, round_row, team_id, actor_id, declined=False):
     return refunded
 
 
+def uneven_team_prizes(prize_json, team_size):
+    """Duo/Trio: Jeder Platz-Betrag muss sich glatt auf die Mitglieder aufteilen lassen
+    (Duo: gerade Zahlen) -- sonst Fehlertext."""
+    if (team_size or 1) <= 1 or not prize_json:
+        return None
+    try:
+        table = {int(k): int(v) for k, v in json.loads(prize_json).items()}
+    except (ValueError, TypeError, AttributeError):
+        return None
+    bad = [f"Platz {k}: {v}" for k, v in sorted(table.items()) if v % team_size]
+    if not bad:
+        return None
+    unit = "gerade Zahlen" if team_size == 2 else f"durch {team_size} teilbare Zahlen"
+    return (f"Bei {'Duos' if team_size == 2 else 'Trios'} wird jeder Preis auf die Spieler aufgeteilt – bitte nur {unit} "
+            f"eintragen ({', '.join(bad[:5])}{' …' if len(bad) > 5 else ''}).")
+
+
 def prize_share(conn, round_id, user_id, placement):
     """Preisgeld für einen Teilnehmer. Solo: der volle Betrag der Platzierung.
     Team-Runde: der Betrag der Platzierung wird gleichmäßig auf die bestätigten
@@ -13555,6 +13572,35 @@ def api_admin_balance_transactions():
         conn.close()
 
 
+@app.route("/api/admin/qualifier-bonus/audit", methods=["GET", "POST"])
+@admin_required
+def api_admin_qualifier_bonus_audit():
+    """Prüft über ALLE Buchungen, dass niemand netto mehr als einmal QUALIFIER_BONUS bekommen
+    hat (Prämie minus Rückbuchungen). POST: zu viel Gezahltes zurückbuchen (höchstens so viel,
+    wie noch da ist)."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            rows = conn.execute(
+                "SELECT t.user_id, u.username, SUM(t.amount) AS net, SUM(t.reason = 'qualifier_bonus') AS grants "
+                "FROM credit_transactions t JOIN users u ON u.id = t.user_id "
+                "WHERE t.reason IN ('qualifier_bonus', 'qualifier_bonus_undo') GROUP BY t.user_id").fetchall()
+            over = [{"userId": r["user_id"], "username": r["username"], "net": r["net"], "grants": r["grants"]}
+                    for r in rows if (r["net"] or 0) > QUALIFIER_BONUS]
+            fixed = 0
+            if request.method == "POST":
+                for o in over:
+                    take = min(o["net"] - QUALIFIER_BONUS, max(get_credits(conn, o["userId"]), 0))
+                    if take:
+                        add_credits(conn, o["userId"], -take, "qualifier_bonus_undo", "audit")
+                        fixed += 1
+                conn.commit()
+            return jsonify({"users": len(rows), "netTotal": sum(r["net"] or 0 for r in rows),
+                            "overpaid": over, "fixed": fixed})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/qualifier-bonus/revoke-early", methods=["POST"])
 @admin_required
 def api_admin_qualifier_bonus_revoke_early():
@@ -15013,6 +15059,30 @@ def api_admin_tournament_update(tid):
 
 TOURNAMENT_CACHE_SECONDS = 5
 _tournament_cache = {}
+
+
+@app.after_request
+def _warn_uneven_team_prizes(resp):
+    """Admin speichert eine Duo/Trio-Runde mit Preisen, die sich nicht glatt aufteilen lassen:
+    Warnung in der Antwort (der Rest ginge an den Captain)."""
+    try:
+        if request.method == "POST" and resp.status_code == 200 and request.path.startswith("/api/admin/matches") \
+                and (request.path.endswith("/edit") or request.path == "/api/admin/matches"):
+            data = request.get_json(silent=True) or {}
+            if data.get("prizeBreakdown") not in (None, ""):
+                body = resp.get_json(silent=True) or {}
+                rid = body.get("id") or (request.view_args or {}).get("round_id")
+                if rid:
+                    conn = get_db()
+                    row = conn.execute("SELECT team_size, prize_json FROM scrim_rounds WHERE id = ?", (rid,)).fetchone()
+                    conn.close()
+                    msg = row and uneven_team_prizes(row["prize_json"], row["team_size"])
+                    if msg:
+                        body["warning"] = msg.replace("bitte nur", "besser nur") + " Sonst bekommt der Captain den Rest."
+                        resp.set_data(json.dumps(body))
+    except Exception:
+        pass
+    return resp
 
 
 @app.after_request

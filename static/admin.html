@@ -700,6 +700,7 @@
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
     });
     if(!res.ok){ alert(data.error || 'Fehler beim Erstellen.'); return; }
+    if(data.warning) alert('⚠️ ' + data.warning);
     document.getElementById('new-starts-at').value = '';
     document.getElementById('new-mode').value = '';
     alert(`Runde ${data.id} erstellt: ${data.mode} · ${data.region} · Start ${utcToShow(data.startsAt)} · `
@@ -1480,6 +1481,7 @@
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
     });
     if(!res.ok){ alert(data.error || 'Speichern fehlgeschlagen.'); return; }
+    if(data.warning) alert('⚠️ ' + data.warning);
     loadMatches();
   }
 
