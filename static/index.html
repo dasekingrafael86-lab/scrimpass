@@ -3469,16 +3469,29 @@
   .sidebar .elite-badge{width:100%; justify-content:center; height:auto; padding:7px 10px; font-size:12px;
     margin:-8px 0 8px; max-width:none; box-sizing:border-box;}
   /* "Client herunterladen" in der Kopfleiste: soll Spieler zum SP-Client bringen. */
-  .client-cta{display:flex; align-items:center; gap:10px; height:40px; box-sizing:border-box; padding:0 14px 0 10px;
-    border-radius:12px; text-decoration:none; color:var(--text); white-space:nowrap;
-    background:linear-gradient(135deg, rgba(79,139,255,0.18), rgba(124,92,255,0.18));
-    border:1px solid rgba(124,92,255,0.45); transition:border-color .15s, background .15s, transform .15s;}
-  .client-cta:hover{border-color:rgba(124,92,255,0.8); background:linear-gradient(135deg, rgba(79,139,255,0.28), rgba(124,92,255,0.28)); transform:translateY(-1px);}
-  .client-cta-ico{width:26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center;
-    background:var(--gold); color:#fff; font-size:13px; font-weight:800; flex-shrink:0;}
-  .client-cta-txt{display:flex; flex-direction:column; line-height:1.15;}
-  .client-cta-txt b{font-size:13px;}
-  .client-cta-txt small{font-size:10.5px; color:var(--text-dim); font-weight:500;}
+  .client-cta{position:relative; display:flex; align-items:center; gap:10px; height:42px; box-sizing:border-box;
+    padding:0 16px 0 5px; border-radius:13px; text-decoration:none; color:#fff; white-space:nowrap; overflow:hidden;
+    background:linear-gradient(135deg, #5b7cff 0%, #7c5cff 55%, #9b5cff 100%);
+    border:1px solid rgba(255,255,255,0.18);
+    box-shadow:0 6px 18px rgba(124,92,255,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+    transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;}
+  /* sanfter Lichtstreifen, der ab und zu über den Knopf läuft */
+  .client-cta::after{content:""; position:absolute; top:0; bottom:0; left:-60%; width:40%; pointer-events:none;
+    background:linear-gradient(100deg, transparent, rgba(255,255,255,0.28), transparent);
+    transform:skewX(-20deg); animation:clientCtaShine 5.5s ease-in-out 1.5s infinite;}
+  @keyframes clientCtaShine{0%,70%{left:-60%;} 100%{left:130%;}}
+  .client-cta:hover{transform:translateY(-1px); filter:brightness(1.08);
+    box-shadow:0 10px 26px rgba(124,92,255,0.5), inset 0 1px 0 rgba(255,255,255,0.3);}
+  .client-cta:active{transform:translateY(0); filter:brightness(.96);}
+  .client-cta-ico{width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    background:rgba(255,255,255,0.95); color:#6a4cff; box-shadow:0 2px 6px rgba(20,10,60,0.25);}
+  .client-cta-ico svg{width:17px; height:17px; transition:transform .18s ease;}
+  .client-cta:hover .client-cta-ico svg{transform:translateY(2px);}
+  .client-cta-txt{display:flex; flex-direction:column; line-height:1.2;}
+  .client-cta-txt b{font-size:13px; font-weight:800; letter-spacing:.1px;}
+  .client-cta-txt small{display:flex; align-items:center; gap:5px; font-size:10.5px; font-weight:600; color:rgba(255,255,255,0.82);}
+  .client-cta-dot{width:6px; height:6px; border-radius:50%; background:#4ade80; box-shadow:0 0 6px #4ade80; flex-shrink:0;}
+  @media (prefers-reduced-motion: reduce){ .client-cta::after{animation:none; display:none;} }
   /* Tablet / kleine Laptops: nur die erste Zeile, damit es passt. */
   @media (min-width: 641px) and (max-width: 1099px){
     .topbar{padding-left:24px; padding-right:24px;}
@@ -3759,8 +3772,8 @@
       </div>
       <div class="topbar-right">
         <a class="client-cta" id="client-cta" href="/client/download">
-          <span class="client-cta-ico" aria-hidden="true">⬇</span>
-          <span class="client-cta-txt"><b>Client herunterladen</b><small>Platzierungen automatisch eintragen</small></span>
+          <span class="client-cta-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+          <span class="client-cta-txt"><b>Client herunterladen</b><small><span class="client-cta-dot"></span>Platzierungen automatisch eintragen</small></span>
         </a>
         <a class="btn-primary" id="login-cta-btn" href="/login" hidden style="padding:10px 20px; font-size:13.5px;">Anmelden</a>
         <div class="notif-menu-wrap">
