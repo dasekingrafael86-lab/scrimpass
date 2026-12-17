@@ -2856,6 +2856,10 @@ def add_round_winnings(conn, user_id, amount, entry_paid, reason, meta=None, ent
     Bann-Neuzuordnung) gleich getroffen wird."""
     if amount == 0:
         return
+    if entry_source == "free":
+        # Mit Gratis-Tokens beigetreten -> Gewinn nur als Gratis-Tokens (nicht auszahlbar)
+        add_free_credits(conn, user_id, amount, reason, meta)
+        return
     if entry_source == "welcome" and not welcome_unlocked(conn, user_id):
         conn.execute(
             "UPDATE users SET welcome_frozen = MAX(welcome_frozen + ?, 0) WHERE id = ?", (amount, user_id)
@@ -2896,7 +2900,7 @@ def pay_entry(conn, user_id, fee, round_id, reason="match_entry", allow_welcome=
     Reihenfolge: Plan-Tokens zuerst (die zählen fürs Freischalten des
     Willkommensangebots), dann übrige Tokens, Willkommens-Tokens zuletzt."""
     row = conn.execute(
-        "SELECT credits, plan_credits, welcome_credits FROM users WHERE id = ?", (user_id,)
+        "SELECT credits, plan_credits, welcome_credits, free_credits FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     if not row:
         return None
@@ -3793,6 +3797,8 @@ def refund_round_entries(conn, round_id, user_ids=None):
         reason = "match_entry_refund" if user_ids is not None else "match_cancelled_refund"
         if p["credit_type"] == "welcome":
             add_welcome_credits(conn, p["user_id"], refund, reason, str(round_id))
+        elif p["credit_type"] == "free":
+            add_free_credits(conn, p["user_id"], refund, reason, str(round_id))
         else:
             add_credits(conn, p["user_id"], refund, reason, str(round_id))
             if p["user_id"] in plan_payers:
@@ -12963,6 +12969,31 @@ def api_dropmaps_full_map(dropmap_id):
     response = send_from_directory(DROPMAP_FULL_DIR, full.name)
     response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+FREE_EXCHANGE_IN = 10    # 10 Gratis-Tokens ...
+FREE_EXCHANGE_OUT = 2    # ... -> 2 auszahlbare Tokens
+
+
+@app.route("/api/shop/free-exchange", methods=["POST"])
+@login_required
+def api_shop_free_exchange():
+    """Shop: Gratis-Tokens gegen auszahlbare Tokens tauschen (je FREE_EXCHANGE_IN -> FREE_EXCHANGE_OUT)."""
+    user_id = session["user_id"]
+    packs = (request.get_json(silent=True) or {}).get("packs")
+    if not isinstance(packs, int) or packs < 1 or packs > 1000:
+        return jsonify({"error": "Ungültige Anzahl."}), 400
+    cost = packs * FREE_EXCHANGE_IN
+    conn = get_db()
+    try:
+        if get_free_credits(conn, user_id) < cost:
+            return jsonify({"error": f"Nicht genug Gratis-Tokens ({cost} nötig)."}), 400
+        add_free_credits(conn, user_id, -cost, "free_exchange", str(packs))
+        add_credits(conn, user_id, packs * FREE_EXCHANGE_OUT, "free_exchange", str(packs))
+        conn.commit()
+        return jsonify({"ok": True, "credits": get_credits(conn, user_id), "freeCredits": get_free_credits(conn, user_id)})
+    finally:
+        conn.close()
 
 
 @app.route("/api/shop/convert", methods=["POST"])

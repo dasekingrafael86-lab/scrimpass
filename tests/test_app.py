@@ -9653,3 +9653,15 @@ def test_my_code_ping_returns_the_latest_code_notification(app_module, client):
     c.commit(); c.close()
     d = client.get("/api/my-code").get_json()
     assert d["id"] and d["roundId"] == 42
+
+
+
+def test_free_tokens_exchange_10_for_2_payable(app_module, client):
+    make_user(app_module, "fx1", credits=1)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE users SET free_credits = 25 WHERE id = 'fx1'")
+    conn.commit(); conn.close()
+    login_as(client, "fx1")
+    assert client.post("/api/shop/free-exchange", json={"packs": 3}).status_code == 400   # 30 nötig
+    d = client.post("/api/shop/free-exchange", json={"packs": 2}).get_json()
+    assert (d["credits"], d["freeCredits"]) == (5, 5)

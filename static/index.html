@@ -3714,7 +3714,7 @@
                 <button class="credits-convert-btn" id="credits-convert-btn" type="button">💶 Tokens umtauschen →</button>
                 <button class="credits-info-btn" id="credits-info-btn" type="button" aria-expanded="false" aria-controls="credits-hint" aria-label="Infos zu den Token-Arten">i</button>
               </div>
-              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du im Shop gegen Guthaben oder alles andere eintauschen. Gratis-Tokens nur gegen alles außer Guthaben.</p>
+              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du im Shop gegen Guthaben oder alles andere eintauschen (Guthaben ab 10 Tokens). Gratis-Tokens nur gegen alles außer Guthaben.<br><br><b>Woher kommen Gratis-Tokens?</b> Bei Scrims mit Einsatz (z. B. 2 Tokens) kannst du auch ohne Einsatz mitspielen – gewinnst du dann, bekommst du Gratis-Tokens. Im Shop tauschst du je <b>10 Gratis-Tokens gegen 2 auszahlbare</b>.</p>
             </div>
           </div>
           <button class="add" data-scroll="pricing" aria-label="Tokens kaufen">+</button>
@@ -4561,6 +4561,21 @@
           <input class="field-input" type="number" id="convert-amount-input" min="10" placeholder="Anzahl Tokens (ab 10)" style="width:100%; margin-bottom:10px;" hidden>
           <button class="redeem-btn" id="convert-submit-btn" hidden>Umtauschen</button>
           <a class="redeem-btn" href="#" id="convert-plan-link" style="display:none; text-align:center;">Plan ansehen</a>
+        </div>
+
+        <div class="redeem-card" id="shop-free-exchange-card" data-redeem-category="rewards">
+          <div class="redeem-card-top">
+            <div class="redeem-title display">Gratis-Tokens tauschen</div>
+            <div class="price-pill">10 → 2</div>
+          </div>
+          <div class="redeem-visual" style="display:flex; align-items:center; justify-content:center; gap:12px; font-size:15px; font-weight:800;">
+            <span style="padding:8px 12px; border-radius:10px; background:rgba(70,224,138,0.14); color:#46e08a;">10 Gratis</span>
+            <span style="font-size:22px;">→</span>
+            <span style="padding:8px 12px; border-radius:10px; background:rgba(240,180,41,0.16); color:#f6c453;">2 auszahlbar</span>
+          </div>
+          <p class="redeem-caption" id="fx-caption">Je 10 Gratis-Tokens bekommst du 2 auszahlbare Tokens.</p>
+          <input class="field-input" type="number" id="fx-packs" min="1" value="1" style="width:100%; margin-bottom:10px;" aria-label="Anzahl Pakete">
+          <button class="redeem-btn" id="fx-btn">Tauschen</button>
         </div>
 
         <div class="redeem-card teal" id="shop-giftcard-card" data-redeem-category="payout">
@@ -11583,6 +11598,33 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     e.preventDefault();
     goToPricingFromMyPlan();
   });
+  // Gratis-Tokens tauschen: je 10 Gratis -> 2 auszahlbare
+  function renderFreeExchange(){
+    const cap = document.getElementById('fx-caption');
+    if(!cap) return;
+    const max = Math.floor((myFreeCredits || 0) / 10);
+    cap.textContent = t('Je 10 Gratis-Tokens bekommst du 2 auszahlbare Tokens. Du hast {n} Gratis-Tokens – reicht für {p} Tausch.', {n: myFreeCredits || 0, p: max});
+    document.getElementById('fx-btn').disabled = max < 1;
+    const inp = document.getElementById('fx-packs');
+    inp.max = Math.max(1, max);
+  }
+  document.getElementById('fx-btn').addEventListener('click', async () => {
+    const packs = parseInt(document.getElementById('fx-packs').value, 10) || 0;
+    if(packs < 1){ toast(t('Bitte eine gültige Anzahl wählen.')); return; }
+    if(packs * 10 > (myFreeCredits || 0)){ toast(t('Nicht genug Gratis-Tokens ({n} nötig).', {n: packs * 10})); return; }
+    try {
+      const res = await fetch('/api/shop/free-exchange', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({packs})});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){ toast(data.error || t('Tausch fehlgeschlagen')); return; }
+      applyCredits(data.credits);
+      if(typeof applyFreeCredits === 'function') applyFreeCredits(data.freeCredits); else myFreeCredits = data.freeCredits;
+      renderFreeExchange();
+      toast(t('✅ {a} Gratis-Tokens gegen {b} auszahlbare Tokens getauscht', {a: packs * 10, b: packs * 2}));
+    } catch(e){ toast(t('Tausch fehlgeschlagen')); }
+  });
+  setInterval(renderFreeExchange, 3000);
+  renderFreeExchange();
+
   document.getElementById('convert-submit-btn').addEventListener('click', async () => {
     const amount = parseInt(document.getElementById('convert-amount-input').value, 10);
     if(!amount || amount <= 0){

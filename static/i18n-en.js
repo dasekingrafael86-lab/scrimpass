@@ -1832,7 +1832,12 @@ window.SP_I18N_EN = {
 "Für deine Einladungen": "For your invites",
 "Jetzt frei verwendbar": "Now free to use",
 "Als Entschädigung": "As compensation",
-"Gutschrift": "Credit"
+"Gutschrift": "Credit",
+"Je 10 Gratis-Tokens bekommst du 2 auszahlbare Tokens. Du hast {n} Gratis-Tokens – reicht für {p} Tausch.": "For every 10 free tokens you get 2 withdrawable tokens. You have {n} free tokens – enough for {p} exchange(s).",
+"Bitte eine gültige Anzahl wählen.": "Please choose a valid amount.",
+"Nicht genug Gratis-Tokens ({n} nötig).": "Not enough free tokens ({n} needed).",
+"Tausch fehlgeschlagen": "Exchange failed",
+"✅ {a} Gratis-Tokens gegen {b} auszahlbare Tokens getauscht": "✅ Exchanged {a} free tokens for {b} withdrawable tokens"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
