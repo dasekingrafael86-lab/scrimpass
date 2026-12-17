@@ -9141,12 +9141,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(!prefs.soundMaster || !prefs.soundMatch) return;
     try {
       const ctx = getAudioCtx();
-      const vol = (prefs.soundVolume / 100) * 0.13;
+      const vol = (prefs.soundVolume / 100) * 0.26;
       const t0 = ctx.currentTime;
       const out = ctx.createGain();
       out.gain.value = 1;
       out.connect(ctx.destination);
-      [[1568, 1, 3.2], [1571.5, 0.55, 3.0], [3136, 0.18, 1.6], [2349, 0.12, 2.2]].forEach(([f, a, dur]) => {
+      [[880, 1, 3.2], [882.5, 0.55, 3.0], [1760, 0.22, 1.8], [1318.5, 0.14, 2.4]].forEach(([f, a, dur]) => {
         const osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.value = f;
