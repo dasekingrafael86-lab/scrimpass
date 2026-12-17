@@ -4010,13 +4010,13 @@ def test_too_few_players_hold_the_round_and_a_manual_cancel_shows_in_my_rounds(a
     assert got == [(rid, "cancelled")]
 
 
-def test_key_disappears_15_minutes_after_showing(app_module, client):
-    rid = _round_with_player(app_module, iso(timedelta(minutes=-12)), code="KEY-1", uid="kv1")
+def test_key_disappears_12_minutes_after_showing(app_module, client):
+    rid = _round_with_player(app_module, iso(timedelta(minutes=-9)), code="KEY-1", uid="kv1")
     login_as(client, "kv1")
     m = client.get(f"/api/matches/{rid}").get_json()["match"]
     assert m["matchCode"] == "KEY-1"
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-14)), rid))
+    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-11)), rid))
     conn.commit()
     conn.close()
     m = client.get(f"/api/matches/{rid}").get_json()["match"]

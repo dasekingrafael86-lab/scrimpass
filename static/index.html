@@ -121,8 +121,12 @@
     display:flex; flex-direction:column;
     padding:22px 16px;
     position:sticky; top:0; height:100vh;
-    overflow-y:auto;
+    overflow-y:auto; overflow-x:hidden;
+    /* fest verankert: kein seitliches Verschieben, kein Nachfedern an den Enden */
+    overscroll-behavior:contain; touch-action:pan-y;
   }
+  /* Ganze Seite: nichts schwenkt seitlich aus, kein Gummiband-Effekt beim Scrollen */
+  html, body{overflow-x:hidden; max-width:100%; overscroll-behavior:none;}
   .brand{display:flex; align-items:center; gap:10px; padding:4px 8px 12px 8px; cursor:pointer;}
   .brand-mark{
     width:34px; height:34px; border-radius:9px;
@@ -2901,8 +2905,9 @@
       display:block; position:fixed; inset:0; z-index:60; background:rgba(6,10,22,0.6);
       opacity:0; pointer-events:none; transition:opacity .25s ease;
     }
-    .sidebar-backdrop.open{opacity:1; pointer-events:auto;}
-    body.menu-open{overflow:hidden;}
+    .sidebar-backdrop.open{opacity:1; pointer-events:auto; touch-action:none;}
+    body.menu-open{overflow:hidden; touch-action:none;}
+    body.menu-open .sidebar{touch-action:pan-y;}
     .hero{padding:48px 20px 60px;}
     .stats-row{gap:24px;}
     .pricing-grid{grid-template-columns:1fr;}
@@ -11948,7 +11953,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     try {
       const d = await fetch('/api/wins/unseen').then(r => r.ok ? r.json() : null);
       if(!d || !d.wins || !d.wins.length) return false;
-      winUpto = d.upto;
+      showWinPopup(d.wins, d.upto);
+      return true;
+    } catch(e){ return false; } finally { winBusy = false; }
+  }
+  function showWinPopup(wins, upto){
+      winUpto = upto;
+      const d = {wins};
       const total = d.wins.reduce((a, w) => a + w.amount, 0);
       document.getElementById('win-amount').textContent = `+${total} ${total === 1 ? t('Token') : t('Tokens')}`;
       document.getElementById('win-list').innerHTML = d.wins.map(w => `<div class="win-row"><div><b>${escapeHtml(w.title)}</b>
@@ -11959,10 +11970,23 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         `<i style="left:${Math.random() * 100}%; animation-duration:${1.6 + Math.random() * 1.6}s; animation-delay:${Math.random() * 0.6}s;">${['🪙', '✨', '🎉', '⭐'][i % 4]}</i>`).join('');
       winOverlay.classList.add('open');
       if(typeof playMatchSound === 'function') playMatchSound(true);
-      return true;
-    } catch(e){ return false; } finally { winBusy = false; }
   }
   setInterval(checkWins, 30000);
+  // Vorführung (nur Anzeige, ändert nichts): Code kommt -> Code weg -> nächster Code -> Gewinn-Fenster
+  window.spDemo = async function(){
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const base = Object.assign({}, lastMatchDetail || {}, {id: (lastMatchDetail && lastMatchDetail.id) || 0, tournament: (lastMatchDetail && lastMatchDetail.tournament) || {id: 0},
+      matchCodePending: false, matchCodeWaiting: false, matchCodeExpired: false, matchCodeTeamIncomplete: false, matchCodeQualified: false});
+    renderMatchCode(Object.assign({}, base, {matchCode: 'DEMO-1234', matchCodeGame: 1, matchCodeIdle: false}));
+    document.getElementById('matchdetail-code-card').scrollIntoView({block: 'center', behavior: 'smooth'});
+    await wait(5000);
+    renderMatchCode(Object.assign({}, base, {matchCode: null, matchCodeGame: null, matchCodeIdle: true}));
+    toast('⏱️ ' + t('12 Minuten vorbei – Code ist wieder weg'));
+    await wait(4000);
+    renderMatchCode(Object.assign({}, base, {matchCode: 'DEMO-5678', matchCodeGame: 2, matchCodeIdle: false}));
+    await wait(5000);
+    showWinPopup([{title: 'Duo-Scrim', place: 1, amount: 8, teamSize: 2}], 0);
+  };
 
   // beim Laden merken -- die Adresse wird danach umgeschrieben (?round= verschwindet)
   const OPENED_ON_ROUND = urlParams.has('round');

@@ -10658,9 +10658,9 @@ REPLAY_MATCH_MIN_PLAYERS = 10
 # vor Rundenstart angezeigt -- egal, wann der Admin ihn einträgt.
 MATCH_CODE_REVEAL_BEFORE = timedelta(minutes=2)
 # ... und nach so langer Anzeige wieder ausgeblendet (dann läuft das Spiel längst)
-MATCH_CODE_SHOW_FOR = timedelta(minutes=15)
-# Turnier: der Code eines Spiels ist 10 Minuten sichtbar, dann verschwindet die Karte bis zum nächsten Code
-TOURNAMENT_CODE_SHOW_FOR = timedelta(minutes=10)
+MATCH_CODE_SHOW_FOR = timedelta(minutes=12)
+# Turnier: der Code eines Spiels ist 12 Minuten sichtbar, dann verschwindet die Karte bis zum nächsten Code
+TOURNAMENT_CODE_SHOW_FOR = timedelta(minutes=12)
 # Ist so lange nach dem Start noch kein Schlüssel eingetragen, wird die Runde
 # (statt storniert) um AUTO_POSTPONE verschoben -- beim Turnier samt Folgespielen.
 CODE_MISSING_GRACE = timedelta(minutes=10)
@@ -15526,7 +15526,7 @@ def tournament_code_entered(conn, round_ids, notify=True):
                 if p["user_id"] in skip or p["user_id"] in quals:
                     continue
                 create_notification(conn, p["user_id"], "match_code", f"🔑 {name}: Der Code ist da!",
-                                    "Jetzt kopieren – 10 Minuten sichtbar.",
+                                    f"Jetzt kopieren – {int(TOURNAMENT_CODE_SHOW_FOR.total_seconds() // 60)} Minuten sichtbar.",
                                     link=f"round:{rid}")
 
 
