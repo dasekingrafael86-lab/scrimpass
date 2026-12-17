@@ -9702,3 +9702,20 @@ def test_sticky_reminder_clears_when_round_is_over(app_module, client):
     conn.close()
     n = [n for n in client.get("/api/notifications").get_json()["notifications"] if n["title"] == "In 1 Std."]
     assert n[0]["popped"] is True
+
+
+def test_admin_upload_token_only_for_admins_and_admin_replay(app_module, client):
+    make_user(app_module, "tokuser")
+    round_id = make_round(app_module)
+    login_as(client, "admin_test_user")
+    tok = client.post("/api/admin/upload-token").get_json()["token"]
+    anon = app_module.app.test_client()
+    # Gültiger Schlüssel kommt am Login vorbei (scheitert erst an der fehlenden Datei)
+    res = anon.post(f"/api/admin/matches/{round_id}/admin-replay", headers={"X-Admin-Upload-Token": tok})
+    assert res.status_code == 400
+    res = anon.post(f"/api/admin/matches/{round_id}/admin-replay", headers={"X-Admin-Upload-Token": tok + "x"})
+    assert res.status_code == 401
+    res = anon.post(f"/api/admin/matches/{round_id}/admin-replay")
+    assert res.status_code == 401
+    login_as(client, "tokuser")
+    assert client.post("/api/admin/upload-token").status_code == 403

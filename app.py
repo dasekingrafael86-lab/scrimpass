@@ -13432,13 +13432,44 @@ def api_admin_parsed_replay(round_id):
                     "totalPlayers": row["replay_total_players"] if row else None})
 
 
-@app.route("/api/admin/matches/<int:round_id>/admin-replay", methods=["POST"])
+def _upload_token_serializer():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(app.secret_key, salt="admin-replay-upload")
+
+
+@app.route("/api/admin/upload-token", methods=["POST"])
 @admin_required
+def api_admin_upload_token():
+    """Kurzlebiger Schlüssel (30 Min.), mit dem ein Admin Replays ohne Browser
+    hochladen kann (Header X-Admin-Upload-Token) -- gilt NUR für admin-replay."""
+    return jsonify({"token": _upload_token_serializer().dumps(session["user_id"]), "validMinutes": 30})
+
+
+def admin_or_upload_token(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        token = request.headers.get("X-Admin-Upload-Token", "").strip()
+        if token:
+            try:
+                uid = _upload_token_serializer().loads(token, max_age=1800)
+            except Exception:
+                return jsonify({"error": "Upload-Schlüssel ungültig oder abgelaufen."}), 401
+            if uid not in ADMIN_USER_IDS:
+                return jsonify({"error": "Kein Zugriff."}), 403
+            request.admin_uploader_id = uid
+            return view(*args, **kwargs)
+        return admin_required(view)(*args, **kwargs)
+    return wrapped
+
+
+@app.route("/api/admin/matches/<int:round_id>/admin-replay", methods=["POST"])
+@admin_or_upload_token
 def api_admin_upload_replay(round_id):
     """Admin-Bereich „Replays auswerten“: .replay-Datei für ein ausgewähltes Spiel hochladen.
     Wird genau diesem Spiel zugeordnet (keine automatische Zuordnung) und zählt wie ein
     Admin-Replay; bei einem schon gewerteten Turnierspiel werden Leaderboard und
     Finalplätze neu berechnet. Status über /api/admin/replay-uploads/<id>."""
+    uploader = getattr(request, "admin_uploader_id", None) or session["user_id"]
     conn = get_db()
     row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
     if not row:
@@ -13476,10 +13507,10 @@ def api_admin_upload_replay(round_id):
     upload_id = conn.execute(
         "INSERT INTO manual_replay_uploads (round_id, user_id, original_filename, stored_path, status) "
         "VALUES (?, ?, ?, ?, 'pending')",
-        (round_id, session["user_id"], Path(replay_file.filename).name, f"{round_id}/{stored_name}")).lastrowid
+        (round_id, uploader, Path(replay_file.filename).name, f"{round_id}/{stored_name}")).lastrowid
     conn.commit()
     conn.close()
-    enqueue_replay(round_id, dest_path, session["user_id"], manual_upload_id=upload_id, fixed_round=True)
+    enqueue_replay(round_id, dest_path, uploader, manual_upload_id=upload_id, fixed_round=True)
     return jsonify({"ok": True, "uploadId": upload_id})
 
 
