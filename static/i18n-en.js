@@ -1849,7 +1849,9 @@ window.SP_I18N_EN = {
 "Solo-Runde verschoben auf morgen": "Solo round moved to tomorrow",
 "Sorry für die Probleme! Start: Freitag, 21:15 Uhr. Du bleibst angemeldet.": "Sorry for the trouble! Start: Friday, 9:15 pm. You stay registered.",
 "Client herunterladen": "Download client",
-"Platzierungen automatisch eintragen": "Log placements automatically"
+"Platzierungen automatisch eintragen": "Log placements automatically",
+"Schon qualifiziert": "Already qualified",
+"Hat sich schon vorher fürs Finale qualifiziert – der Finalplatz geht an das nächste Team.": "Already qualified for the final earlier – the final spot goes to the next team."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

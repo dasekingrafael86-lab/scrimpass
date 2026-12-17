@@ -1150,6 +1150,21 @@ def qualifications_out(conn, where, args):
         f"WHERE {where} ORDER BY q.qualifier_id, q.game_no, q.place", args).fetchall()]
 
 
+def earlier_final_qualifiers(conn, trow):
+    """Wer ist über irgendeinen Qualifier desselben Finales schon qualifiziert -- mit Zeitpunkt des
+    Spiels, damit das Leaderboard späterer Spiele "Schon qualifiziert" anzeigen kann."""
+    if not trow["final_id"]:
+        return {}
+    out = {}
+    for q in conn.execute(
+            "SELECT q.user_ids, q.game_no, r.starts_at, t.title FROM tournament_qualifications q "
+            "JOIN tournaments t ON t.id = q.qualifier_id JOIN scrim_rounds r ON r.id = q.round_id "
+            "WHERE t.final_id = ? ORDER BY r.starts_at", (trow["final_id"],)).fetchall():
+        for u in json.loads(q["user_ids"]):
+            out.setdefault(u, {"startsAt": q["starts_at"], "gameNo": q["game_no"], "title": q["title"]})
+    return out
+
+
 def qualifier_double_spots(conn, tid):
     """{spiel_nr: anzahl} Plätze, die an schon Qualifizierte gingen (keep_double) -- zählen nicht
     als neue Finalplätze."""
@@ -1233,6 +1248,7 @@ def tournament_format_fields(conn, trow):
         out.update({
             "qualifyPerGame": trow["qualify_per_game"] or 2,
             "qualifyOverrides": qualify_overrides(trow), "doubleSpots": qualifier_double_spots(conn, trow["id"]),
+            "earlierQualified": earlier_final_qualifiers(conn, trow),
             "openLobby": tournament_open_lobby(trow),
             "finalId": final["id"] if final else None, "finalTitle": final["title"] if final else None,
             "finalRoundId": fg[0]["id"] if fg else None,
@@ -1459,6 +1475,7 @@ def tournament_card_fields(conn, row):
                        "qualifyPerGame": trow["qualify_per_game"] or 2,
                        "qualifyThisGame": qualify_count(trow, row["game_no"]),
                        "qualifyOverrides": qualify_overrides(trow), "doubleSpots": qualifier_double_spots(conn, trow["id"]),
+                       "earlierQualified": earlier_final_qualifiers(conn, trow) if tournament_format(trow) == "qualifier" else {},
                        "openLobby": tournament_open_lobby(trow),
                        "gameWinPrize": game_win_prize(trow),
                        "series": tournament_series(conn, trow),

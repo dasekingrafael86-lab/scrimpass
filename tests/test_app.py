@@ -9735,3 +9735,16 @@ def test_admin_round_notice_update_changes_text_in_place(app_module, client):
     login_as(client, "stk4")
     titles = [n["title"] for n in client.get("/api/notifications").get_json()["notifications"] if n["type"] == "sticky_notice"]
     assert titles == ["Kurz"]
+
+
+def test_earlier_final_qualifiers_lists_users_with_game_time(app_module):
+    conn = app_module.get_db()
+    conn.execute("INSERT INTO tournaments (id, title, games, final_id, placement_json) VALUES (9901, 'Q1', 1, 9900, '{}')")
+    rid = conn.execute("INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size) "
+                       "VALUES ('Duo', 'EU', '2026-12-17 18:00:00', 100, 0, 'completed', 2)").lastrowid
+    conn.execute("INSERT INTO tournament_qualifications (qualifier_id, round_id, game_no, entrant, user_ids, place, created_at) "
+                 "VALUES (9901, ?, 2, 't1', '[\"eq1\", \"eq2\"]', 1, '2026-12-17 18:30:00')", (rid,))
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = 9901").fetchone()
+    out = app_module.earlier_final_qualifiers(conn, trow)
+    conn.close()
+    assert out["eq1"]["startsAt"] == "2026-12-17 18:00:00" and out["eq2"]["gameNo"] == 2
