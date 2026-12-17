@@ -12224,7 +12224,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(n.body) el.querySelector('.notif-pop-body').textContent = n.body;
     requestAnimationFrame(() => addNotifMore(el.querySelector('.notif-pop-body')));
     let timer;
-    const sticky = n.type === 'sticky_notice';
+    const sticky = STICKY_NOTIF_TYPES.includes(n.type);
     const dismiss = () => {
       clearTimeout(timer);
       el.classList.add('out');
@@ -12257,8 +12257,18 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     let extra;
     while(stack.children.length > 3 && (extra = stack.querySelector('.notif-pop:not(.sticky)'))) extra.remove();
     arm();
-    playNotifySound(false);
+    // Stehende Meldung: Ton nur beim ersten Erscheinen, nicht bei jedem Neuladen.
+    let heard = [];
+    try { heard = JSON.parse(localStorage.getItem('stickyHeard') || '[]'); } catch(e){}
+    if(!sticky || !heard.includes(n.id)){
+      playNotifySound(false);
+      if(sticky){ try { localStorage.setItem('stickyHeard', JSON.stringify([...heard, n.id].slice(-50))); } catch(e){} }
+    }
   }
+  // Bleiben stehen, bis X gedrückt wird (Server: STICKY_NOTIF_TYPES). Kommt die
+  // nächste Erinnerung derselben Runde, ersetzt sie die alte; ist die Runde vorbei,
+  // verschwinden sie von selbst.
+  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow'];
   let notifItems = [];
   const notifPoppedIds = new Set();
 
@@ -12340,8 +12350,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       // jedem Seitenaufruf wieder aufgeht (siehe loadWelcome).
       // Wichtige Meldungen (sticky_notice) bleiben stehen, bis sie per X
       // geschlossen werden -- auch nach Neuladen der Seite.
-      notifItems.filter(n => n.type === 'sticky_notice' && !n.popped && !notifPoppedIds.has(n.id))
-        .forEach(n => { notifPoppedIds.add(n.id); showNotifPopup(n); });
+      const liveSticky = new Set(notifItems.filter(n => STICKY_NOTIF_TYPES.includes(n.type) && !n.popped).map(n => String(n.id)));
+      document.querySelectorAll('#notif-pop-stack .notif-pop.sticky').forEach(el => {
+        if(!liveSticky.has(el.dataset.notifId)){ el.classList.add('out'); setTimeout(() => el.remove(), 230); }
+      });
+      notifItems.filter(n => STICKY_NOTIF_TYPES.includes(n.type) && !n.popped && !notifPoppedIds.has(n.id))
+        .reverse().forEach(n => { notifPoppedIds.add(n.id); showNotifPopup(n); });
       const freshOnes = notifItems
         .filter(n => !n.popped && !notifPoppedIds.has(n.id) && n.type !== 'welcome_offer')
         .slice(0, 3).reverse();

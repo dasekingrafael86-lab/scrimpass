@@ -9685,3 +9685,20 @@ def test_admin_round_notice_is_sticky_for_registered_players(app_module, client)
     assert len(n) == 1 and n[0]["type"] == "sticky_notice" and n[0]["popped"] is False
     login_as(client, "stk2")
     assert not any(n["title"] == "Verschoben" for n in client.get("/api/notifications").get_json()["notifications"])
+
+
+def test_sticky_reminder_clears_when_round_is_over(app_module, client):
+    make_user(app_module, "stk3")
+    round_id = make_round(app_module)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO notifications (user_id, type, title, link) VALUES ('stk3', 'round_reminder', 'In 1 Std.', ?)",
+                 (f"round:{round_id}",))
+    conn.commit()
+    login_as(client, "stk3")
+    n = [n for n in client.get("/api/notifications").get_json()["notifications"] if n["title"] == "In 1 Std."]
+    assert n[0]["popped"] is False
+    conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (round_id,))
+    conn.commit()
+    conn.close()
+    n = [n for n in client.get("/api/notifications").get_json()["notifications"] if n["title"] == "In 1 Std."]
+    assert n[0]["popped"] is True

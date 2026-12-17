@@ -3121,6 +3121,8 @@ ROUND_REMINDER_MINUTES = (1440, 360, 180, 60, 30, 15, 5)
 DAY_BEFORE = 1440                    # Stufe "morgen um ..." (nur am Vortag, nur für Angemeldete)
 JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt anmelden" (eigener Schlüssel)
 REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
+# Pop-ups, die oben rechts stehen bleiben, bis sie per X geschlossen werden (oder die Runde vorbei ist).
+STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow")
 
 
 def replace_reminder(conn, user_id, round_id, ntype, title, body):
@@ -7031,6 +7033,14 @@ def api_account_delete():
 def api_notifications():
     user_id = session["user_id"]
     conn = get_db()
+    # Stehende Pop-ups (wichtige Meldungen, Start-Erinnerungen) verschwinden von
+    # selbst, sobald ihre Runde vorbei ist (abgeschlossen, abgesagt, gelöscht).
+    conn.execute(
+        f"UPDATE notifications SET popped_at = ? WHERE user_id = ? AND popped_at IS NULL "
+        f"AND type IN ({','.join('?' * len(STICKY_NOTIF_TYPES))}) AND link LIKE 'round:%' "
+        f"AND NOT EXISTS (SELECT 1 FROM scrim_rounds r WHERE 'round:' || r.id = notifications.link AND r.status = 'open')",
+        (now_iso(), user_id, *STICKY_NOTIF_TYPES))
+    conn.commit()
     rows = conn.execute(
         "SELECT id, type, title, body, link, created_at, read_at, popped_at FROM notifications "
         "WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
