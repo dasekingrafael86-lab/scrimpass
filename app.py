@@ -13829,8 +13829,10 @@ def api_admin_balance():
         # Wer hat wie viele auszahlbare Tokens? In 2er-Schritten aufgerundet (5 -> 6), über 20 zusammengefasst.
         buckets = {b: 0 for b in range(2, 21, 2)}
         over = 0
-        for r in conn.execute("SELECT credits FROM users WHERE credits > 0"):
-            c = r["credits"]
+        # Auszahlbarer Wert je Spieler: Tokens + schon umgetauschtes Guthaben (1 Token = 1 €)
+        for r in conn.execute("SELECT credits + guthaben_cents / 100 AS v FROM users "
+                              "WHERE credits + guthaben_cents / 100 > 0"):
+            c = r["v"]
             if c > 20:
                 over += 1
             else:
