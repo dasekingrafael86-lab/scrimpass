@@ -3487,6 +3487,7 @@
   .client-cta-txt b{font-size:13px; font-weight:700;}
   .client-cta-txt small{display:flex; align-items:center; gap:5px; font-size:10.5px; font-weight:500; color:var(--text-dim);}
   .client-cta-dot{width:5px; height:5px; border-radius:50%; background:#4ade80; flex-shrink:0;}
+  .client-cta[hidden], .elite-badge[hidden]{display:none !important;}
   /* Zustand "Client aktiv": grüner Rand und Haken, kein Lichtstreifen, Punkt pulsiert sanft */
   .client-cta[data-state="active"]{border-color:rgba(74,222,128,0.4);}
   .client-cta[data-state="active"]:hover{border-color:rgba(74,222,128,0.65); background:rgba(74,222,128,0.06);}
@@ -3516,7 +3517,7 @@
     }
     .topbar-center, .topbar-right{display:contents;}
     .topbar-spacer{display:contents;}
-    .client-cta{display:none;}
+    .client-cta, .topbar .elite-badge{display:none !important;}
     .menu-toggle{grid-area:menu; margin:0;}
     .balance-pill{grid-area:center; justify-self:center; min-width:0; padding:0 5px 0 13px; gap:10px; font-size:15px;}
     .guthaben-menu-wrap{grid-area:guth; justify-self:start;}
@@ -3781,6 +3782,7 @@
           <span class="client-cta-ico" aria-hidden="true"></span>
           <span class="client-cta-txt"><b id="client-cta-title">Client herunterladen</b><small><span class="client-cta-dot"></span><span id="client-cta-sub">Platzierungen automatisch eintragen</span></small></span>
         </a>
+        <button class="elite-badge" id="elite-badge" data-scroll="pricing" title="FREE PLAN" hidden><span class="eb-ico" aria-hidden="true">★</span><span class="eb-label">FREE PLAN</span></button>
         <a class="btn-primary" id="login-cta-btn" href="/login" hidden style="padding:10px 20px; font-size:13.5px;">Anmelden</a>
         <div class="notif-menu-wrap">
           <button class="icon-btn" aria-label="Benachrichtigungen" id="notif-btn" aria-haspopup="true" aria-expanded="false">
@@ -9148,7 +9150,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('client-cta-sub').textContent = t(CLIENT_CTA_TEXT[state][1]);
   }
   async function refreshClientCta(){
-    if(!isLoggedIn) return null;
+    if(!isLoggedIn || !IS_WINDOWS) return null;
     try {
       const res = await fetch('/api/client/tokens');
       if(!res.ok) return null;
@@ -9169,6 +9171,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       else if(Date.now() > clientWatchUntil){ clearInterval(clientWatchTimer); setClientCta(clientCtaState); }
     }, 4000);
   }
+  // Der SP-Client läuft nur unter Windows: dort der Client-Knopf, auf allen anderen
+  // Geräten (Mac, iPad, Handy, Konsole) stattdessen das Tarif-Abzeichen.
+  const IS_WINDOWS = /^win/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '')
+    || /Windows NT/i.test(navigator.userAgent);
+  document.getElementById('client-cta').hidden = !IS_WINDOWS;
+  document.getElementById('elite-badge').hidden = IS_WINDOWS;
   setClientCta('none');
   setTimeout(refreshClientCta, 1500);
   setInterval(refreshClientCta, 60000);
@@ -9528,6 +9536,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     isLoggedIn = false;
     document.querySelector('.topbar-center').style.display = 'none';
     document.getElementById('client-cta').style.display = 'none';
+    document.getElementById('elite-badge').style.display = 'none';
     document.querySelector('.notif-menu-wrap').style.display = 'none';
     document.querySelector('.avatar-menu-wrap').style.display = 'none';
     document.getElementById('login-cta-btn').hidden = false;
@@ -11616,7 +11625,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
   function applyEliteBadge(){
     const badge = document.getElementById('elite-badge');
-    if(!badge) return;      // Tarif-Abzeichen entfernt (steht unter "Mein Masterclass-Plan")
+    if(!badge) return;
     // Symbol und Name getrennt: auf schmalen Bildschirmen bleibt nur das Symbol
     // sichtbar, der Name steht dann im Tooltip.
     const label = myPlan ? myPlan.name : 'FREE PLAN';
