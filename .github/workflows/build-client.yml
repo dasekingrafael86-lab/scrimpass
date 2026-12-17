@@ -1,16 +1,10 @@
 name: Build SP-Client (Windows)
 
+# Baut ScrimPassClient.exe genau wie client/build_exe.bat (Symbol, Versionsdaten,
+# pystray-Import) und prüft, ob die fertige .exe auf Windows wirklich startet.
+# Ergebnis (exe + version.txt) als Artifact -- danach nach client/dist/ legen und pushen.
 on:
   workflow_dispatch:
-  push:
-    branches: [build-client]
-    paths:
-      - "client/**"
-      - ".github/workflows/build-client.yml"
-
-# Für das Veröffentlichen des Builds als Release (fester Download-Link).
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -22,21 +16,28 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: .exe bauen (ohne Fenster)
+      - name: .exe bauen (wie build_exe.bat)
         working-directory: client
+        shell: cmd
+        run: build_exe.bat nopause
+
+      - name: Starttest (Programm läuft an, Bibliotheken vollständig)
+        shell: pwsh
         run: |
-          python -m pip install -r requirements.txt pyinstaller
-          python -m PyInstaller --onefile --noconsole --name ScrimPassClient scrimpass_client.py
+          $p = Start-Process -FilePath client\dist\ScrimPassClient.exe -ArgumentList '--server','http://127.0.0.1:9','--code','SMOKETEST' -PassThru
+          Start-Sleep -Seconds 25
+          $log = Join-Path $env:APPDATA 'ScrimPass\client.log'
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not (Test-Path $log) -or -not (Select-String -Path $log -Pattern 'Verbindung fehlgeschlagen' -Quiet)) {
+            Write-Error 'Die .exe ist nicht bis zur Verbindung gekommen.'
+            exit 1
+          }
+          Get-Content client\dist\version.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: ScrimPassClient
-          path: client/dist/ScrimPassClient.exe
-
-      - name: Als Release bereitstellen
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: client-latest
-          name: SP-Client (neuester Build)
-          body: Automatisch gebaute ScrimPassClient.exe. Nach client/dist/ auf den ScrimPass-Server legen.
-          files: client/dist/ScrimPassClient.exe
+          path: |
+            client/dist/ScrimPassClient.exe
+            client/dist/version.txt
