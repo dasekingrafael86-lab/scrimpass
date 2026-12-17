@@ -7946,8 +7946,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const codeKey = m.matchCode ? `${m.id}|${m.matchCodeGame || 0}|${m.matchCode}` : null;
     if(codeKey && codeKey !== lastSignalledCode){
       if(lastSignalledCode !== null || m.tournament){
-        playMatchSound(true);
-        setTimeout(() => playMatchSound(true), 260);
+        playBellSound();
         toast(m.matchCodeGame ? t('🔑 Der Code für Spiel {n} ist da!', {n: m.matchCodeGame}) : t('🔑 Der Code ist da!'));
       }
     }
@@ -9118,6 +9117,28 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   function playUiSound(){ if(prefs.soundUi) playTone([720], 0.05, 0.45); }
+  // Glocke für den Match-Code: zwei Schläge ("Ding-Dong") mit Obertönen und langem Ausklingen.
+  // Spielt auch, wenn man länger nichts angeklickt hat -- beim Warten auf den Code der Normalfall.
+  function playBellSound(){
+    if(!prefs.soundMaster || !prefs.soundMatch) return;
+    try {
+      const ctx = getAudioCtx();
+      const vol = (prefs.soundVolume / 100) * 0.22;
+      const strike = (t, f) => [[1, 1], [2.0, 0.45], [3.0, 0.22], [4.2, 0.12]].forEach(([m, a]) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f * m;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(vol * a, t + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.8 / Math.sqrt(m));
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t); osc.stop(t + 1.9);
+      });
+      const now = ctx.currentTime;
+      strike(now, 1318.5);          // E6
+      strike(now + 0.38, 1046.5);   // C6
+    } catch(e){}
+  }
   function playMatchSound(success){ if(prefs.soundMatch) playTone(success ? [523, 659] : [330, 247], 0.13, 0.85); }
   function playNotifySound(isError){ if(prefs.soundNotify) playTone(isError ? [300] : [660, 880], 0.1, 0.7); }
   document.addEventListener('click', e => {
@@ -11964,7 +11985,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       document.getElementById('win-amount').textContent = `+${total} ${total === 1 ? t('Token') : t('Tokens')}`;
       document.getElementById('win-list').innerHTML = d.wins.map(w => `<div class="win-row"><div><b>${escapeHtml(w.title)}</b>
           <small>${w.place ? (PLACE_MEDALS[w.place] || '🏅') + ' ' + t('{n}. Platz', {n: w.place}) : t('Gesamtwertung')}${(w.teamSize || 1) > 1 ? ' · ' + t('dein Anteil') : ''}</small></div>
-          <b class="p">+${w.amount}</b></div>`).join('');
+          <b class="p">+${w.amount} <span class="credit-icon" style="display:inline-block; width:15px; height:15px; vertical-align:-2px;"></span></b></div>`).join('');
       const conf = winOverlay.querySelector('.win-confetti');
       conf.innerHTML = Array.from({length: 26}, (_, i) =>
         `<i style="left:${Math.random() * 100}%; animation-duration:${1.6 + Math.random() * 1.6}s; animation-delay:${Math.random() * 0.6}s;">${['🪙', '✨', '🎉', '⭐'][i % 4]}</i>`).join('');
