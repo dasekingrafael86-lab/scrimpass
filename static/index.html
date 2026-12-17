@@ -9134,28 +9134,30 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   function playUiSound(){ if(prefs.soundUi) playTone([720], 0.05, 0.45); }
-  // Glocke für den Match-Code: zwei Schläge ("Ding-Dong") mit Obertönen und langem Ausklingen.
-  // Spielt auch, wenn man länger nichts angeklickt hat -- beim Warten auf den Code der Normalfall.
+  // Klang für den Match-Code: ein einzelner, weicher Ton, der kurz anklingt und langsam verblasst
+  // (leicht verstimmte Teiltöne -> sanftes Schimmern). Spielt auch nach längerer Untätigkeit.
   function playBellSound(){
     if(!prefs.soundMaster || !prefs.soundMatch) return;
     try {
       const ctx = getAudioCtx();
-      const vol = (prefs.soundVolume / 100) * 0.22;
-      const strike = (t, f) => [[1, 1], [2.0, 0.45], [3.0, 0.22], [4.2, 0.12]].forEach(([m, a]) => {
+      const vol = (prefs.soundVolume / 100) * 0.13;
+      const t0 = ctx.currentTime;
+      const out = ctx.createGain();
+      out.gain.value = 1;
+      out.connect(ctx.destination);
+      [[1568, 1, 3.2], [1571.5, 0.55, 3.0], [3136, 0.18, 1.6], [2349, 0.12, 2.2]].forEach(([f, a, dur]) => {
         const osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.value = f * m;
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(vol * a, t + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.8 / Math.sqrt(m));
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(t); osc.stop(t + 1.9);
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(vol * a, t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(gain).connect(out);
+        osc.start(t0); osc.stop(t0 + dur + 0.05);
       });
-      const now = ctx.currentTime;
-      strike(now, 1318.5);          // E6
-      strike(now + 0.38, 1046.5);   // C6
     } catch(e){}
   }
+  window.spBell = () => playBellSound();
   function playMatchSound(success){ if(prefs.soundMatch) playTone(success ? [523, 659] : [330, 247], 0.13, 0.85); }
   function playNotifySound(isError){ if(prefs.soundNotify) playTone(isError ? [300] : [660, 880], 0.1, 0.7); }
   document.addEventListener('click', e => {
@@ -12001,17 +12003,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return true;
     } catch(e){ return false; } finally { winBusy = false; }
   }
-  // Team-Gewinn anschaulich: Team-Preis -> ÷ Spieler -> je Spieler sein Anteil
-  function winSplitHtml(w){
-    const coin = '<span class="credit-icon" style="display:inline-block; width:14px; height:14px; vertical-align:-2px;"></span>';
-    const people = [{name: t('Du'), amount: w.amount, me: true}, ...(w.mates || [])];
-    return `<div class="win-split">
-      <div class="ws-pot"><small>${t('Team-Preis')}</small><b>${w.teamPrize} ${coin}</b></div>
-      <div class="ws-div">÷ ${w.teamMembers}</div>
-      <div class="ws-people">${people.map(p => `<div class="ws-p ${p.me ? 'me' : ''}">
-          <span class="ws-av">${p.me ? '⭐' : '👤'}</span><span class="ws-n">${escapeHtml(p.name)}</span><b>+${p.amount} ${coin}</b></div>`).join('')}</div>
-    </div>`;
-  }
   const GIFT_ICON = {qualifier_bonus: '🎮', referral_reward: '🤝', welcome_bonus: '🎁', welcome_unlocked: '🔓', qualification_revoked_comp: '💛'};
   const GIFT_NOTE = {qualifier_bonus: 'Danke fürs Mitspielen', referral_reward: 'Für deine Einladungen',
     welcome_bonus: 'Willkommen bei ScrimPass', welcome_unlocked: 'Jetzt frei verwendbar', qualification_revoked_comp: 'Als Entschädigung'};
@@ -12036,8 +12027,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <b class="p">${t('FINALE')}</b></div>`).join('')
         + wins.map(w => `<div class="win-row"><div><b>${escapeHtml(w.title)}</b>
             <small>${w.place ? (PLACE_MEDALS[w.place] || '🏅') + ' ' + t('{n}. Platz', {n: w.place}) : t('Gesamtwertung')}</small></div>
-            <b class="p">+${w.amount} ${coin(15)}</b></div>
-            ${w.teamPrize && (w.teamMembers || 1) > 1 ? winSplitHtml(w) : ''}`).join('')
+            <b class="p">+${w.amount} ${coin(15)}</b></div>`).join('')
         + gifts.map(g => `<div class="win-row gift"><div><b>${GIFT_ICON[g.kind] || '🎁'} ${escapeHtml(t(g.title))}</b>
             <small>${t(GIFT_NOTE[g.kind] || 'Gutschrift')}</small></div>
             <b class="p">+${g.amount} ${coin(15)}</b></div>`).join('');
