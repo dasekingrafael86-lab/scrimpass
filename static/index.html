@@ -9135,26 +9135,27 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   function playUiSound(){ if(prefs.soundUi) playTone([720], 0.05, 0.45); }
-  // Klang für den Match-Code: ein einzelner, weicher Ton, der kurz anklingt und langsam verblasst
-  // (leicht verstimmte Teiltöne -> sanftes Schimmern). Spielt auch nach längerer Untätigkeit.
+  // Klang für den Match-Code: ein kräftiges einzelnes "Ding" (metallischer Oberton, keine Türklingel):
+  // hält kurz die volle Lautstärke, dann schnelles Ausklingen. Spielt auch nach längerer Untätigkeit.
   function playBellSound(){
     if(!prefs.soundMaster || !prefs.soundMatch) return;
     try {
       const ctx = getAudioCtx();
-      const vol = (prefs.soundVolume / 100) * 0.26;
+      const vol = (prefs.soundVolume / 100) * 0.34;
       const t0 = ctx.currentTime;
-      const out = ctx.createGain();
-      out.gain.value = 1;
-      out.connect(ctx.destination);
-      [[880, 1, 3.2], [882.5, 0.55, 3.0], [1760, 0.22, 1.8], [1318.5, 0.14, 2.4]].forEach(([f, a, dur]) => {
+      const HOLD = 0.35, FADE = 0.55;
+      // Grundton A5, metallische (unharmonische) Obertöne wie bei einer kleinen Glocke
+      [[880, 1], [880 * 2.76, 0.32], [880 * 5.4, 0.12], [880 * 0.5, 0.18]].forEach(([f, a]) => {
         const osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.value = f;
+        const v = vol * a;
         gain.gain.setValueAtTime(0, t0);
-        gain.gain.linearRampToValueAtTime(vol * a, t0 + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        osc.connect(gain).connect(out);
-        osc.start(t0); osc.stop(t0 + dur + 0.05);
+        gain.gain.linearRampToValueAtTime(v, t0 + 0.008);
+        gain.gain.linearRampToValueAtTime(v * 0.8, t0 + HOLD);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + HOLD + FADE);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0); osc.stop(t0 + HOLD + FADE + 0.05);
       });
     } catch(e){}
   }
