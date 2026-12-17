@@ -122,11 +122,9 @@
     padding:22px 16px;
     position:sticky; top:0; height:100vh;
     overflow-y:auto; overflow-x:hidden;
-    /* fest verankert: kein seitliches Verschieben, kein Nachfedern an den Enden */
-    overscroll-behavior:contain; touch-action:pan-y;
   }
-  /* Ganze Seite: nichts schwenkt seitlich aus, kein Gummiband-Effekt beim Scrollen */
-  html, body{overflow-x:hidden; max-width:100%; overscroll-behavior:none;}
+  /* Ganze Seite: nichts schwenkt seitlich aus (clip statt hidden: das Fenster bleibt der Scroll-Bereich) */
+  body{overflow-x:clip; overscroll-behavior-x:none;}
   .brand{display:flex; align-items:center; gap:10px; padding:4px 8px 12px 8px; cursor:pointer;}
   .brand-mark{
     width:34px; height:34px; border-radius:9px;
@@ -2915,6 +2913,8 @@
       transition:transform .25s ease, visibility 0s linear .25s;
     }
     .sidebar.open{
+      /* Handy-Menü fest verankert: kein seitliches Verschieben, kein Nachfedern, Seite dahinter bleibt stehen */
+      overscroll-behavior:contain; touch-action:pan-y;
       transform:translateX(0); visibility:visible; box-shadow:20px 0 60px rgba(0,0,0,0.5);
       transition:transform .25s ease, visibility 0s;
     }
@@ -2923,8 +2923,7 @@
       opacity:0; pointer-events:none; transition:opacity .25s ease;
     }
     .sidebar-backdrop.open{opacity:1; pointer-events:auto; touch-action:none;}
-    body.menu-open{overflow:hidden; touch-action:none;}
-    body.menu-open .sidebar{touch-action:pan-y;}
+    body.menu-open{overflow:hidden;}
     .hero{padding:48px 20px 60px;}
     .stats-row{gap:24px;}
     .pricing-grid{grid-template-columns:1fr;}
