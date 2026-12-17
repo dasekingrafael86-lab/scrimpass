@@ -3251,8 +3251,7 @@ def _send_round_reminders(conn):
             if cur.rowcount:
                 create_notification(
                     conn, p["user_id"], "match_request", f"{round_display_name(r, with_game=False)} startet in {reminder_left_text(left_min)}",
-                    f"Bestätige deine Teilnahme für „{p['team_name']}“ – sonst kannst du nicht mitspielen "
-                    f"und zählst nicht für dein Team.", link=f"round:{r['id']}")
+                    f"Bestätige deine Teilnahme für „{p['team_name']}“, sonst spielst du nicht mit.", link=f"round:{r['id']}")
                 if stage in (30, 5) and p["owner_id"]:
                     create_notification(
                         conn, p["owner_id"], "match_request", f"{round_display_name(r, with_game=False)}: Teammate fehlt noch",
@@ -3766,11 +3765,9 @@ def postpone_round_for_missing_code(conn, round_row):
                           (round_row["id"],)).fetchall():
         later_game = bool(round_row["tournament_id"]) and (round_row["game_no"] or 1) > 1
         create_notification(conn, p["user_id"], "match_postponed", f"{name}: kleine Verzögerung" if later_game else f"{name} verschoben",
-                            ("Das Spiel davor dauert etwas länger – dieses Spiel startet später. Sobald es losgeht, "
-                             "erscheint der Code auf der Rundenseite (spätestens in 30 Minuten)."
+                            ("Das Spiel davor dauert länger – der Code kommt spätestens in 30 Min."
                              if later_game else
-                             "Der Match-Schlüssel ist noch nicht da – der Start verschiebt sich um bis zu 30 Minuten. "
-                             "Der Schlüssel erscheint auf der Rundenseite, sobald es losgeht."), link=f"round:{round_row['id']}")
+                             "Der Code ist noch nicht da – Start bis zu 30 Min. später."), link=f"round:{round_row['id']}")
 
 
 def refund_round_entries(conn, round_id, user_ids=None):
@@ -14504,9 +14501,8 @@ def api_admin_matches_delete(round_id):
                 # sind alle automatisch wieder angemeldet und bekommen den neuen Termin.
                 create_notification(
                     conn, uid, "round_cancelled", f"{name} wird verschoben",
-                    "Der Termin wird gerade neu abgestimmt – sobald er feststeht, bist du automatisch "
-                    "wieder angemeldet und bekommst hier Bescheid."
-                    + (" Deine Teilnahmegebühr wurde dir bis dahin zurückerstattet." if uid in refunded else ""),
+                    "Neuer Termin folgt – du wirst automatisch wieder angemeldet."
+                    + (" Gebühr erstattet." if uid in refunded else ""),
                 )
                 continue
             create_notification(
@@ -14594,7 +14590,7 @@ def reschedule_from(conn, round_row, new_start, notify=True):
         for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                               (round_row["id"],)).fetchall():
             create_notification(conn, p["user_id"], "match_postponed", f"{name}: neuer Termin",
-                                "Der Beginn wurde verschoben – du bleibst angemeldet. Die neue Uhrzeit steht auf der Rundenseite.",
+                                "Neue Uhrzeit auf der Rundenseite – du bleibst angemeldet.",
                                 link=f"round:{round_row['id']}")
     return [g["id"] for g in games]
 
@@ -15132,8 +15128,7 @@ def restore_from_archive(conn, data, start):
             if source is None:
                 skipped += 1
                 create_notification(conn, p["user_id"], "round_reminder", f"{name} findet doch statt",
-                                    "Die Runde wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. "
-                                    "Melde dich einfach wieder an, wenn du dabei sein willst.", link=f"round:{first['id']}")
+                                    "Neu angesetzt – dir fehlen Tokens. Melde dich einfach neu an.", link=f"round:{first['id']}")
                 continue
         conn.execute(
             "INSERT OR IGNORE INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
@@ -15142,8 +15137,7 @@ def restore_from_archive(conn, data, start):
              source, p.get("via_invite") or 0))
         restored += 1
         create_notification(conn, p["user_id"], "round_reminder", f"{name} findet doch statt",
-                            "Die Runde wurde neu angesetzt und du bist wieder angemeldet. Die genaue Uhrzeit "
-                            "steht auf der Rundenseite.", link=f"round:{first['id']}")
+                            "Neu angesetzt – du bist wieder angemeldet. Uhrzeit auf der Rundenseite.", link=f"round:{first['id']}")
     if tid:
         sync_tournament_entries(conn, tid)
     return ids[0], restored, skipped
@@ -15296,8 +15290,7 @@ def api_admin_tournament_restore(tid):
                 skipped.append(e["user_id"])
                 create_notification(
                     conn, e["user_id"], "round_reminder", f"{name} findet doch statt",
-                    "Das Turnier wurde neu angesetzt – für die Teilnahme fehlen dir aber Tokens. "
-                    "Melde dich einfach wieder an, wenn du dabei sein willst.", link=f"round:{g1['id']}")
+                    "Neu angesetzt – dir fehlen Tokens. Melde dich einfach neu an.", link=f"round:{g1['id']}")
                 continue
         conn.execute(
             "INSERT OR IGNORE INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
@@ -15306,8 +15299,7 @@ def api_admin_tournament_restore(tid):
         restored += 1
         create_notification(
             conn, e["user_id"], "round_reminder", f"{name} findet doch statt",
-            "Das Turnier wurde neu angesetzt und du bist wieder angemeldet. Die genaue Uhrzeit "
-            "findest du auf der Turnierseite.", link=f"round:{g1['id']}")
+            "Neu angesetzt – du bist wieder angemeldet. Uhrzeit auf der Turnierseite.", link=f"round:{g1['id']}")
     conn.execute("DELETE FROM cancelled_entries WHERE round_id IN (%s)" % ",".join("?" * len(games)),
                  [g["id"] for g in games])
     sync_tournament_entries(conn, tid)
@@ -16525,8 +16517,7 @@ def api_admin_epic_unlink(user_id):
                  "WHERE user_id = ? AND status = 'open'", (now_iso(), session["user_id"], user_id))
     create_notification(
         conn, user_id, "epic_removed", "Epic-Konto entfernt",
-        f"Der Support hat die Verknüpfung mit dem Epic-Konto „{row['display_name']}“ entfernt. "
-        "Du kannst jetzt dein richtiges Epic-Konto eintragen.", link="profile:connections",
+        f"„{row['display_name']}“ wurde entfernt – trag dein richtiges Epic-Konto ein.", link="profile:connections",
         )
     conn.commit()
     conn.close()
@@ -16632,9 +16623,8 @@ def api_admin_reports_update(report_id):
     if rep_row and rep_row["status"] != status and status in ("reviewed", "dismissed"):
         create_notification(
             conn, rep_row["reporter_user_id"], "report_done", "Deine Meldung wurde bearbeitet",
-            f"Danke für deine Meldung zu „{rep_row['reported_name']}“. "
-            + ("Wir haben sie geprüft und kümmern uns darum." if status == "reviewed"
-               else "Wir haben sie geprüft, konnten aber keinen Verstoß feststellen."),
+            (f"Danke! Wir kümmern uns um „{rep_row['reported_name']}“." if status == "reviewed"
+             else f"Danke! Bei „{rep_row['reported_name']}“ haben wir keinen Verstoß gefunden."),
         )
     conn.commit()
     conn.close()

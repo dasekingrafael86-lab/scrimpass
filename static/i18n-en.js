@@ -1837,7 +1837,19 @@ window.SP_I18N_EN = {
 "Bitte eine gültige Anzahl wählen.": "Please choose a valid amount.",
 "Nicht genug Gratis-Tokens ({n} nötig).": "Not enough free tokens ({n} needed).",
 "Tausch fehlgeschlagen": "Exchange failed",
-"✅ {a} Gratis-Tokens gegen {b} auszahlbare Tokens getauscht": "✅ Exchanged {a} free tokens for {b} withdrawable tokens"
+"✅ {a} Gratis-Tokens gegen {b} auszahlbare Tokens getauscht": "✅ Exchanged {a} free tokens for {b} withdrawable tokens",
+"Das Spiel davor dauert länger – der Code kommt spätestens in 30 Min.": "The previous game is running long – the code comes within 30 min.",
+"Der Code ist noch nicht da – Start bis zu 30 Min. später.": "The code isn't here yet – start up to 30 min later.",
+"Neuer Termin folgt – du wirst automatisch wieder angemeldet.": "New date coming – you'll be re-registered automatically.",
+"Neuer Termin folgt – du wirst automatisch wieder angemeldet. Gebühr erstattet.": "New date coming – you'll be re-registered automatically. Fee refunded.",
+"Neu angesetzt – dir fehlen Tokens. Melde dich einfach neu an.": "Rescheduled – you're short on tokens. Just register again.",
+"Neu angesetzt – du bist wieder angemeldet. Uhrzeit auf der Turnierseite.": "Rescheduled – you're registered again. Time on the tournament page.",
+"Neu angesetzt – du bist wieder angemeldet. Uhrzeit auf der Rundenseite.": "Rescheduled – you're registered again. Time on the round page.",
+"Neue Uhrzeit auf der Rundenseite – du bleibst angemeldet.": "New time on the round page – you stay registered.",
+"Solo-Runde verschoben auf morgen": "Solo round moved to tomorrow",
+"Sorry für die Probleme! Start: Freitag, 21:15 Uhr. Du bleibst angemeldet.": "Sorry for the trouble! Start: Friday, 9:15 pm. You stay registered.",
+"Client herunterladen": "Download client",
+"Platzierungen automatisch eintragen": "Log placements automatically"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1846,6 +1858,10 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^Danke! Wir kümmern uns um „(.+)“\.$/, 'Thanks! We\'re taking care of "$1".'],
+    [/^Danke! Bei „(.+)“ haben wir keinen Verstoß gefunden\.$/, 'Thanks! We found no violation by "$1".'],
+    [/^„(.+)“ wurde entfernt – trag dein richtiges Epic-Konto ein\.$/, '"$1" was removed – enter your correct Epic account.'],
+    [/^Bestätige deine Teilnahme für „(.+)“, sonst spielst du nicht mit\.$/, 'Confirm your participation for "$1", otherwise you won\'t play.'],
     [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll find the code under Profile → Payout.'],
     [/^Deine Auszahlung über (.+) ist genehmigt – dein Gutscheincode folgt\.$/, 'Your payout of $1 has been approved – your gift card code is on its way.'],
     [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],

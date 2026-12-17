@@ -5,6 +5,10 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^Danke! Wir kümmern uns um „(.+)“\.$/, 'Thanks! We\'re taking care of "$1".'],
+    [/^Danke! Bei „(.+)“ haben wir keinen Verstoß gefunden\.$/, 'Thanks! We found no violation by "$1".'],
+    [/^„(.+)“ wurde entfernt – trag dein richtiges Epic-Konto ein\.$/, '"$1" was removed – enter your correct Epic account.'],
+    [/^Bestätige deine Teilnahme für „(.+)“, sonst spielst du nicht mit\.$/, 'Confirm your participation for "$1", otherwise you won\'t play.'],
     [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll find the code under Profile → Payout.'],
     [/^Deine Auszahlung über (.+) ist genehmigt – dein Gutscheincode folgt\.$/, 'Your payout of $1 has been approved – your gift card code is on its way.'],
     [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],
