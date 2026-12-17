@@ -9135,39 +9135,38 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   function playUiSound(){ if(prefs.soundUi) playTone([720], 0.05, 0.45); }
-  // Klang für den Match-Code: heller, klarer "Ding"-Schlag (FM-Glocke wie Triangel/angeschlagenes Glas):
-  // sofort da, hält kurz, klingt dann schnell aus. Spielt auch nach längerer Untätigkeit.
+  // Klang für den Match-Code: klares "Kliing" (FM-Glocke, E6) -- zwei leicht verstimmte Töne
+  // schwingen mit, hält kurz, klingt über ~1,8 s aus. Spielt auch nach längerer Untätigkeit.
   function playBellSound(){
     if(!prefs.soundMaster || !prefs.soundMatch) return;
     try {
       const ctx = getAudioCtx();
-      const vol = (prefs.soundVolume / 100) * 0.3;
-      const t0 = ctx.currentTime;
-      const f = 1318.5;                          // E6
-      const carrier = ctx.createOscillator();
-      const mod = ctx.createOscillator();
-      const modGain = ctx.createGain();
-      const amp = ctx.createGain();
-      carrier.type = 'sine'; mod.type = 'sine';
-      carrier.frequency.value = f;
-      mod.frequency.value = f * 3.5;             // unharmonisch -> metallischer Glanz
-      // Modulationstiefe: heller Anschlag, der schnell weicher wird
-      modGain.gain.setValueAtTime(f * 2.2, t0);
-      modGain.gain.exponentialRampToValueAtTime(f * 0.15, t0 + 0.5);
-      mod.connect(modGain).connect(carrier.frequency);
-      amp.gain.setValueAtTime(0, t0);
-      amp.gain.linearRampToValueAtTime(vol, t0 + 0.004);
-      amp.gain.linearRampToValueAtTime(vol * 0.75, t0 + 0.3);
-      amp.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
-      carrier.connect(amp).connect(ctx.destination);
-      // leiser Oktav-Glanz obendrauf
-      const sparkle = ctx.createOscillator(), sg = ctx.createGain();
-      sparkle.type = 'sine'; sparkle.frequency.value = f * 2;
+      const vol = (prefs.soundVolume / 100) * 0.28;
+      const t0 = ctx.currentTime, f = 1318.5, END = 1.8;
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0, t0);
+      out.gain.linearRampToValueAtTime(1, t0 + 0.004);
+      out.gain.linearRampToValueAtTime(0.8, t0 + 0.3);
+      out.gain.exponentialRampToValueAtTime(0.0001, t0 + END);
+      out.connect(ctx.destination);
+      [[f, 1], [f + 3.2, 0.6]].forEach(([fc, a]) => {
+        const c = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+        c.frequency.value = fc;
+        m.frequency.value = fc * 3.5;                       // unharmonisch -> metallischer Glanz
+        mg.gain.setValueAtTime(fc * 1.6, t0);
+        mg.gain.exponentialRampToValueAtTime(fc * 0.35, t0 + 1.2);
+        m.connect(mg).connect(c.frequency);
+        g.gain.value = vol * a;
+        c.connect(g).connect(out);
+        c.start(t0); m.start(t0); c.stop(t0 + END + 0.05); m.stop(t0 + END + 0.05);
+      });
+      const sp = ctx.createOscillator(), sg = ctx.createGain();   // leiser Oktav-Glanz beim Anschlag
+      sp.frequency.value = f * 2;
       sg.gain.setValueAtTime(0, t0);
-      sg.gain.linearRampToValueAtTime(vol * 0.25, t0 + 0.004);
-      sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
-      sparkle.connect(sg).connect(ctx.destination);
-      [carrier, mod, sparkle].forEach(o => { o.start(t0); o.stop(t0 + 0.95); });
+      sg.gain.linearRampToValueAtTime(vol * 0.22, t0 + 0.004);
+      sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+      sp.connect(sg).connect(ctx.destination);
+      sp.start(t0); sp.stop(t0 + 0.95);
     } catch(e){}
   }
   window.spBell = () => playBellSound();
