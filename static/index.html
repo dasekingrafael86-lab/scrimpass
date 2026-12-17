@@ -3487,6 +3487,17 @@
   .client-cta-txt b{font-size:13px; font-weight:700;}
   .client-cta-txt small{display:flex; align-items:center; gap:5px; font-size:10.5px; font-weight:500; color:var(--text-dim);}
   .client-cta-dot{width:5px; height:5px; border-radius:50%; background:#4ade80; flex-shrink:0;}
+  /* Zustand "Client aktiv": grüner Rand und Haken, kein Lichtstreifen, Punkt pulsiert sanft */
+  .client-cta[data-state="active"]{border-color:rgba(74,222,128,0.4);}
+  .client-cta[data-state="active"]:hover{border-color:rgba(74,222,128,0.65); background:rgba(74,222,128,0.06);}
+  .client-cta[data-state="active"]::after{display:none;}
+  .client-cta[data-state="active"] .client-cta-ico{background:rgba(74,222,128,0.15); color:#6ee7a0;}
+  .client-cta[data-state="active"] .client-cta-dot{animation:clientDot 2s ease-in-out infinite;}
+  @keyframes clientDot{0%,100%{opacity:1;} 50%{opacity:.35;}}
+  .client-cta[data-state="idle"] .client-cta-dot{background:#f0b429;}
+  .client-cta[data-state="active"]:hover .client-cta-ico svg{transform:none;}
+  .client-cta.busy .client-cta-ico svg{animation:clientBusy 1s linear infinite;}
+  @keyframes clientBusy{to{transform:rotate(360deg);}}
   @media (prefers-reduced-motion: reduce){ .client-cta::after{animation:none; display:none;} }
   /* Tablet / kleine Laptops: nur die erste Zeile, damit es passt. */
   @media (min-width: 641px) and (max-width: 1099px){
@@ -3766,9 +3777,9 @@
         </div>
       </div>
       <div class="topbar-right">
-        <a class="client-cta" id="client-cta" href="/client/download">
-          <span class="client-cta-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
-          <span class="client-cta-txt"><b>Client herunterladen</b><small><span class="client-cta-dot"></span>Platzierungen automatisch eintragen</small></span>
+        <a class="client-cta" id="client-cta" href="/client/download" data-state="none">
+          <span class="client-cta-ico" aria-hidden="true"></span>
+          <span class="client-cta-txt"><b id="client-cta-title">Client herunterladen</b><small><span class="client-cta-dot"></span><span id="client-cta-sub">Platzierungen automatisch eintragen</span></small></span>
         </a>
         <a class="btn-primary" id="login-cta-btn" href="/login" hidden style="padding:10px 20px; font-size:13.5px;">Anmelden</a>
         <div class="notif-menu-wrap">
@@ -9111,14 +9122,86 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
   // "Client herunterladen" oben: Download startet sofort, dazu die SP-Client-Seite
   // (dort nochmal der Download-Knopf und die Anleitung).
+  // Drei Zustände, je nachdem ob und wann sich der SP-Client dieses Kontos zuletzt gemeldet hat:
+  //   none   – noch nie verbunden   → "Client herunterladen" (Download + SP-Client-Seite)
+  //   active – meldet sich gerade    → "Client aktiv" (nur SP-Client-Seite, kein Download)
+  //   idle   – verbunden, aber aus   → "Client starten" (startet ihn über scrimpass://, kein Download)
+  const CLIENT_CTA_ICONS = {
+    none: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+    active: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    idle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    busy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
+  };
+  const CLIENT_CTA_TEXT = {
+    none: ['Client herunterladen', 'Platzierungen automatisch eintragen'],
+    active: ['Client aktiv', 'Platzierungen werden automatisch eingetragen'],
+    idle: ['Client starten', 'Platzierungen automatisch eintragen'],
+  };
+  let clientCtaState = 'none', clientWatchUntil = 0, clientWatchTimer = null;
+  function setClientCta(state, busy){
+    const el = document.getElementById('client-cta');
+    clientCtaState = state;
+    el.dataset.state = state;
+    el.classList.toggle('busy', !!busy);
+    el.querySelector('.client-cta-ico').innerHTML = CLIENT_CTA_ICONS[busy ? 'busy' : state];
+    document.getElementById('client-cta-title').textContent = busy ? t('Client wird gestartet …') : t(CLIENT_CTA_TEXT[state][0]);
+    document.getElementById('client-cta-sub').textContent = t(CLIENT_CTA_TEXT[state][1]);
+  }
+  async function refreshClientCta(){
+    if(!isLoggedIn) return null;
+    try {
+      const res = await fetch('/api/client/tokens');
+      if(!res.ok) return null;
+      const tk = ((await res.json()).tokens || [])[0];
+      const state = !tk ? 'none' : tk.active ? 'active' : 'idle';
+      const busy = document.getElementById('client-cta').classList.contains('busy') && state !== 'active';
+      setClientCta(state, busy);
+      return state;
+    } catch(e){ return null; }
+  }
+  // Nach Download/Start eine Weile öfter nachsehen, damit der Knopf sofort umspringt.
+  function watchClient(seconds, onActive){
+    clientWatchUntil = Date.now() + seconds * 1000;
+    clearInterval(clientWatchTimer);
+    clientWatchTimer = setInterval(async () => {
+      const st = await refreshClientCta();
+      if(st === 'active'){ clearInterval(clientWatchTimer); setClientCta('active'); if(onActive) onActive(); }
+      else if(Date.now() > clientWatchUntil){ clearInterval(clientWatchTimer); setClientCta(clientCtaState); }
+    }, 4000);
+  }
+  setClientCta('none');
+  setTimeout(refreshClientCta, 1500);
+  setInterval(refreshClientCta, 60000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshClientCta(); });
+
   document.getElementById('client-cta').addEventListener('click', e => {
     e.preventDefault();
     if(!isLoggedIn){ requireLogin(); return; }
+    if(clientCtaState === 'active'){ showView('spclient'); return; }
+    if(clientCtaState === 'idle'){
+      // Startet den installierten Client (er hat sich als scrimpass:// angemeldet) -- kein neuer Download.
+      setClientCta('idle', true);
+      const f = document.createElement('iframe');
+      f.style.display = 'none'; f.src = 'scrimpass://start';
+      document.body.appendChild(f);
+      setTimeout(() => f.remove(), 5000);
+      showView('spclient');
+      let hinted = false;
+      watchClient(90, () => toast(t('✅ Client läuft – deine Platzierungen werden automatisch eingetragen.'), 5000));
+      setTimeout(() => {
+        if(clientCtaState !== 'active' && !hinted){
+          hinted = true;
+          toast(t('Startet der Client nicht? Öffne die ScrimPass-Datei in deinem Download-Ordner – neu herunterladen ist nicht nötig.'), 9000);
+        }
+      }, 15000);
+      return;
+    }
     const f = document.createElement('iframe');
     f.style.display = 'none'; f.src = '/client/download';
     document.body.appendChild(f);
     setTimeout(() => f.remove(), 60000);
     showView('spclient');
+    watchClient(600, () => toast(t('✅ Client verbunden – deine Platzierungen werden ab jetzt automatisch eingetragen.'), 6000));
   });
 
   document.getElementById('menu-toggle').addEventListener('click', () => {

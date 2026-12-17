@@ -1851,7 +1851,14 @@ window.SP_I18N_EN = {
 "Client herunterladen": "Download client",
 "Platzierungen automatisch eintragen": "Log placements automatically",
 "Schon qualifiziert": "Already qualified",
-"Hat sich schon vorher fürs Finale qualifiziert – der Finalplatz geht an das nächste Team.": "Already qualified for the final earlier – the final spot goes to the next team."
+"Hat sich schon vorher fürs Finale qualifiziert – der Finalplatz geht an das nächste Team.": "Already qualified for the final earlier – the final spot goes to the next team.",
+"Client aktiv": "Client active",
+"Platzierungen werden automatisch eingetragen": "Placements are logged automatically",
+"Client starten": "Start client",
+"Client wird gestartet …": "Starting client …",
+"✅ Client läuft – deine Platzierungen werden automatisch eingetragen.": "✅ Client is running – your placements are logged automatically.",
+"Startet der Client nicht? Öffne die ScrimPass-Datei in deinem Download-Ordner – neu herunterladen ist nicht nötig.": "Client not starting? Open the ScrimPass file in your Downloads folder – no need to download it again.",
+"✅ Client verbunden – deine Platzierungen werden ab jetzt automatisch eingetragen.": "✅ Client connected – your placements are now logged automatically."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

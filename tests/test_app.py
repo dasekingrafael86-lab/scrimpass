@@ -9756,3 +9756,16 @@ def test_service_worker_and_maintenance_page_are_served(client):
     assert res.headers["Service-Worker-Allowed"] == "/"
     res = client.get("/wartung")
     assert res.status_code == 200 and "Kurze Wartung".encode() in res.data
+
+
+def test_client_tokens_report_active_by_last_contact(app_module, client):
+    make_user(app_module, "ctaact")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO client_tokens (user_id, token, last_used_at) VALUES ('ctaact', 'tok_cta_active_xxxxxxxxxxxx', datetime('now', '-1 minutes'))")
+    conn.commit()
+    login_as(client, "ctaact")
+    assert client.get("/api/client/tokens").get_json()["tokens"][0]["active"] is True
+    conn.execute("UPDATE client_tokens SET last_used_at = datetime('now', '-10 minutes') WHERE user_id = 'ctaact'")
+    conn.commit()
+    conn.close()
+    assert client.get("/api/client/tokens").get_json()["tokens"][0]["active"] is False

@@ -80,7 +80,7 @@ FORTNITE_REPLAYS_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / 
 
 # Muss von Hand zu CLIENT_LATEST_VERSION in app.py passen und bei jedem neuen
 # Build hochgezählt werden -- siehe Service._check_version.
-CLIENT_VERSION = "1.0.8"
+CLIENT_VERSION = "1.0.9"
 # Mit jeder Anfrage mitgeschickt: der Server wertet Meldungen und Replays nur von
 # Clients ab seiner Mindestversion (MIN_CLIENT_VERSION in app.py).
 CLIENT_VERSION_HEADER = "X-ScrimPass-Client-Version"
@@ -1398,6 +1398,32 @@ def enable_autostart():
         log.exception("Windows-Autostart konnte nicht eingerichtet werden")
 
 
+URL_PROTOCOL = "scrimpass"
+
+
+def register_url_protocol():
+    """Meldet den Client als scrimpass://-Link an (HKEY_CURRENT_USER, kein Admin-Recht
+    nötig). Dann kann der Knopf "Client starten" auf ScrimPass ihn direkt starten,
+    statt ihn neu herunterzuladen. Läuft er schon, beendet sich die neue Instanz
+    sofort wieder (acquire_single_instance)."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    try:
+        import winreg
+        exe = sys.executable
+        base = rf"Software\Classes\{URL_PROTOCOL}"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "URL:ScrimPass Client")
+            winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\DefaultIcon") as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f'"{exe}",0')
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\shell\open\command") as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f'"{exe}" "%1"')
+        log.info("scrimpass://-Link eingerichtet: %s", exe)
+    except Exception:
+        log.exception("scrimpass://-Link konnte nicht eingerichtet werden")
+
+
 def disable_autostart():
     """Entfernt den Autostart-Eintrag wieder -- aufgerufen, wenn der Client in
     ScrimPass getrennt wird (dann würde er beim nächsten Windows-Start ohnehin
@@ -1528,6 +1554,7 @@ def main():
                 return 1
 
     enable_autostart()
+    register_url_protocol()
 
     own_token = cfg.get("token")
 

@@ -71,6 +71,7 @@ def client_latest_version():
 # Fortnite-Session-ID jedes Matches mit (Mehrheitsabgleich, siehe
 # resolve_event_sessions) und erkennt auch Matches, in die man spät einlädt.
 MIN_CLIENT_VERSION = os.environ.get("MIN_CLIENT_VERSION", "1.0.6").strip()
+CLIENT_ACTIVE_MINUTES = 3     # so lange gilt ein SP-Client nach seiner letzten Meldung als "aktiv"
 CLIENT_VERSION_HEADER = "X-ScrimPass-Client-Version"
 
 
@@ -8995,9 +8996,12 @@ def api_client_tokens():
         (session["user_id"],),
     ).fetchall()
     conn.close()
+    # Der laufende Client meldet sich mindestens jede Minute -- 3 Min. ohne Meldung = aus.
+    active_since = (datetime.now(timezone.utc) - timedelta(minutes=CLIENT_ACTIVE_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
     return jsonify({"tokens": [
         {"id": r["id"], "label": r["label"] or "ScrimPass-Client", "createdAt": r["created_at"], "lastUsedAt": r["last_used_at"],
          "clientVersion": r["client_version"],
+         "active": bool(r["last_used_at"]) and r["last_used_at"].replace("T", " ")[:19] >= active_since,
          # Noch nie gemeldet = unbekannt, nicht veraltet.
          "outdated": bool(r["last_used_at"]) and client_version_outdated(r["client_version"])}
         for r in rows
