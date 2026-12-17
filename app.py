@@ -7497,8 +7497,25 @@ def api_wins_unseen():
                 r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (int(meta),)).fetchone()
                 p = conn.execute("SELECT placement FROM scrim_participants WHERE round_id = ? AND user_id = ?",
                                  (int(meta), uid)).fetchone()
-                out.append({"title": round_display_name(r) if r else "Runde", "place": p["placement"] if p else None,
-                            "amount": w["amount"], "roundId": int(meta), "teamSize": (r["team_size"] if r else 1)})
+                place = p["placement"] if p else None
+                team_prize, members = None, 1
+                if r and (r["team_size"] or 1) > 1 and place:
+                    # Team-Preis dieses Platzes und auf wie viele er geteilt wurde
+                    team_prize = round_prize_table(r).get(place)
+                    tp = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                                      (int(meta), uid)).fetchone()
+                    mates = []
+                    if tp and tp["team_id"] is not None:
+                        rows_m = conn.execute("SELECT sp.user_id, u.username, sp.credits_won FROM scrim_participants sp "
+                                              "JOIN users u ON u.id = sp.user_id WHERE sp.round_id = ? AND sp.team_id = ? "
+                                              "AND sp.status = 'accepted'", (int(meta), tp["team_id"])).fetchall()
+                        members = len(rows_m) or 1
+                        mates = [{"name": m["username"] or "Mate", "amount": m["credits_won"] or 0}
+                                 for m in rows_m if m["user_id"] != uid]
+                out.append({"title": round_display_name(r) if r else "Runde", "place": place,
+                            "amount": w["amount"], "roundId": int(meta), "teamSize": (r["team_size"] if r else 1),
+                            "teamPrize": team_prize, "teamMembers": members,
+                            "mates": mates if team_prize else []})
         return jsonify({"wins": out, "upto": last})
     finally:
         conn.close()

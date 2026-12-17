@@ -2563,6 +2563,20 @@
   .win-row small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
   .win-row b.p{color:#f6c453; white-space:nowrap;}
   .win-confetti{position:absolute; inset:0; pointer-events:none;}
+  .win-split{display:flex; align-items:center; gap:8px; margin:-2px 0 4px; padding:10px; border-radius:12px;
+    background:rgba(240,180,41,0.06); border:1px dashed rgba(240,180,41,0.35); animation:winPop .5s .25s both;}
+  .ws-pot{display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:74px; padding:8px 6px; border-radius:10px;
+    background:linear-gradient(135deg, rgba(255,215,106,0.25), rgba(240,180,41,0.12)); border:1px solid rgba(240,180,41,0.5);}
+  .ws-pot small{font-size:10.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#f6c453;}
+  .ws-pot b{font-size:20px; font-weight:900; color:#fff;}
+  .ws-div{flex-shrink:0; width:38px; height:38px; display:grid; place-items:center; border-radius:50%; font-weight:900; font-size:14px;
+    color:#1a1406; background:linear-gradient(135deg,#ffd76a,#f0b429); box-shadow:0 4px 14px rgba(240,180,41,0.35);}
+  .ws-people{flex:1; display:flex; flex-direction:column; gap:5px; min-width:0;}
+  .ws-p{display:flex; align-items:center; gap:7px; padding:6px 9px; border-radius:9px; background:rgba(255,255,255,0.05); font-size:12.5px;}
+  .ws-p.me{background:rgba(124,92,255,0.18); border:1px solid rgba(169,149,255,0.45);}
+  .ws-av{font-size:13px;}
+  .ws-n{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left;}
+  .ws-p b{white-space:nowrap; color:#f6c453;}
   .win-confetti i{position:absolute; top:-20px; font-style:normal; font-size:16px; animation:winFall linear forwards;}
   @keyframes winFall{to{transform:translateY(460px) rotate(540deg); opacity:0;}}
   .wl-eyebrow{font-size:11px; font-weight:700; letter-spacing:1.2px; color:var(--gold); margin-bottom:6px;}
@@ -11978,14 +11992,26 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       return true;
     } catch(e){ return false; } finally { winBusy = false; }
   }
+  // Team-Gewinn anschaulich: Team-Preis -> ÷ Spieler -> je Spieler sein Anteil
+  function winSplitHtml(w){
+    const coin = '<span class="credit-icon" style="display:inline-block; width:14px; height:14px; vertical-align:-2px;"></span>';
+    const people = [{name: t('Du'), amount: w.amount, me: true}, ...(w.mates || [])];
+    return `<div class="win-split">
+      <div class="ws-pot"><small>${t('Team-Preis')}</small><b>${w.teamPrize} ${coin}</b></div>
+      <div class="ws-div">÷ ${w.teamMembers}</div>
+      <div class="ws-people">${people.map(p => `<div class="ws-p ${p.me ? 'me' : ''}">
+          <span class="ws-av">${p.me ? '⭐' : '👤'}</span><span class="ws-n">${escapeHtml(p.name)}</span><b>+${p.amount} ${coin}</b></div>`).join('')}</div>
+    </div>`;
+  }
   function showWinPopup(wins, upto){
       winUpto = upto;
       const d = {wins};
       const total = d.wins.reduce((a, w) => a + w.amount, 0);
       document.getElementById('win-amount').textContent = `+${total} ${total === 1 ? t('Token') : t('Tokens')}`;
       document.getElementById('win-list').innerHTML = d.wins.map(w => `<div class="win-row"><div><b>${escapeHtml(w.title)}</b>
-          <small>${w.place ? (PLACE_MEDALS[w.place] || '🏅') + ' ' + t('{n}. Platz', {n: w.place}) : t('Gesamtwertung')}${(w.teamSize || 1) > 1 ? ' · ' + t('dein Anteil') : ''}</small></div>
-          <b class="p">+${w.amount} <span class="credit-icon" style="display:inline-block; width:15px; height:15px; vertical-align:-2px;"></span></b></div>`).join('');
+          <small>${w.place ? (PLACE_MEDALS[w.place] || '🏅') + ' ' + t('{n}. Platz', {n: w.place}) : t('Gesamtwertung')}</small></div>
+          <b class="p">+${w.amount} <span class="credit-icon" style="display:inline-block; width:15px; height:15px; vertical-align:-2px;"></span></b></div>
+          ${w.teamPrize && (w.teamMembers || 1) > 1 ? winSplitHtml(w) : ''}`).join('');
       const conf = winOverlay.querySelector('.win-confetti');
       conf.innerHTML = Array.from({length: 26}, (_, i) =>
         `<i style="left:${Math.random() * 100}%; animation-duration:${1.6 + Math.random() * 1.6}s; animation-delay:${Math.random() * 0.6}s;">${['🪙', '✨', '🎉', '⭐'][i % 4]}</i>`).join('');
@@ -12006,7 +12032,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     await wait(4000);
     renderMatchCode(Object.assign({}, base, {matchCode: 'DEMO-5678', matchCodeGame: 2, matchCodeIdle: false}));
     await wait(5000);
-    showWinPopup([{title: 'Duo-Scrim', place: 1, amount: 8, teamSize: 2}], 0);
+    showWinPopup([{title: 'Duo-Scrim', place: 1, amount: 8, teamSize: 2, teamPrize: 16, teamMembers: 2,
+                   mates: [{name: 'DeinMate', amount: 8}]}], 0);
   };
 
   // beim Laden merken -- die Adresse wird danach umgeschrieben (?round= verschwindet)
