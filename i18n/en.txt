@@ -1954,3 +1954,20 @@ Umtauschen geht ab 10 Tokens. ||| You can convert from 10 tokens.
 Team-Preis {p} Tokens ÷ {m} Spieler ||| team prize {p} tokens ÷ {m} players
 Team-Preis ||| Team prize
 Du ||| You
+QUALIFIZIERT ||| QUALIFIED
+Du bist im Finale! ||| You're in the final!
+GUTGESCHRIEBEN ||| CREDITED
+Tokens erhalten! ||| Tokens received!
+Fürs Finale qualifiziert ||| Qualified for the final
+FINALE ||| FINAL
+Quali-Teilnahme ||| Qualifier participation
+Freunde eingeladen ||| Friends invited
+Willkommensbonus ||| Welcome bonus
+Willkommensbonus freigeschaltet ||| Welcome bonus unlocked
+Entschädigung ||| Compensation
+Danke fürs Mitspielen ||| Thanks for playing
+Für deine Einladungen ||| For your invites
+Willkommen bei ScrimPass ||| Welcome to ScrimPass
+Jetzt frei verwendbar ||| Now free to use
+Als Entschädigung ||| As compensation
+Gutschrift ||| Credit

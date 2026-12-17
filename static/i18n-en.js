@@ -1818,7 +1818,21 @@ window.SP_I18N_EN = {
 "1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Umtauschen und Auszahlen ab 10 Tokens – aufs Konto oder als Guthabenkarte.": "1 token = €1. Available: {n} withdrawable tokens. Convert and withdraw from 10 tokens – to your bank account or as a gift card.",
 "12 Minuten vorbei – Code ist wieder weg": "12 minutes over – the code is gone again",
 "Team-Preis {p} Tokens ÷ {m} Spieler": "team prize {p} tokens ÷ {m} players",
-"Team-Preis": "Team prize"
+"Team-Preis": "Team prize",
+"QUALIFIZIERT": "QUALIFIED",
+"Du bist im Finale!": "You're in the final!",
+"GUTGESCHRIEBEN": "CREDITED",
+"Tokens erhalten!": "Tokens received!",
+"Fürs Finale qualifiziert": "Qualified for the final",
+"FINALE": "FINAL",
+"Quali-Teilnahme": "Qualifier participation",
+"Freunde eingeladen": "Friends invited",
+"Entschädigung": "Compensation",
+"Danke fürs Mitspielen": "Thanks for playing",
+"Für deine Einladungen": "For your invites",
+"Jetzt frei verwendbar": "Now free to use",
+"Als Entschädigung": "As compensation",
+"Gutschrift": "Credit"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

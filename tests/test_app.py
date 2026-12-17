@@ -9627,3 +9627,18 @@ def test_typo_epic_claims_are_confirmed_automatically_only_when_unambiguous(app_
     c.commit(); c.close()
     assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id = 'cl1'")["epic_account_id"] == e1
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_claims WHERE status = 'open'")["c"] == 2
+
+
+def test_gain_popup_includes_bonuses_and_final_qualification(app_module, client):
+    final = _make_format_tournament(app_module, client, "final", 1)
+    q = _make_format_tournament(app_module, client, "qualifier", 1, finalId=final["id"])
+    teams = _duos(app_module, q, ["A", "B"])
+    uid = teams["A"][1][0]
+    _finish_game(app_module, q["id"], q["rounds"][0]["id"], {"A": 1, "B": 2}, teams)
+    c = app_module.get_db(); app_module.add_credits(c, uid, 2, "qualifier_bonus", str(q["rounds"][0]["id"])); c.commit(); c.close()
+    login_as(client, uid)
+    d = client.get("/api/wins/unseen").get_json()
+    assert [g["kind"] for g in d["gifts"]] == ["qualifier_bonus"] and len(d["quals"]) == 1 and d["quals"][0]["place"] == 1
+    client.post("/api/wins/seen", json={"upto": d["upto"], "qualUpto": d["qualUpto"]})
+    d = client.get("/api/wins/unseen").get_json()
+    assert d["gifts"] == [] and d["quals"] == [] and d["wins"] == []

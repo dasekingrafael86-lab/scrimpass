@@ -1921,6 +1921,7 @@ def init_db():
         "ALTER TABLE scrim_rounds ADD COLUMN held_at TEXT",
         # Gewinn-Fenster: bis zu welcher Buchung der Spieler seine Gewinne schon gesehen hat
         "ALTER TABLE users ADD COLUMN win_seen_id INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN qual_seen_id INTEGER NOT NULL DEFAULT 0",
         # Einzelrunde: für welchen Code die Angemeldeten schon benachrichtigt wurden
         "ALTER TABLE scrim_rounds ADD COLUMN code_notified TEXT",
         # Hinweis über der Code-Karte (z. B. "Im Modus Ranked Duo eingeben")
@@ -7466,6 +7467,11 @@ def api_matches():
 
 
 WIN_POPUP_DAYS = 7
+# Gutschriften, die das Fenster zeigt (Grund -> Anzeige); Gewinne sind match_/tournament_reward
+GAIN_REASONS = {"match_reward": "Gewinn", "tournament_reward": "Turnier-Preisgeld",
+                "qualifier_bonus": "Quali-Teilnahme", "referral_reward": "Freunde eingeladen",
+                "welcome_bonus": "Willkommensbonus", "welcome_unlocked": "Willkommensbonus freigeschaltet",
+                "qualification_revoked_comp": "Entschädigung"}
 
 
 @app.route("/api/wins/unseen")
@@ -7476,17 +7482,38 @@ def api_wins_unseen():
     uid = session["user_id"]
     conn = get_db()
     try:
-        seen = conn.execute("SELECT win_seen_id FROM users WHERE id = ?", (uid,)).fetchone()
+        seen = conn.execute("SELECT win_seen_id, qual_seen_id FROM users WHERE id = ?", (uid,)).fetchone()
         since = (datetime.now(timezone.utc) - timedelta(days=WIN_POPUP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
         rows = conn.execute(
             "SELECT id, amount, reason, meta FROM credit_transactions WHERE user_id = ? AND id > ? AND amount > 0 "
-            "AND reason IN ('match_reward', 'tournament_reward') AND created_at >= ? ORDER BY id",
-            (uid, seen["win_seen_id"] if seen else 0, since)).fetchall()
-        wins, last = {}, 0
+            f"AND reason IN ({','.join('?' * len(GAIN_REASONS))}) AND created_at >= ? ORDER BY id",
+            (uid, seen["win_seen_id"] if seen else 0, *GAIN_REASONS, since)).fetchall()
+        wins, last, gifts = {}, 0, []
         for r in rows:
             last = max(last, r["id"])
-            w = wins.setdefault(r["meta"], {"amount": 0, "meta": r["meta"]})
-            w["amount"] += r["amount"]
+            if r["reason"] in ("match_reward", "tournament_reward"):
+                w = wins.setdefault(r["meta"], {"amount": 0, "meta": r["meta"]})
+                w["amount"] += r["amount"]
+                continue
+            # Gutschrift ohne Sieg: Quali-Teilnahme, Einladung, Willkommensbonus, Entschädigung
+            if r["reason"] == "qualifier_bonus" and conn.execute(
+                    "SELECT 1 FROM credit_transactions WHERE user_id = ? AND reason = 'qualifier_bonus_undo' AND id > ?",
+                    (uid, r["id"])).fetchone():
+                continue                          # Prämie wurde wieder abgezogen -> nicht zeigen
+            title = GAIN_REASONS[r["reason"]]
+            if r["reason"] == "qualifier_bonus" and (r["meta"] or "").isdigit():
+                g = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (int(r["meta"]),)).fetchone()
+                if g:
+                    title = round_display_name(g, with_game=False)
+            gifts.append({"kind": r["reason"], "title": title, "amount": r["amount"]})
+        quals, qual_last = [], 0
+        for q in conn.execute(
+                "SELECT q.*, t.title AS qtitle FROM tournament_qualifications q JOIN tournaments t ON t.id = q.qualifier_id "
+                "WHERE q.id > ? AND q.created_at >= ? AND q.user_ids LIKE ? ORDER BY q.id",
+                (seen["qual_seen_id"] if seen else 0, since, f'%"{uid}"%')).fetchall():
+            if uid in json.loads(q["user_ids"]):
+                qual_last = max(qual_last, q["id"])
+                quals.append({"title": q["qtitle"] or "Qualifier", "gameNo": q["game_no"], "place": q["place"]})
         out = []
         for meta, w in wins.items():
             if (meta or "").startswith("t") and meta[1:].isdigit():
@@ -7516,7 +7543,7 @@ def api_wins_unseen():
                             "amount": w["amount"], "roundId": int(meta), "teamSize": (r["team_size"] if r else 1),
                             "teamPrize": team_prize, "teamMembers": members,
                             "mates": mates if team_prize else []})
-        return jsonify({"wins": out, "upto": last})
+        return jsonify({"wins": out, "gifts": gifts, "quals": quals, "upto": last, "qualUpto": qual_last})
     finally:
         conn.close()
 
@@ -7524,11 +7551,13 @@ def api_wins_unseen():
 @app.route("/api/wins/seen", methods=["POST"])
 @login_required
 def api_wins_seen():
-    upto = (request.get_json(silent=True) or {}).get("upto")
-    if not isinstance(upto, int):
+    data = request.get_json(silent=True) or {}
+    upto, qual_upto = data.get("upto") or 0, data.get("qualUpto") or 0
+    if not isinstance(upto, int) or not isinstance(qual_upto, int):
         return jsonify({"error": "upto fehlt"}), 400
     conn = get_db()
-    conn.execute("UPDATE users SET win_seen_id = MAX(win_seen_id, ?) WHERE id = ?", (upto, session["user_id"]))
+    conn.execute("UPDATE users SET win_seen_id = MAX(win_seen_id, ?), qual_seen_id = MAX(qual_seen_id, ?) WHERE id = ?",
+                 (upto, qual_upto, session["user_id"]))
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
