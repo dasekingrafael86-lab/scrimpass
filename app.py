@@ -387,6 +387,7 @@ _write_lock = threading.RLock()
 # Diese Endpunkte empfangen große Dateien. Sie halten die Sperre nicht für die
 # ganze Anfrage; ihre wenigen Datenbank-Schritte sind einzelne Einfügungen.
 _UPLOAD_ENDPOINTS = frozenset({"api_client_upload_replay", "api_manual_upload_replay", "api_reports_create",
+                               "api_admin_upload_replay",
                                "api_epic_verification_submit"})
 SMALL_BODY_LIMIT = 2 * 1024 * 1024
 LOCK_STUCK_AFTER_S = 60
@@ -13458,7 +13459,14 @@ def admin_or_upload_token(view):
                 return jsonify({"error": "Kein Zugriff."}), 403
             request.admin_uploader_id = uid
             return view(*args, **kwargs)
-        return admin_required(view)(*args, **kwargs)
+        # Läuft ohne die Schreibsperre (großer Upload, siehe _UPLOAD_ENDPOINTS) --
+        # deshalb hier nur die Admin-Prüfung, ohne die Aufräum-Schritte von admin_required.
+        user_id = session.get("user_id")
+        if not user_id:
+            return jsonify({"error": "Nicht angemeldet."}), 401
+        if user_id not in ADMIN_USER_IDS:
+            return jsonify({"error": "Kein Zugriff."}), 403
+        return view(*args, **kwargs)
     return wrapped
 
 
