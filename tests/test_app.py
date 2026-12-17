@@ -360,14 +360,16 @@ def test_shop_redeem_spends_free_credits_before_paid_credits(app_module, client)
 def test_shop_convert_no_longer_requires_active_plan(app_module, client):
     """Frühere Regel (nur mit aktivem Plan eintauschbar) ist entfallen --
     auszahlungsfähige Credits sind jetzt immer direkt eintauschbar."""
-    make_user(app_module, "sc1", credits=10)
+    make_user(app_module, "sc1", credits=15)
     login_as(client, "sc1")
     # Bewusst KEIN Plan für diesen Nutzer angelegt.
     res = client.post("/api/shop/convert", json={"amount": 5})
+    assert res.status_code == 400 and res.get_json()["code"] == "min_convert"     # erst ab 10 Tokens
+    res = client.post("/api/shop/convert", json={"amount": 10})
     assert res.status_code == 200
     data = res.get_json()
     assert data["credits"] == 5
-    assert data["guthabenCents"] == 500
+    assert data["guthabenCents"] == 1000
 
 
 def test_shop_convert_ignores_free_credits(app_module, client):
@@ -378,7 +380,7 @@ def test_shop_convert_ignores_free_credits(app_module, client):
     conn.close()
 
     login_as(client, "sc2")
-    res = client.post("/api/shop/convert", json={"amount": 5})
+    res = client.post("/api/shop/convert", json={"amount": 10})
     assert res.status_code == 400
     assert "auszahlungsfähige" in res.get_json()["error"]
     assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='sc2'")["guthaben_cents"] == 0
@@ -7815,6 +7817,8 @@ def _qualified(app_module, tid):
 
 
 def test_open_qualifier_reserves_the_place_of_a_similar_epic_name_until_it_is_cleared(app_module, client):
+    app_module.CLAIM_AUTO_EVERY = 10 ** 9           # manueller Ablauf: keine Tippfehler-Automatik
+    app_module._claim_auto_at[0] = __import__('time').time()
     t, ids = _claim_game(app_module, client)
     claim = db_one(app_module, "SELECT * FROM epic_claims WHERE user_id='p2'")
     assert claim["epic_id"] == _ep(21) and claim["status"] == "open"
@@ -7843,6 +7847,8 @@ def test_open_qualifier_reserves_the_place_of_a_similar_epic_name_until_it_is_cl
 
 
 def test_open_qualifier_declined_claim_lets_the_others_move_up(app_module, client):
+    app_module.CLAIM_AUTO_EVERY = 10 ** 9           # manueller Ablauf: keine Tippfehler-Automatik
+    app_module._claim_auto_at[0] = __import__('time').time()
     t, ids = _claim_game(app_module, client)
     claim = db_one(app_module, "SELECT * FROM epic_claims WHERE user_id='p2'")
     _complete(app_module, ids[0])
@@ -9597,3 +9603,27 @@ def test_admin_can_strike_a_double_winner_from_one_game(app_module, client):
     _finish_game(app_module, q["id"], q["rounds"][1]["id"], {"A": 1, "C": 2, "D": 3}, teams)
     got = sorted((x["gameNo"], x["name"]) for x in client.get(f"/api/tournaments/{q['id']}").get_json()["tournament"]["qualified"])
     assert got == [(1, "B"), (2, "A"), (2, "C"), (2, "D")]
+
+
+def test_typo_epic_claims_are_confirmed_automatically_only_when_unambiguous(app_module, client):
+    rid = make_round(app_module, starts_at=iso(timedelta(hours=-1)), status="completed")
+    for uid, name in (("cl1", "ACE Araking Bää"), ("cl2", "Max Power"), ("cl3", "Max Powers")):
+        make_user(app_module, uid)
+        conn = sqlite3.connect(app_module.DB_PATH)
+        conn.execute("INSERT OR IGNORE INTO epic_connections (user_id, epic_account_id, display_name) VALUES (?, ?, ?)",
+                     (uid, "pending-" + uid, name))
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, ?, 'accepted', 1)", (rid, uid))
+        conn.commit(); conn.close()
+    conn = sqlite3.connect(app_module.DB_PATH)
+    e1, e2 = "a" * 32, "b" * 32
+    conn.execute("INSERT INTO epic_claims (round_id, epic_id, epic_name, user_id, created_at) VALUES (?, ?, 'ACE Auraking bää', 'cl1', ?)", (rid, e1, iso(timedelta(0))))
+    # "Max Power" im Spiel: zwei ähnliche Kandidaten -> nicht eindeutig, bleibt beim Admin
+    for uid in ("cl2", "cl3"):
+        conn.execute("INSERT INTO epic_claims (round_id, epic_id, epic_name, user_id, created_at) VALUES (?, ?, 'Max Power', ?, ?)", (rid, e2, uid, iso(timedelta(0))))
+    conn.commit(); conn.close()
+    c = app_module.get_db()
+    with app_module._write_lock:
+        assert app_module.auto_confirm_typo_claims(c, force=True) == 1
+    c.commit(); c.close()
+    assert db_one(app_module, "SELECT epic_account_id FROM epic_connections WHERE user_id = 'cl1'")["epic_account_id"] == e1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM epic_claims WHERE status = 'open'")["c"] == 2

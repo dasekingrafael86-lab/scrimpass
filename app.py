@@ -1638,6 +1638,7 @@ WAIVER_CONSENT_ERROR = {
     "code": "waiver_consent_required",
 }
 
+MIN_CONVERT_TOKENS = 10  # Tokens -> Guthaben erst ab 10 Tokens (dann reicht es auch für eine Auszahlung)
 MIN_PAYOUT_CENTS = 1000  # 10 Euro (= 10 Tokens, 1 Token = 1 Euro) Mindestbetrag pro Auszahlung
 # Auszahlung als Guthabenkarte (digitaler Code, vom Admin gekauft). values: feste
 # Kartenwerte in Euro (Stand Dez. 2026, deutsche Stores -- bei Bedarf hier anpassen);
@@ -3581,6 +3582,17 @@ def settle_expired_rounds_if_needed(conn):
     fällig ist -- z. B. rücken beim Verschieben die Folgespiele mit).
     """
     now = datetime.now(timezone.utc)
+    if time.time() - _claim_auto_at[0] >= CLAIM_AUTO_EVERY and conn.execute(
+            "SELECT 1 FROM epic_claims WHERE status = 'open' LIMIT 1").fetchone():
+        if conn.in_transaction:
+            conn.commit()
+        with _write_lock:
+            try:
+                auto_confirm_typo_claims(conn)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                app.logger.exception("auto_confirm_typo_claims")
     if _rounds_with_code_to_announce(conn, now):
         if conn.in_transaction:
             conn.commit()
@@ -5022,6 +5034,42 @@ def decide_epic_claim(conn, claim_id, decision):
     for tid in tids:
         settle_tournament_if_done(conn, tid)
     return True, None
+
+
+CLAIM_AUTO_EVERY = 60
+_claim_auto_at = [0.0]
+
+
+def auto_confirm_typo_claims(conn, force=False):
+    """Offene Epic-Zuordnungen, die eindeutig nur ein Tippfehler sind, selbst bestätigen:
+    eingetragener Name und Name im Spiel unterscheiden sich um höchstens 2 Zeichen
+    (epic_name_distance), für dieses Epic-Konto gibt es im Spiel genau einen Kandidaten, der
+    Spieler hat dort keinen weiteren ähnlichen Treffer und das Konto gehört keinem anderen
+    ScrimPass-Nutzer. Alles Mehrdeutige bleibt für den Admin. Committet nicht."""
+    if not force and time.time() - _claim_auto_at[0] < CLAIM_AUTO_EVERY:
+        return 0
+    _claim_auto_at[0] = time.time()
+    done = 0
+    rows = conn.execute("SELECT c.*, ec.display_name FROM epic_claims c "
+                        "LEFT JOIN epic_connections ec ON ec.user_id = c.user_id WHERE c.status = 'open'").fetchall()
+    per_epic, per_user = {}, {}
+    for r in rows:
+        per_epic.setdefault((r["round_id"], r["epic_id"]), []).append(r)
+        per_user.setdefault((r["round_id"], r["user_id"]), []).append(r)
+    for r in rows:
+        if len(per_epic[(r["round_id"], r["epic_id"])]) != 1 or len(per_user[(r["round_id"], r["user_id"])]) != 1:
+            continue
+        d = epic_name_distance(r["display_name"] or "", r["epic_name"] or "")
+        if d is None or d > 2:
+            continue
+        still = conn.execute("SELECT status FROM epic_claims WHERE id = ?", (r["id"],)).fetchone()
+        if not still or still["status"] != "open":
+            continue                      # schon mit einer anderen Zuordnung desselben Kontos erledigt
+        ok, _err = decide_epic_claim(conn, r["id"], "confirm")
+        if ok:
+            done += 1
+            app.logger.info("Epic-Zuordnung automatisch bestätigt (Tippfehler): %s -> %s", r["display_name"], r["epic_name"])
+    return done
 
 
 def notify_missing_placements(conn, round_row, participants, resolve):
@@ -12861,6 +12909,8 @@ def api_shop_convert():
     amount = data.get("amount")
     if not isinstance(amount, int) or amount <= 0:
         return jsonify({"error": "Ungültiger Betrag."}), 400
+    if amount < MIN_CONVERT_TOKENS:
+        return jsonify({"error": f"Umtauschen geht ab {MIN_CONVERT_TOKENS} Tokens.", "code": "min_convert"}), 400
 
     conn = get_db()
     credits = get_credits(conn, user_id)

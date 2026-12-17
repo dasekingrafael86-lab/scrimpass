@@ -4536,7 +4536,7 @@
             <div class="redeem-icon">💶</div>
           </div>
           <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
-          <input class="field-input" type="number" id="convert-amount-input" min="1" placeholder="Anzahl Tokens" style="width:100%; margin-bottom:10px;" hidden>
+          <input class="field-input" type="number" id="convert-amount-input" min="10" placeholder="Anzahl Tokens (ab 10)" style="width:100%; margin-bottom:10px;" hidden>
           <button class="redeem-btn" id="convert-submit-btn" hidden>Umtauschen</button>
           <a class="redeem-btn" href="#" id="convert-plan-link" style="display:none; text-align:center;">Plan ansehen</a>
         </div>
@@ -11489,7 +11489,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const input = document.getElementById('convert-amount-input');
     const submitBtn = document.getElementById('convert-submit-btn');
     const planLink = document.getElementById('convert-plan-link');
-    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.', {n: myCredits})
+    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Umtauschen und Auszahlen ab 10 Tokens – aufs Konto oder als Guthabenkarte.', {n: myCredits})
       : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.');
     if(typeof renderGiftModal === 'function' && document.getElementById('gc-overlay').classList.contains('open')) renderGiftModal();
     input.hidden = false;
@@ -11504,6 +11504,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const amount = parseInt(document.getElementById('convert-amount-input').value, 10);
     if(!amount || amount <= 0){
       toast('Bitte gültige Anzahl Tokens eingeben.');
+      return;
+    }
+    if(amount < 10){
+      toast(t('Umtauschen geht ab 10 Tokens.'));
       return;
     }
     try {

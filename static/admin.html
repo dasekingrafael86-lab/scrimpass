@@ -582,7 +582,7 @@
   // ---------- Reiter (Übersicht / Runden / Support / Spieler & Epic / Auszahlungen) ----------
   // Zahl am Reiter = offene Aufgaben darin. Der zuletzt genutzte Reiter bleibt
   // gemerkt; #support, #epic usw. in der Adresse öffnen direkt den Reiter.
-  const ADMIN_TAB_COUNTS = {support: ['support', 'cheat', 'problems'], epic: ['videos', 'changes'], payout: ['payout']};
+  const ADMIN_TAB_COUNTS = {overview: ['claims'], support: ['support', 'cheat', 'problems'], epic: ['videos', 'changes'], payout: ['payout']};
   const adminCounts = {};
   function setAdminCount(key, n){
     adminCounts[key] = n;
@@ -2334,7 +2334,10 @@
     ].join('');
     // Turniere: ein Knopf je Turnier bzw. Turnierserie, darunter alle Zahlen dazu
     const tr = await call('/api/admin/tournaments');
-    if(tr.res.ok) renderTournamentOverview(tr.data.tournaments || []);
+    if(tr.res.ok){
+      renderTournamentOverview(tr.data.tournaments || []);
+      renderOpenClaims(tr.data.tournaments || []);
+    }
     recentUsers = d.recent || [];
     recentHasMore = !!d.recentHasMore;
     renderRecentUsers();
@@ -2349,6 +2352,35 @@
     tile.querySelector('.v').textContent = data.live3m;
     tile.querySelector('.s').textContent = `Konten aktiv (letzte 3 Min.) · ${data.live15m} in 15 Min. · ${data.guests3m} Besucher ohne Konto`;
   }, 20000);
+
+  // Offene Epic-Zuordnungen aller Turniere ganz oben -- Finalplätze warten darauf
+  function renderOpenClaims(tournaments){
+    let box = document.getElementById('open-claims-box');
+    if(!box){
+      box = document.createElement('div');
+      box.id = 'open-claims-box';
+      document.getElementById('stat-grid').closest('section').before(box);
+    }
+    const rows = tournaments.flatMap(t => (t.epicClaims || []).map(c => ({...c,
+      day: t.format === 'qualifier' ? `Quali-Tag ${(t.series && t.series.dayNo) || ''}` : (t.title || 'Turnier')})));
+    setAdminCount('claims', rows.length);
+    if(!rows.length){ box.innerHTML = ''; return; }
+    rows.sort((a, b) => (a.placement || 999) - (b.placement || 999));
+    box.innerHTML = `<section style="border:1px solid rgba(240,180,41,0.5); border-radius:16px; padding:16px; margin-bottom:18px;
+        background:linear-gradient(135deg, rgba(240,180,41,0.12), rgba(255,138,76,0.05));">
+      <h2 style="margin:0 0 6px;">⏳ Offene Epic-Zuordnungen <span style="color:#f0b429;">(${rows.length})</span></h2>
+      <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-dim);">Name im Spiel ähnelt dem eingetragenen Namen. Der Platz ist reserviert, bis du entscheidest. Eindeutige Tippfehler bestätigt ScrimPass selbst – hier stehen nur Fälle, die nicht eindeutig sind.</p>
+      <div class="tov-scroll"><table class="tov-table"><thead><tr><th>Spiel</th><th>Platz</th><th>Im Spiel</th><th>Kandidat (eingetragen)</th><th></th></tr></thead><tbody>
+      ${rows.map(c => c.candidates.map((k, i) => `<tr>
+        ${i === 0 ? `<td rowspan="${c.candidates.length}"><b>${escapeHtml(c.day)}</b> · Spiel ${c.gameNo}</td>
+          <td rowspan="${c.candidates.length}">${c.placement ? '#' + c.placement : '–'}</td>
+          <td rowspan="${c.candidates.length}"><b>${escapeHtml(c.epicName || '?')}</b></td>` : ''}
+        <td>${escapeHtml(k.username || k.userId)} <span style="color:var(--text-faint);">(${escapeHtml(k.enteredName || '–')})</span></td>
+        <td style="text-align:right; white-space:nowrap;"><button class="btn small" data-claim="${k.claimId}" data-decision="confirm" data-label="${escapeHtml((c.epicName || '') + ' gehört ' + (k.username || ''))}">✓ Gehört ihm</button>
+          <button class="btn ghost small" data-claim="${k.claimId}" data-decision="reject" data-label="${escapeHtml((c.epicName || '') + ' gehört NICHT ' + (k.username || ''))}">✗ Nicht seins</button></td>
+      </tr>`).join('')).join('')}
+      </tbody></table></div></section>`;
+  }
 
   // "Neueste Konten": erst 10, dann je 25 weitere nachladen; "Weniger anzeigen" klappt zurück.
   let recentUsers = [], recentHasMore = false;

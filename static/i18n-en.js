@@ -1813,7 +1813,9 @@ window.SP_I18N_EN = {
 "GEWONNEN": "YOU WON",
 "Weiter →": "Continue →",
 "dein Anteil": "your share",
-"Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.": "Free scrims you're registered for and all you've played appear here. Tournaments are in your match history."
+"Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.": "Free scrims you're registered for and all you've played appear here. Tournaments are in your match history.",
+"Umtauschen geht ab 10 Tokens.": "You can convert from 10 tokens.",
+"1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Umtauschen und Auszahlen ab 10 Tokens – aufs Konto oder als Guthabenkarte.": "1 token = €1. Available: {n} withdrawable tokens. Convert and withdraw from 10 tokens – to your bank account or as a gift card."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
