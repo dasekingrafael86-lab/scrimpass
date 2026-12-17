@@ -9642,3 +9642,14 @@ def test_gain_popup_includes_bonuses_and_final_qualification(app_module, client)
     client.post("/api/wins/seen", json={"upto": d["upto"], "qualUpto": d["qualUpto"]})
     d = client.get("/api/wins/unseen").get_json()
     assert d["gifts"] == [] and d["quals"] == [] and d["wins"] == []
+
+
+def test_my_code_ping_returns_the_latest_code_notification(app_module, client):
+    make_user(app_module, "mc1")
+    login_as(client, "mc1")
+    assert client.get("/api/my-code").get_json()["id"] is None
+    c = app_module.get_db()
+    app_module.create_notification(c, "mc1", "match_code", "🔑 Code", "x", link="round:42")
+    c.commit(); c.close()
+    d = client.get("/api/my-code").get_json()
+    assert d["id"] and d["roundId"] == 42

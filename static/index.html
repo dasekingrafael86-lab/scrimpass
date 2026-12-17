@@ -7916,6 +7916,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let lastCodeRefresh = 0;
   // Signal, wenn ein NEUER Code erscheint (Ton + Hinweis) -- nicht beim bloßen Neuzeichnen.
   let lastSignalledCode = null;
+  let codeBellMutedUntil = 0;           // globaler Code-Hinweis hat schon geklingelt -> Karte nicht nochmal
   // "Mate einladen" von überall: zur Übersicht, Team-Karte zeigen, Einladungs-Suche öffnen
   function openMateInvite(){
     document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]')?.click();
@@ -7963,7 +7964,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const codeKey = m.matchCode ? `${m.id}|${m.matchCodeGame || 0}|${m.matchCode}` : null;
     if(codeKey && codeKey !== lastSignalledCode){
       if(lastSignalledCode !== null || m.tournament){
-        playBellSound();
+        if(Date.now() > codeBellMutedUntil) playBellSound();
         toast(m.matchCodeGame ? t('🔑 Der Code für Spiel {n} ist da!', {n: m.matchCodeGame}) : t('🔑 Der Code ist da!'));
       }
     }
@@ -9158,6 +9159,32 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   window.spBell = () => playBellSound();
+  // Code ist da (für eine Runde, in der man angemeldet ist): überall auf der Seite Klang + zur Runde springen
+  let lastCodeNotif = null;
+  try { lastCodeNotif = parseInt(localStorage.getItem('sp_code_notif') || '0', 10) || 0; } catch(e){ lastCodeNotif = 0; }
+  let codePing = false;
+  async function pollMyCode(){
+    if(codePing || !isLoggedIn || document.hidden) return;
+    codePing = true;
+    try {
+      const d = await fetch('/api/my-code', {cache: 'no-store'}).then(r => r.ok ? r.json() : null);
+      if(d && d.id && d.id > lastCodeNotif){
+        lastCodeNotif = d.id;
+        try { localStorage.setItem('sp_code_notif', String(d.id)); } catch(e){}
+        const onRound = currentMatchDetailId != null && document.getElementById('view-matchdetail').classList.contains('active');
+        codeBellMutedUntil = Date.now() + 15000;       // die Code-Karte klingelt nicht ein zweites Mal
+        playBellSound();
+        if(d.roundId && !(onRound && currentMatchDetailId === d.roundId)){
+          // Rundenseite öffnen -- dort erscheint die Code-Karte (mit Klang beim ersten Anzeigen)
+          lastSignalledCode = null;
+          openMatchDetail(d.roundId);
+        } else if(onRound){
+          refreshMatchDetail();
+        }
+      }
+    } catch(e){} finally { codePing = false; }
+  }
+  setInterval(pollMyCode, 5000);
   function playMatchSound(success){ if(prefs.soundMatch) playTone(success ? [523, 659] : [330, 247], 0.13, 0.85); }
   function playNotifySound(isError){ if(prefs.soundNotify) playTone(isError ? [300] : [660, 880], 0.1, 0.7); }
   document.addEventListener('click', e => {

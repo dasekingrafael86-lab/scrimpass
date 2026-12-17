@@ -393,7 +393,7 @@ LOCK_STUCK_AFTER_S = 60
 # Reine Lese-Abfragen, die sehr viele gleichzeitig stellen (Code-Karte alle 3 s, Turnierwertung):
 # ohne die Sperre -- sonst warten sie z. B. hinter einer Replay-Auswertung. Was sie ggf. lazy
 # schreiben, holt sich die (wiedereintrittsfähige) Sperre selbst.
-_LOCK_FREE_ENDPOINTS = frozenset({"api_match_code_state", "api_tournament"})
+_LOCK_FREE_ENDPOINTS = frozenset({"api_match_code_state", "api_tournament", "api_my_code"})
 
 # Wer gerade auf der Seite ist (nur im Speicher, kein Datenbankzugriff): Konto bzw. Besucher -> Zeit
 _last_seen_users, _last_seen_guests = {}, {}
@@ -7561,6 +7561,27 @@ def api_wins_seen():
     conn.commit()
     conn.close()
     return jsonify({"ok": True})
+
+
+@app.route("/api/my-code")
+def api_my_code():
+    """Sehr leicht (alle paar Sekunden von jeder offenen Seite): die neueste Code-Benachrichtigung
+    der letzten Minuten -- der Code ist für eine Runde da, in der man angemeldet ist. Die Seite
+    spielt dann den Klang und springt zur Runde."""
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"id": None})
+    conn = get_db()
+    try:
+        since = (datetime.now(timezone.utc) - TOURNAMENT_CODE_SHOW_FOR).strftime("%Y-%m-%d %H:%M:%S")
+        r = conn.execute("SELECT id, link FROM notifications WHERE user_id = ? AND type = 'match_code' AND created_at >= ? "
+                         "ORDER BY id DESC LIMIT 1", (uid, since)).fetchone()
+    finally:
+        conn.close()
+    resp = jsonify({"id": r["id"] if r else None,
+                    "roundId": int(r["link"].split(":")[1]) if r and (r["link"] or "").startswith("round:") else None})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/api/matches/<int:round_id>/code")
