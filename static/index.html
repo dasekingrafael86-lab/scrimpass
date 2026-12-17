@@ -3468,29 +3468,25 @@
   /* Tarif-Abzeichen sitzt in der Seitenleiste, direkt unter dem SP-Client. */
   .sidebar .elite-badge{width:100%; justify-content:center; height:auto; padding:7px 10px; font-size:12px;
     margin:-8px 0 8px; max-width:none; box-sizing:border-box;}
-  /* "Client herunterladen" in der Kopfleiste: soll Spieler zum SP-Client bringen. */
-  .client-cta{position:relative; display:flex; align-items:center; gap:10px; height:42px; box-sizing:border-box;
-    padding:0 16px 0 5px; border-radius:13px; text-decoration:none; color:#fff; white-space:nowrap; overflow:hidden;
-    background:linear-gradient(135deg, #5b7cff 0%, #7c5cff 55%, #9b5cff 100%);
-    border:1px solid rgba(255,255,255,0.18);
-    box-shadow:0 6px 18px rgba(124,92,255,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
-    transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;}
-  /* sanfter Lichtstreifen, der ab und zu über den Knopf läuft */
-  .client-cta::after{content:""; position:absolute; top:0; bottom:0; left:-60%; width:40%; pointer-events:none;
-    background:linear-gradient(100deg, transparent, rgba(255,255,255,0.28), transparent);
-    transform:skewX(-20deg); animation:clientCtaShine 5.5s ease-in-out 1.5s infinite;}
+  /* "Client herunterladen" in der Kopfleiste: gleicher Stil wie die anderen Pillen oben,
+     nur ein Hauch Lila und ein dezenter Lichtstreifen, damit er trotzdem auffällt. */
+  .client-cta{position:relative; display:flex; align-items:center; gap:9px; height:40px; box-sizing:border-box;
+    padding:0 16px 0 6px; border-radius:30px; text-decoration:none; color:var(--text); white-space:nowrap; overflow:hidden;
+    background:var(--bg-elev); border:1px solid rgba(124,92,255,0.35);
+    transition:border-color .15s ease, background .15s ease;}
+  .client-cta::after{content:""; position:absolute; top:0; bottom:0; left:-60%; width:35%; pointer-events:none;
+    background:linear-gradient(100deg, transparent, rgba(255,255,255,0.07), transparent);
+    transform:skewX(-20deg); animation:clientCtaShine 6s ease-in-out 1.5s infinite;}
   @keyframes clientCtaShine{0%,70%{left:-60%;} 100%{left:130%;}}
-  .client-cta:hover{transform:translateY(-1px); filter:brightness(1.08);
-    box-shadow:0 10px 26px rgba(124,92,255,0.5), inset 0 1px 0 rgba(255,255,255,0.3);}
-  .client-cta:active{transform:translateY(0); filter:brightness(.96);}
-  .client-cta-ico{width:32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0;
-    background:rgba(255,255,255,0.95); color:#6a4cff; box-shadow:0 2px 6px rgba(20,10,60,0.25);}
-  .client-cta-ico svg{width:17px; height:17px; transition:transform .18s ease;}
+  .client-cta:hover{border-color:rgba(124,92,255,0.6); background:rgba(124,92,255,0.08);}
+  .client-cta-ico{width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    background:rgba(124,92,255,0.16); color:#b9a6ff;}
+  .client-cta-ico svg{width:15px; height:15px; transition:transform .18s ease;}
   .client-cta:hover .client-cta-ico svg{transform:translateY(2px);}
   .client-cta-txt{display:flex; flex-direction:column; line-height:1.2;}
-  .client-cta-txt b{font-size:13px; font-weight:800; letter-spacing:.1px;}
-  .client-cta-txt small{display:flex; align-items:center; gap:5px; font-size:10.5px; font-weight:600; color:rgba(255,255,255,0.82);}
-  .client-cta-dot{width:6px; height:6px; border-radius:50%; background:#4ade80; box-shadow:0 0 6px #4ade80; flex-shrink:0;}
+  .client-cta-txt b{font-size:13px; font-weight:700;}
+  .client-cta-txt small{display:flex; align-items:center; gap:5px; font-size:10.5px; font-weight:500; color:var(--text-dim);}
+  .client-cta-dot{width:5px; height:5px; border-radius:50%; background:#4ade80; flex-shrink:0;}
   @media (prefers-reduced-motion: reduce){ .client-cta::after{animation:none; display:none;} }
   /* Tablet / kleine Laptops: nur die erste Zeile, damit es passt. */
   @media (min-width: 641px) and (max-width: 1099px){
