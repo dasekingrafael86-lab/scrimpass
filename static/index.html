@@ -125,6 +125,11 @@
   }
   /* Ganze Seite: nichts schwenkt seitlich aus (clip statt hidden: das Fenster bleibt der Scroll-Bereich) */
   body{overflow-x:clip; overscroll-behavior-x:none;}
+  /* Reine Touch-Geräte (iPad, Handy): Seitenleiste fest verankert -- kein Nachfedern, kein seitliches
+     Verschieben. Mit Maus bleibt alles wie gewohnt (Mausrad über der Leiste scrollt die Seite). */
+  @media (hover: none) and (pointer: coarse){
+    .sidebar{overscroll-behavior:contain; touch-action:pan-y;}
+  }
   .brand{display:flex; align-items:center; gap:10px; padding:4px 8px 12px 8px; cursor:pointer;}
   .brand-mark{
     width:34px; height:34px; border-radius:9px;
