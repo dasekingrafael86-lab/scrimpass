@@ -2321,7 +2321,7 @@
     const d = data;
     const tile = (label, value, sub, hl) => `<div class="stat-tile ${hl ? 'hl' : ''}"><div class="l">${label}</div><div class="v">${value}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
     document.getElementById('stat-grid').innerHTML = [
-      `<div class="stat-tile hl" id="stat-live"><div class="l">🟢 Jetzt online</div><div class="v">${d.live3m}</div><div class="s">Konten aktiv (letzte 3 Min.) · ${d.live15m} in 15 Min. · ${d.guests3m} Besucher ohne Konto</div></div>`,
+      `<div class="stat-tile hl" id="stat-live"><div class="l">🟢 Jetzt online</div><div class="v">${d.live3m}</div><div class="s">Konten aktiv (letzte 3 Min.) · ${d.live15m} in 15 Min.</div></div>`,
       tile('Neue Konten heute', d.usersToday, 'seit 0:00 UTC', true),
       tile('Letzte 24 Std.', d.users24h, ''),
       tile('Letzte 7 Tage', d.users7d, ''),
@@ -2350,7 +2350,7 @@
     const {res, data} = await call('/api/admin/stats');
     if(!res.ok) return;
     tile.querySelector('.v').textContent = data.live3m;
-    tile.querySelector('.s').textContent = `Konten aktiv (letzte 3 Min.) · ${data.live15m} in 15 Min. · ${data.guests3m} Besucher ohne Konto`;
+    tile.querySelector('.s').textContent = `Konten aktiv (letzte 3 Min.) · ${data.live15m} in 15 Min.`;
   }, 20000);
 
   // Offene Epic-Zuordnungen aller Turniere ganz oben -- Finalplätze warten darauf
