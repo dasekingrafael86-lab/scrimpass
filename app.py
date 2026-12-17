@@ -16816,6 +16816,32 @@ def api_admin_unban_user(user_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/admin/matches/<int:round_id>/notice", methods=["POST"])
+@admin_required
+def api_admin_matches_notice(round_id):
+    """Wichtige Meldung an alle Angemeldeten einer Runde. Als 'sticky_notice'
+    bleibt das Pop-up oben rechts stehen (auch nach Neuladen), bis der Spieler
+    es über das X schließt."""
+    data = request.get_json(silent=True) or {}
+    title = (data.get("title") or "").strip()[:200]
+    body = (data.get("body") or "").strip()[:2000] or None
+    if not title:
+        return jsonify({"error": "Titel fehlt."}), 400
+    ntype = "sticky_notice" if data.get("sticky", True) else "announcement"
+    conn = get_db()
+    if not conn.execute("SELECT 1 FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone():
+        conn.close()
+        return jsonify({"error": "Runde nicht gefunden."}), 404
+    uids = [r["user_id"] for r in conn.execute(
+        "SELECT DISTINCT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+        (round_id,)).fetchall()]
+    for uid in uids:
+        create_notification(conn, uid, ntype, title, body, link=f"round:{round_id}")
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "recipients": len(uids)})
+
+
 @app.route("/api/admin/announcements", methods=["POST"])
 @admin_required
 def api_admin_announcements_create():

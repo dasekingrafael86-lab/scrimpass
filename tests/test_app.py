@@ -9665,3 +9665,23 @@ def test_free_tokens_exchange_10_for_2_payable(app_module, client):
     assert client.post("/api/shop/free-exchange", json={"packs": 3}).status_code == 400   # 30 nötig
     d = client.post("/api/shop/free-exchange", json={"packs": 2}).get_json()
     assert (d["credits"], d["freeCredits"]) == (5, 5)
+
+
+def test_admin_round_notice_is_sticky_for_registered_players(app_module, client):
+    make_user(app_module, "stk1")
+    make_user(app_module, "stk2")
+    round_id = make_round(app_module)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'stk1', 'accepted', 0)", (round_id,))
+    conn.commit()
+    conn.close()
+
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{round_id}/notice", json={"title": "Verschoben", "body": "Morgen 21:15"})
+    assert res.status_code == 200 and res.get_json()["recipients"] == 1
+
+    login_as(client, "stk1")
+    n = [n for n in client.get("/api/notifications").get_json()["notifications"] if n["title"] == "Verschoben"]
+    assert len(n) == 1 and n[0]["type"] == "sticky_notice" and n[0]["popped"] is False
+    login_as(client, "stk2")
+    assert not any(n["title"] == "Verschoben" for n in client.get("/api/notifications").get_json()["notifications"])

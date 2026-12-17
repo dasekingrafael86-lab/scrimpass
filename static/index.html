@@ -400,6 +400,8 @@
     position:absolute; top:9px; right:9px; width:22px; height:22px; border-radius:7px; border:0; cursor:pointer;
     background:transparent; color:var(--text-faint); font-size:12px;
   }
+  .notif-pop.sticky{border-color:var(--gold);}
+  .notif-pop.sticky .notif-pop-x{color:var(--text); background:rgba(255,255,255,0.08); font-size:13px;}
   .notif-pop-x:hover{background:rgba(255,255,255,0.06); color:var(--text);}
   .notif-pop-bar{position:absolute; left:0; bottom:0; height:2px; background:var(--gold); opacity:.6; animation:notifPopBar 6s linear forwards;}
   .notif-pop:hover .notif-pop-bar{animation-play-state:paused;}
@@ -12186,7 +12188,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // 15s /api/notifications ab. Neue Einträge erscheinen genau einmal als
   // Pop-up oben rechts (der Server speichert popped_at), danach nur noch in
   // der Glocke.
-  const NOTIF_ICONS = {round_tomorrow: '📅', round_join: '📣', match_code: '🔑', match_code_nomate: '👥', match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
+  const NOTIF_ICONS = {round_tomorrow: '📅', round_join: '📣', match_code: '🔑', match_code_nomate: '👥', match_joined: '✅', epic_claim: '⏳', epic_claim_done: '✅', lobby_confirm: '⚠️', epic_claim_wait: '⏳', qualified: '🏆', client_outdated: '🖥️', epic_corrected: '✅', epic_filled: '✅', epic_name_mismatch: '⚠️', epic_name_suggestion: '🔎', epic_unmatched: '⚠️', epic_ambiguous: '❓', replays_off: '🎥',welcome: '🎁',welcome_offer: '🎁', team_invite: '👥', match_request: '⚔️', round_reminder: '⏰', payout_paid: '💶', epic_mismatch: '⚠️', epic_review: '🎥', epic_change: '✏️', epic_change_done: '✅', epic_change_rejected: '✏️', placement_missing: '❔', payout_rejected: '⚠️', payout_approved: '✅', report_done: '🛡️', support_reply: '💬', support_new: '📨', epic_verified: '✅', epic_rejected: '🎥', epic_removed: '🎮', announcement: '📣', sticky_notice: '⚠️', referral: '🎁', match_result: '🏆', plan_activated: '✅'};
 
   // Neue Benachrichtigung als kleine Karte oben rechts; Klick öffnet die Glocke.
   // Hängt ein "Mehr" an, wenn ein Benachrichtigungstext auf 2 Zeilen gekürzt ist.
@@ -12222,23 +12224,38 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(n.body) el.querySelector('.notif-pop-body').textContent = n.body;
     requestAnimationFrame(() => addNotifMore(el.querySelector('.notif-pop-body')));
     let timer;
+    const sticky = n.type === 'sticky_notice';
     const dismiss = () => {
       clearTimeout(timer);
       el.classList.add('out');
       setTimeout(() => el.remove(), 230);
     };
-    const arm = () => { timer = setTimeout(dismiss, 6000); };
+    // Wichtige Meldung: bleibt stehen, bis sie über das X geschlossen wird --
+    // erst dann merkt sich der Server, dass sie gesehen wurde.
+    const arm = () => { if(!sticky) timer = setTimeout(dismiss, 6000); };
+    if(sticky){
+      el.classList.add('sticky');
+      el.dataset.notifId = n.id;
+      el.querySelector('.notif-pop-bar').remove();
+      const b = el.querySelector('.notif-pop-body'); if(b) b.classList.add('open');
+    }
     el.addEventListener('mouseenter', () => clearTimeout(timer));
     el.addEventListener('mouseleave', arm);
-    el.querySelector('.notif-pop-x').addEventListener('click', e => { e.stopPropagation(); dismiss(); });
-    el.addEventListener('click', e => {
+    el.querySelector('.notif-pop-x').addEventListener('click', e => {
       e.stopPropagation(); dismiss();
+      if(sticky) fetch('/api/notifications/popped', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: [n.id]}),
+      }).catch(() => {});
+    });
+    el.addEventListener('click', e => {
+      e.stopPropagation(); if(!sticky) dismiss();
       if(n.type === 'welcome_offer') openWelcomeOffer();
       else if(n.link) followNotifLink(n.link);
       else openNotifDropdown();
     });
-    stack.appendChild(el);
-    while(stack.children.length > 3) stack.firstElementChild.remove();
+    if(sticky) stack.prepend(el); else stack.appendChild(el);
+    let extra;
+    while(stack.children.length > 3 && (extra = stack.querySelector('.notif-pop:not(.sticky)'))) extra.remove();
     arm();
     playNotifySound(false);
   }
@@ -12321,6 +12338,10 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       // sich das, auch über Geräte/Tabs hinweg) und steht danach nur noch in
       // der Glocke. Das Willkommensangebot hat sein eigenes Fenster, das bei
       // jedem Seitenaufruf wieder aufgeht (siehe loadWelcome).
+      // Wichtige Meldungen (sticky_notice) bleiben stehen, bis sie per X
+      // geschlossen werden -- auch nach Neuladen der Seite.
+      notifItems.filter(n => n.type === 'sticky_notice' && !n.popped && !notifPoppedIds.has(n.id))
+        .forEach(n => { notifPoppedIds.add(n.id); showNotifPopup(n); });
       const freshOnes = notifItems
         .filter(n => !n.popped && !notifPoppedIds.has(n.id) && n.type !== 'welcome_offer')
         .slice(0, 3).reverse();
