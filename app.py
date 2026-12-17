@@ -5307,6 +5307,23 @@ def howto_page():
     return send_from_directory(STATIC_DIR, "howto.html")
 
 
+@app.route("/sw.js")
+def service_worker():
+    """Service Worker: zeigt bei einem frischen Seitenaufruf während eines Updates
+    die Wartungskarte statt Renders "Bad Gateway" (siehe static/sw.js)."""
+    resp = send_from_directory(STATIC_DIR, "sw.js", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@app.route("/wartung")
+def maintenance_page():
+    resp = send_from_directory(STATIC_DIR, "wartung.html", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.route("/footer.js")
 def footer_script():
     return send_from_directory(STATIC_DIR, "footer.js")

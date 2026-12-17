@@ -9748,3 +9748,11 @@ def test_earlier_final_qualifiers_lists_users_with_game_time(app_module):
     out = app_module.earlier_final_qualifiers(conn, trow)
     conn.close()
     assert out["eq1"]["startsAt"] == "2026-12-17 18:00:00" and out["eq2"]["gameNo"] == 2
+
+
+def test_service_worker_and_maintenance_page_are_served(client):
+    res = client.get("/sw.js")
+    assert res.status_code == 200 and b"maintenancePage" in res.data
+    assert res.headers["Service-Worker-Allowed"] == "/"
+    res = client.get("/wartung")
+    assert res.status_code == 200 and "Kurze Wartung".encode() in res.data

@@ -178,5 +178,9 @@
       });
     }
   </script>
+<script>
+// Wartungskarte auch bei frischem Seitenaufruf während eines Updates (siehe /sw.js)
+if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+</script>
 </body>
 </html>

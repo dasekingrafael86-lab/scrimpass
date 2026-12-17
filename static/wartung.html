@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ScrimPass – Kurze Wartung</title>
+<style>
+  html,body{margin:0; height:100%;}
+  body{display:flex; align-items:center; justify-content:center; padding:20px; box-sizing:border-box;
+    background:radial-gradient(1200px 600px at 50% -10%, rgba(124,92,255,0.18), transparent 60%), #0b1020;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:#fff;}
+  .maint-card{max-width:420px; width:100%; text-align:center; padding:30px 26px 24px; border-radius:22px; box-sizing:border-box;
+    background:linear-gradient(160deg, rgba(124,92,255,0.22), rgba(79,139,255,0.10) 60%, rgba(20,20,40,0.95));
+    border:1px solid rgba(169,149,255,0.45); box-shadow:0 24px 60px rgba(0,0,0,0.5); animation:maintIn .25s ease;}
+  @keyframes maintIn{from{opacity:0;} to{opacity:1;}}
+  .maint-icon{width:64px; height:64px; margin:0 auto 14px; display:grid; place-items:center; font-size:32px; border-radius:18px;
+    background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 10px 28px rgba(124,92,255,0.45);}
+  .maint-title{font-size:21px; font-weight:800; margin-bottom:8px;}
+  .maint-body{font-size:14.5px; line-height:1.55; color:rgba(255,255,255,0.78);}
+  .maint-check{margin-top:18px; display:inline-flex; align-items:center; gap:9px; font-size:12.5px; font-weight:700;
+    color:rgba(255,255,255,0.6); padding:7px 13px; border-radius:999px; background:rgba(255,255,255,0.06);}
+  .maint-spin{width:13px; height:13px; border-radius:50%; border:2px solid rgba(255,255,255,0.25); border-top-color:#a995ff;
+    animation:maintSpin .8s linear infinite;}
+  @keyframes maintSpin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+<div class="maint-card"><div class="maint-icon">🛠️</div><div class="maint-title" id="t">Kurze Wartung</div>
+  <div class="maint-body" id="b">Wir spielen gerade ein Update ein – das dauert nicht länger als 1–2 Minuten. Die Seite läuft danach automatisch weiter, du musst nichts tun.</div>
+  <div class="maint-check"><span class="maint-spin"></span><span id="c">Verbindung wird geprüft …</span></div></div>
+<script>
+(function(){
+  var m = document.cookie.match(/(?:^|;\s*)sp_lang=(de|en)/);
+  var lang = m ? m[1] : ((navigator.language || '').toLowerCase().indexOf('de') === 0 ? 'de' : 'en');
+  try { var v = localStorage.getItem('sp_lang'); if(v === 'de' || v === 'en') lang = v; } catch(e){}
+  if(lang === 'en'){
+    document.documentElement.lang = 'en';
+    document.title = 'ScrimPass – Quick maintenance';
+    document.getElementById('t').textContent = 'Quick maintenance';
+    document.getElementById('b').textContent = 'We’re installing an update – this takes no longer than 1–2 minutes. The page continues automatically, you don’t need to do anything.';
+    document.getElementById('c').textContent = 'Checking connection …';
+  }
+  // Alle 4 s prüfen; sobald der Server wieder antwortet, die gewünschte Seite neu laden.
+  setInterval(function(){
+    fetch('/?alive=' + Date.now(), {method: 'HEAD', cache: 'no-store'})
+      .then(function(r){ if(r.ok) location.reload(); }).catch(function(){});
+  }, 4000);
+})();
+</script>
+</body>
+</html>
