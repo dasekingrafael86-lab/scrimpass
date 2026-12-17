@@ -9135,28 +9135,39 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } catch(e){}
   }
   function playUiSound(){ if(prefs.soundUi) playTone([720], 0.05, 0.45); }
-  // Klang für den Match-Code: ein kräftiges einzelnes "Ding" (metallischer Oberton, keine Türklingel):
-  // hält kurz die volle Lautstärke, dann schnelles Ausklingen. Spielt auch nach längerer Untätigkeit.
+  // Klang für den Match-Code: heller, klarer "Ding"-Schlag (FM-Glocke wie Triangel/angeschlagenes Glas):
+  // sofort da, hält kurz, klingt dann schnell aus. Spielt auch nach längerer Untätigkeit.
   function playBellSound(){
     if(!prefs.soundMaster || !prefs.soundMatch) return;
     try {
       const ctx = getAudioCtx();
-      const vol = (prefs.soundVolume / 100) * 0.34;
+      const vol = (prefs.soundVolume / 100) * 0.3;
       const t0 = ctx.currentTime;
-      const HOLD = 0.35, FADE = 0.55;
-      // Grundton A5, metallische (unharmonische) Obertöne wie bei einer kleinen Glocke
-      [[880, 1], [880 * 2.76, 0.32], [880 * 5.4, 0.12], [880 * 0.5, 0.18]].forEach(([f, a]) => {
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = f;
-        const v = vol * a;
-        gain.gain.setValueAtTime(0, t0);
-        gain.gain.linearRampToValueAtTime(v, t0 + 0.008);
-        gain.gain.linearRampToValueAtTime(v * 0.8, t0 + HOLD);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + HOLD + FADE);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(t0); osc.stop(t0 + HOLD + FADE + 0.05);
-      });
+      const f = 1318.5;                          // E6
+      const carrier = ctx.createOscillator();
+      const mod = ctx.createOscillator();
+      const modGain = ctx.createGain();
+      const amp = ctx.createGain();
+      carrier.type = 'sine'; mod.type = 'sine';
+      carrier.frequency.value = f;
+      mod.frequency.value = f * 3.5;             // unharmonisch -> metallischer Glanz
+      // Modulationstiefe: heller Anschlag, der schnell weicher wird
+      modGain.gain.setValueAtTime(f * 2.2, t0);
+      modGain.gain.exponentialRampToValueAtTime(f * 0.15, t0 + 0.5);
+      mod.connect(modGain).connect(carrier.frequency);
+      amp.gain.setValueAtTime(0, t0);
+      amp.gain.linearRampToValueAtTime(vol, t0 + 0.004);
+      amp.gain.linearRampToValueAtTime(vol * 0.75, t0 + 0.3);
+      amp.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+      carrier.connect(amp).connect(ctx.destination);
+      // leiser Oktav-Glanz obendrauf
+      const sparkle = ctx.createOscillator(), sg = ctx.createGain();
+      sparkle.type = 'sine'; sparkle.frequency.value = f * 2;
+      sg.gain.setValueAtTime(0, t0);
+      sg.gain.linearRampToValueAtTime(vol * 0.25, t0 + 0.004);
+      sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
+      sparkle.connect(sg).connect(ctx.destination);
+      [carrier, mod, sparkle].forEach(o => { o.start(t0); o.stop(t0 + 0.95); });
     } catch(e){}
   }
   window.spBell = () => playBellSound();
