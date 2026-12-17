@@ -3612,7 +3612,6 @@
     <button class="sp-client-tab" data-view="spclient">
       <span class="sp-client-tab-icon">🖥️</span> SP-Client
     </button>
-    <button class="elite-badge" id="elite-badge" data-scroll="pricing" title="FREE PLAN"><span class="eb-ico" aria-hidden="true">★</span><span class="eb-label">FREE PLAN</span></button>
 
     <div class="nav-label">SPIELEN</div>
     <div class="nav-group">
@@ -9445,7 +9444,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(!isLoggedIn) return;
     isLoggedIn = false;
     document.querySelector('.topbar-center').style.display = 'none';
-    document.getElementById('elite-badge').style.display = 'none';
     document.getElementById('client-cta').style.display = 'none';
     document.querySelector('.notif-menu-wrap').style.display = 'none';
     document.querySelector('.avatar-menu-wrap').style.display = 'none';
@@ -11535,6 +11533,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
   function applyEliteBadge(){
     const badge = document.getElementById('elite-badge');
+    if(!badge) return;      // Tarif-Abzeichen entfernt (steht unter "Mein Masterclass-Plan")
     // Symbol und Name getrennt: auf schmalen Bildschirmen bleibt nur das Symbol
     // sichtbar, der Name steht dann im Tooltip.
     const label = myPlan ? myPlan.name : 'FREE PLAN';
