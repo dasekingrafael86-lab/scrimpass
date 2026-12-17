@@ -9719,3 +9719,19 @@ def test_admin_upload_token_only_for_admins_and_admin_replay(app_module, client)
     assert res.status_code == 401
     login_as(client, "tokuser")
     assert client.post("/api/admin/upload-token").status_code == 403
+
+
+def test_admin_round_notice_update_changes_text_in_place(app_module, client):
+    make_user(app_module, "stk4")
+    round_id = make_round(app_module)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'stk4', 'accepted', 0)", (round_id,))
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/matches/{round_id}/notice", json={"title": "Lang", "body": "sehr lang"})
+    res = client.post(f"/api/admin/matches/{round_id}/notice", json={"title": "Kurz", "body": "kurz", "update": True})
+    assert res.get_json()["updated"] == 1
+    login_as(client, "stk4")
+    titles = [n["title"] for n in client.get("/api/notifications").get_json()["notifications"] if n["type"] == "sticky_notice"]
+    assert titles == ["Kurz"]

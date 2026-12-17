@@ -16881,6 +16881,14 @@ def api_admin_matches_notice(round_id):
     if not conn.execute("SELECT 1 FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone():
         conn.close()
         return jsonify({"error": "Runde nicht gefunden."}), 404
+    if data.get("update"):
+        # Text der schon verschickten Meldung dieser Runde ändern (statt eine zweite zu schicken) --
+        # wer sie schon weggeklickt hat, bekommt sie nicht noch einmal.
+        n = conn.execute("UPDATE notifications SET title = ?, body = ? WHERE type = ? AND link = ?",
+                         (title, body, ntype, f"round:{round_id}")).rowcount
+        conn.commit()
+        conn.close()
+        return jsonify({"ok": True, "updated": n})
     uids = [r["user_id"] for r in conn.execute(
         "SELECT DISTINCT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
         (round_id,)).fetchall()]
