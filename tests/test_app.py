@@ -9857,3 +9857,31 @@ def test_admin_round_notice_replace_hides_older_notice(app_module, client):
     login_as(client, "stk5")
     ns = {n["title"]: n for n in client.get("/api/notifications").get_json()["notifications"] if n["type"] == "sticky_notice"}
     assert ns["Alt"]["popped"] is True and ns["Neu"]["popped"] is False
+
+
+def test_drop_empty_game_renumbers_and_appends_new_game(app_module, client):
+    make_user(app_module, "dg1")
+    conn = app_module.get_db()
+    conn.execute("INSERT INTO tournaments (id, title, games, format, qualify_per_game, placement_json, interval_minutes) "
+                 "VALUES (9960, 'Q', 3, 'qualifier', 3, '{}', 35)")
+    ids = []
+    for no, status, code in ((1, 'completed', None), (2, 'completed', '2222'), (3, 'open', None)):
+        rid = conn.execute(
+            "INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size, "
+            "tournament_id, game_no, match_code) VALUES ('Duo', 'EU', ?, 100, 0, ?, 2, 9960, ?, ?)",
+            (iso(timedelta(minutes=no * 35)), status, no, code)).lastrowid
+        ids.append(rid)
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'dg1', 'accepted', 0)", (rid,))
+    conn.execute("INSERT INTO tournament_qualifications (qualifier_id, round_id, game_no, entrant, user_ids, place, created_at) "
+                 "VALUES (9960, ?, 2, 't', '[\"x\"]', 1, '2026-12-18 18:00:00')", (ids[1],))
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post("/api/admin/tournaments/9960/drop-empty-game", json={"gameNo": 2}).status_code == 400
+    res = client.post("/api/admin/tournaments/9960/drop-empty-game", json={"gameNo": 1}).get_json()
+    assert res["removed"] == ids[0] and res["added"]["gameNo"] == 3 and res["added"]["players"] == 1
+    conn = app_module.get_db()
+    nos = [(r["id"], r["game_no"]) for r in conn.execute("SELECT id, game_no FROM scrim_rounds WHERE tournament_id = 9960 ORDER BY game_no")]
+    assert nos == [(ids[1], 1), (ids[2], 2), (res["added"]["id"], 3)]
+    assert conn.execute("SELECT game_no FROM tournament_qualifications WHERE qualifier_id = 9960").fetchone()[0] == 1
+    conn.close()

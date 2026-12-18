@@ -13880,6 +13880,68 @@ def api_admin_qualifier_adjust(tid):
     return jsonify({"ok": True, **out})
 
 
+@app.route("/api/admin/tournaments/<int:tid>/drop-empty-game", methods=["POST"])
+@admin_required
+def api_admin_drop_empty_game(tid):
+    """Ein Spiel wurde übersprungen (z. B. der erste Code landete versehentlich beim
+    zweiten Spiel): {"gameNo": n} entfernt das leere Spiel n (nie gespielt: kein Code,
+    keine Platzierung), alle späteren Spiele rücken eine Nummer nach vorne, und hinten
+    wird ein neues Spiel mit allen Angemeldeten des letzten Spiels angehängt -- die Zahl
+    der Spiele bleibt gleich."""
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+    games = tournament_games(conn, tid) if trow else []
+    try:
+        no = int(data.get("gameNo"))
+    except (TypeError, ValueError):
+        no = None
+    target = next((g for g in games if (g["game_no"] or 1) == no), None)
+    if not target or target["match_code"] or target["replay_session_id"] or conn.execute(
+            "SELECT 1 FROM scrim_participants WHERE round_id = ? AND placement IS NOT NULL", (target["id"],)).fetchone() \
+            or conn.execute("SELECT 1 FROM tournament_qualifications WHERE round_id = ?", (target["id"],)).fetchone():
+        conn.close()
+        return jsonify({"error": "Nur ein Spiel ohne Code, ohne Platzierungen und ohne Qualifizierte lässt sich entfernen."}), 400
+    gid = target["id"]
+    for table in ("scrim_participants", "manual_replay_uploads", "round_problem_reports",
+                  "round_eliminations", "round_reminders_sent", "cancelled_entries"):
+        conn.execute(f"DELETE FROM {table} WHERE round_id = ?", (gid,))
+    conn.execute("DELETE FROM notifications WHERE link = ?", (f"round:{gid}",))
+    conn.execute("DELETE FROM scrim_rounds WHERE id = ?", (gid,))
+    # Spätere Spiele eine Nummer nach vorne (auch schon vergebene Qualifikationen und Ausnahmen)
+    later = [g for g in games if (g["game_no"] or 1) > no]
+    for g in later:
+        conn.execute("UPDATE scrim_rounds SET game_no = ? WHERE id = ?", ((g["game_no"] or 1) - 1, g["id"]))
+        conn.execute("UPDATE tournament_qualifications SET game_no = ? WHERE round_id = ?", ((g["game_no"] or 1) - 1, g["id"]))
+        conn.execute("UPDATE qualifier_doubles SET game_no = ? WHERE round_id = ?", ((g["game_no"] or 1) - 1, g["id"]))
+    shift = lambda d: {(k - 1 if k > no else k): v for k, v in d.items() if k != no}
+    ov, sk = shift(qualify_overrides(trow)), shift(qualify_skip(trow))
+    conn.execute("UPDATE tournaments SET qualify_overrides = ?, qualify_skip = ? WHERE id = ?",
+                 (json.dumps({str(k): v for k, v in ov.items()}) if ov else None,
+                  json.dumps({str(k): v for k, v in sk.items()}) if sk else None, tid))
+    # Neues letztes Spiel mit denselben Einstellungen und Anmeldungen wie das bisher letzte
+    last = conn.execute("SELECT * FROM scrim_rounds WHERE tournament_id = ? ORDER BY game_no DESC LIMIT 1", (tid,)).fetchone()
+    new_no = (last["game_no"] or 1) + 1
+    start = (max(parse_iso(last["starts_at"]), datetime.now(timezone.utc))
+             + timedelta(minutes=trow["interval_minutes"] or 35)).strftime("%Y-%m-%d %H:%M:%S")
+    new_id = conn.execute(
+        "INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size, min_players, "
+        "title, prize_json, reserved_slots, registration_closes_at, tournament_id, game_no, reload, teams_locked_at) "
+        "VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (last["mode"], last["region"], start, last["max_players"], last["entry_fee"], last["team_size"],
+         last["min_players"], last["title"], last["prize_json"], last["reserved_slots"],
+         last["registration_closes_at"], tid, new_no, last["reload"], last["teams_locked_at"])).lastrowid
+    conn.execute(
+        "INSERT INTO scrim_participants (round_id, user_id, joined_at, entry_paid, team_id, status, entry_source, via_invite) "
+        "SELECT ?, user_id, joined_at, entry_paid, team_id, status, entry_source, via_invite "
+        "FROM scrim_participants WHERE round_id = ?", (new_id, last["id"]))
+    players = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (new_id,)).fetchone()["c"]
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "removed": gid, "renumbered": [g["id"] for g in later],
+                    "added": {"id": new_id, "gameNo": new_no, "startsAt": start, "players": players}})
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
