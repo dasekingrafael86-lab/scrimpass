@@ -9330,8 +9330,20 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let lastCodeNotif = null;
   try { lastCodeNotif = parseInt(localStorage.getItem('sp_code_notif') || '0', 10) || 0; } catch(e){ lastCodeNotif = 0; }
   let codePing = false;
+  // Läuft ScrimPass nur im Hintergrund-Tab: trotzdem klingeln, die Runde öffnen und den
+  // Tab-Titel blinken lassen, bis man zurückkommt (sonst merkt man den Code nicht).
+  let titleBlink = null, titleBase = document.title;
+  function blinkTitle(){
+    if(titleBlink || !document.hidden) return;
+    titleBase = document.title;
+    let on = false;
+    titleBlink = setInterval(() => { on = !on; document.title = on ? '🔑 CODE IST DA!' : titleBase; }, 1000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if(!document.hidden && titleBlink){ clearInterval(titleBlink); titleBlink = null; document.title = titleBase; }
+  });
   async function pollMyCode(){
-    if(codePing || !isLoggedIn || document.hidden) return;
+    if(codePing || !isLoggedIn) return;
     codePing = true;
     try {
       const d = await fetch('/api/my-code', {cache: 'no-store'}).then(r => r.ok ? r.json() : null);
@@ -9341,6 +9353,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         const onRound = currentMatchDetailId != null && document.getElementById('view-matchdetail').classList.contains('active');
         codeBellMutedUntil = Date.now() + 15000;       // die Code-Karte klingelt nicht ein zweites Mal
         playBellSound();
+        blinkTitle();
         if(d.roundId && !(onRound && currentMatchDetailId === d.roundId)){
           // Rundenseite öffnen -- dort erscheint die Code-Karte (mit Klang beim ersten Anzeigen)
           lastSignalledCode = null;

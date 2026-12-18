@@ -8357,8 +8357,9 @@ def _running_open_qualifier(app_module, client, players):
     conn = sqlite3.connect(app_module.DB_PATH)
     conn.execute("UPDATE scrim_rounds SET entry_fee = 0 WHERE tournament_id = ?", (q["id"],))
     for gid, off in zip(g, (-80, -10, 25)):
+        code = f"K{gid}" if off < 0 else None          # Spiel 3 hat noch keinen Code
         conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = ?, match_code_set_at = ? WHERE id = ?",
-                     (iso(timedelta(minutes=off)), f"K{gid}", iso(timedelta(minutes=off - 2)), gid))
+                     (iso(timedelta(minutes=off)), code, iso(timedelta(minutes=off - 2)) if code else None, gid))
     conn.execute("UPDATE scrim_rounds SET status = 'completed' WHERE id = ?", (g[0],))
     conn.commit()
     conn.close()
@@ -8394,7 +8395,16 @@ def test_open_qualifier_late_signup_and_mate_during_the_tournament(app_module, c
 def test_late_signup_only_for_open_qualifiers_and_before_the_last_game(app_module, client):
     q, g = _running_open_qualifier(app_module, client, ["lena"])
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET starts_at = ? WHERE id = ?", (iso(timedelta(minutes=-1)), g[2]))
+    # Code fürs letzte Spiel kam vor 2 Min.: Nachzügler dürfen noch rein (Lobby-Beitritt)
+    conn.execute("UPDATE scrim_rounds SET starts_at = ?, match_code = 'K3', match_code_set_at = ? WHERE id = ?",
+                 (iso(timedelta(minutes=-1)), iso(timedelta(minutes=-2)), g[2]))
+    conn.commit()
+    with app_module.app.app_context():
+        c2 = app_module.get_db()
+        assert app_module.late_entry_open(c2, c2.execute("SELECT * FROM scrim_rounds WHERE id = ?", (g[2],)).fetchone())
+        c2.close()
+    # ... aber 6 Min. nach dem Code nicht mehr
+    conn.execute("UPDATE scrim_rounds SET match_code_set_at = ? WHERE id = ?", (iso(timedelta(minutes=-6)), g[2]))
     conn.commit(); conn.close()
     login_as(client, "lena")
     assert client.post(f"/api/matches/{g[2]}/join", json={}).status_code in (400, 404)    # letztes Spiel läuft schon

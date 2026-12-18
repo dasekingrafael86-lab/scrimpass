@@ -8430,9 +8430,22 @@ def late_entry_open(conn, round_row):
     trow = tournament_row(conn, round_row)
     if trow is None or not tournament_open_lobby(trow) or tournament_format(trow) != "qualifier" or trow["settled_at"]:
         return False
+    # Nicht nach Uhrzeit (Turnierspiele verschieben sich ständig), sondern nach dem echten
+    # Start: offen, solange ein Spiel noch keinen Code hat -- und noch kurz nach dem Code
+    # (Lobby-Beitritt), damit ein Nachzügler-Duo das letzte Spiel noch mitspielen kann.
     now = datetime.now(timezone.utc)
-    return any(g["status"] == "open" and parse_iso(g["starts_at"]) > now
-               for g in tournament_games(conn, trow["id"]))
+    for g in tournament_games(conn, trow["id"]):
+        if g["status"] != "open":
+            continue
+        if not g["match_code"]:
+            return True
+        set_at = g["match_code_set_at"]
+        if set_at and now - parse_iso(set_at) <= LATE_ENTRY_AFTER_CODE:
+            return True
+    return False
+
+
+LATE_ENTRY_AFTER_CODE = timedelta(minutes=5)
 
 
 FINAL_TEAM_LOCKED = ("Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein "
@@ -14054,6 +14067,37 @@ def api_admin_drop_empty_game(tid):
     conn.close()
     return jsonify({"ok": True, "removed": gid, "renumbered": [g["id"] for g in later],
                     "added": {"id": new_id, "gameNo": new_no, "startsAt": start, "players": players}})
+
+
+@app.route("/api/admin/tournaments/<int:tid>/platforms")
+@admin_required
+def api_admin_tournament_platforms(tid):
+    """Plattformen der Angemeldeten (Spiel 1): bevorzugt die echte Plattform aus den
+    Replays (round_lobby_players, letzte Sichtung), sonst die selbst angegebene im Profil."""
+    conn = get_db()
+    games = tournament_games(conn, tid)
+    if not games:
+        conn.close()
+        return jsonify({"error": "Turnier nicht gefunden."}), 404
+    rows = conn.execute(
+        "SELECT sp.user_id, u.username, ec.epic_account_id, ec.platform AS own FROM scrim_participants sp "
+        "JOIN users u ON u.id = sp.user_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+        "WHERE sp.round_id = ? AND sp.status = 'accepted'", (games[0]["id"],)).fetchall()
+    group = {"PC": "pc", "WIN": "pc", "MAC": "pc", "PS4": "playstation", "PS5": "playstation", "PSN": "playstation",
+             "XBL": "xbox", "XB1": "xbox", "XSX": "xbox", "XBOXONE": "xbox", "SWT": "switch", "SWITCH": "switch",
+             "SW2": "switch", "AND": "mobile", "IOS": "mobile"}
+    out, counts = [], {}
+    for r in rows:
+        seen = conn.execute("SELECT platform FROM round_lobby_players WHERE epic_id = ? AND platform IS NOT NULL "
+                            "ORDER BY seen_at DESC LIMIT 1", ((r["epic_account_id"] or "").lower(),)).fetchone() \
+            if r["epic_account_id"] else None
+        plat = group.get((seen["platform"] or "").upper()) if seen else None
+        source = "replay" if plat else ("profil" if r["own"] else None)
+        plat = plat or r["own"] or "unbekannt"
+        counts[plat] = counts.get(plat, 0) + 1
+        out.append({"username": r["username"], "platform": plat, "source": source})
+    conn.close()
+    return jsonify({"counts": counts, "players": out})
 
 
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
