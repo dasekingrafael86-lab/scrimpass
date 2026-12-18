@@ -7581,9 +7581,8 @@ def api_matches():
             phases[row["id"]] = phase
             ended_at[row["id"]] = ended
             rows.append(row)
-        # Reihenfolge: was gerade läuft, dann was kommt, zuletzt eben Beendetes
-        order = {"live": 0, "held": 0, "upcoming": 1, "finished": 2}
-        rows.sort(key=lambda r: (order.get(phases[r["id"]], 3), r["starts_at"]))
+        # Reihenfolge: rein nach Startzeit -- eine beendete Runde bleibt an ihrem Platz
+        rows.sort(key=lambda r: r["starts_at"])
     matches = []
     for row in rows:
         player_count = shown_player_count(conn, row)
