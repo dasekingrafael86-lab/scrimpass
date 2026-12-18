@@ -1862,7 +1862,10 @@ window.SP_I18N_EN = {
 "Gratisrunden": "Free Games",
 "GRATISRUNDEN": "FREE GAMES",
 "Alle Gratisrunden ansehen →": "See all free games →",
-"🏆 GRATISRUNDEN": "🏆 FREE GAMES"
+"🏆 GRATISRUNDEN": "🏆 FREE GAMES",
+"Deine Platzierung fehlt? Sie wird automatisch nachgetragen.": "Your placement is missing? It will be added automatically.",
+"Damit sie künftig sofort drinsteht:": "To have it show up right away next time:",
+"SP-Client herunterladen": "Download the SP-Client"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
