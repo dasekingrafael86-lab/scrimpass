@@ -3770,11 +3770,11 @@ def test_editing_game_one_moves_all_games_and_shares_deadline(app_module, client
     ids = [r["id"] for r in t["rounds"]]
     login_as(client, "admin_test_user")
     res = client.post(f"/api/admin/matches/{rid}/edit", json={
-        "startsAt": "2026-12-18 16:30:00", "registrationClosesAt": "2026-12-18 15:30:00", "minPlayers": 2})
+        "startsAt": "2027-12-18 16:30:00", "registrationClosesAt": "2027-12-18 15:30:00", "minPlayers": 2})
     assert res.status_code == 200, res.get_json()
     rows = [db_one(app_module, "SELECT starts_at, registration_closes_at, min_players FROM scrim_rounds WHERE id=?", i) for i in ids]
-    assert [r["starts_at"] for r in rows] == ["2026-12-18 16:30:00", "2026-12-18 17:05:00", "2026-12-18 17:40:00", "2026-12-18 18:15:00"]
-    assert all(r["registration_closes_at"] == "2026-12-18 15:30:00" and r["min_players"] == 2 for r in rows)
+    assert [r["starts_at"] for r in rows] == ["2027-12-18 16:30:00", "2027-12-18 17:05:00", "2027-12-18 17:40:00", "2027-12-18 18:15:00"]
+    assert all(r["registration_closes_at"] == "2027-12-18 15:30:00" and r["min_players"] == 2 for r in rows)
 
 
 def test_unregistered_lobby_players_are_struck_and_registered_move_up(app_module, client):
@@ -3871,13 +3871,13 @@ def test_admin_tournament_settings_update(app_module, client):
     assert lst[0]["id"] == t["id"] and len(lst[0]["games_detail"]) == 4
     res = client.post(f"/api/admin/tournaments/{t['id']}", json={
         "title": "Nosam Cup", "prizeBreakdown": "60, 40, 20", "killPoints": 5, "intervalMinutes": 40,
-        "startsAt": "2026-12-18 16:30:00", "registrationClosesAt": "2026-12-18 15:30:00", "minPlayers": 2,
+        "startsAt": "2027-12-18 16:30:00", "registrationClosesAt": "2027-12-18 15:30:00", "minPlayers": 2,
         "reservedSlots": 10, "codes": {"1": "CODE-A", "3": "CODE-C"}})
     assert res.status_code == 200, res.get_json()
     out = res.get_json()["tournament"]
     assert out["prizePool"] == 120 and out["killPoints"] == 5 and out["title"] == "Nosam Cup"
     starts = [g["startsAt"] for g in out["games_detail"]]
-    assert starts == ["2026-12-18 16:30:00", "2026-12-18 17:10:00", "2026-12-18 17:50:00", "2026-12-18 18:30:00"]
+    assert starts == ["2027-12-18 16:30:00", "2027-12-18 17:10:00", "2027-12-18 17:50:00", "2027-12-18 18:30:00"]
     assert [g["matchCode"] for g in out["games_detail"]] == ["CODE-A", None, "CODE-C", None]
     m = client.get(f"/api/matches/{rid}").get_json()["match"]
     assert m["prizePool"] == 120 and m["reservedSlots"] == 10
@@ -9828,3 +9828,32 @@ def test_qualifier_adjust_drops_unstarted_games_and_sets_top_n(app_module, clien
     assert app_module.qualify_count(trow, 2) == 3 and app_module.qualify_count(trow, 3) == 3
     assert conn.execute("SELECT COUNT(*) FROM scrim_rounds WHERE tournament_id = 9950").fetchone()[0] == 3
     conn.close()
+
+
+def test_oauth_state_survives_double_start_and_duplicate_callback(app_module):
+    with app_module.app.test_request_context("/"):
+        first = app_module.oauth_new_state()     # z. B. erst Discord ...
+        second = app_module.oauth_new_state()    # ... dann Google (oder Chrome lädt doppelt)
+        assert app_module.oauth_state_ok(first)  # der erste Rücksprung klappt trotzdem
+        assert not app_module.oauth_state_ok(first)   # jeder state nur einmal
+        assert app_module.oauth_state_ok(second)
+        assert not app_module.oauth_state_ok("erfunden")
+    app_module.oauth_remember_code("CODE1", "S1", "u1", "/?login=success")
+    assert app_module.oauth_recent_code("CODE1", "S1")[0] == "u1"
+    assert app_module.oauth_recent_code("CODE1", "ANDERS") is None
+    assert app_module.oauth_recent_code("CODE2", "S1") is None
+
+
+def test_admin_round_notice_replace_hides_older_notice(app_module, client):
+    make_user(app_module, "stk5")
+    round_id = make_round(app_module)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'stk5', 'accepted', 0)", (round_id,))
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/matches/{round_id}/notice", json={"title": "Alt", "body": "x"})
+    client.post(f"/api/admin/matches/{round_id}/notice", json={"title": "Neu", "body": "y", "replace": True})
+    login_as(client, "stk5")
+    ns = {n["title"]: n for n in client.get("/api/notifications").get_json()["notifications"] if n["type"] == "sticky_notice"}
+    assert ns["Alt"]["popped"] is True and ns["Neu"]["popped"] is False

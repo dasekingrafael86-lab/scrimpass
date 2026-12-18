@@ -5421,6 +5421,44 @@ def api_ban_status():
     return jsonify({"banned": bool(row["banned"]), "reason": row["ban_reason"], "bannedAt": row["banned_at"]})
 
 
+def oauth_new_state():
+    """Neuer OAuth-state. Die letzten 5 bleiben gültig -- wer den Login doppelt startet
+    (zweiter Tab, erst Discord dann Google, Browser schickt den Aufruf zweimal), wird
+    nicht abgewiesen, nur weil ein späterer Start den state überschrieben hat."""
+    state = secrets.token_urlsafe(24)
+    session["oauth_states"] = (session.get("oauth_states") or [])[-4:] + [state]
+    session["oauth_state"] = state
+    return state
+
+
+def oauth_state_ok(state):
+    states = session.get("oauth_states") or []
+    ok = bool(state) and (state in states or state == session.get("oauth_state"))
+    if ok:
+        session["oauth_states"] = [s for s in states if s != state]
+        session.pop("oauth_state", None)
+    return ok
+
+
+# Ein Login-Code (Discord/Google) gilt nur einmal. Kommt derselbe Rücksprung doppelt an
+# (Browser-Vorladen, Doppelklick), meldet der zweite den schon angemeldeten Nutzer an,
+# statt am verbrauchten Code zu scheitern und die Sitzung wieder abzumelden.
+_oauth_used_codes = {}
+
+
+def oauth_remember_code(code, state, user_id, target):
+    now = time.time()
+    for k in [k for k, v in _oauth_used_codes.items() if now - v[2] > 120]:
+        _oauth_used_codes.pop(k, None)
+    _oauth_used_codes[hashlib.sha256(code.encode()).hexdigest()] = (user_id, target, now, state)
+
+
+def oauth_recent_code(code, state):
+    """Nur derselbe Rücksprung (gleicher Code UND gleicher state, binnen 2 Min.)."""
+    hit = _oauth_used_codes.get(hashlib.sha256((code or "").encode()).hexdigest())
+    return hit if hit and state and hit[3] == state and time.time() - hit[2] <= 120 else None
+
+
 def oauth_redirect_uri(configured):
     """Im lokalen Test zeigt die konfigurierte Rückkehr-Adresse auf localhost.
     Wird die Seite aber von einem zweiten Gerät über die Netzwerk-Adresse dieses
@@ -5509,8 +5547,7 @@ def discord_login():
             "DISCORD_CLIENT_SECRET in der .env-Datei ein (siehe README.md).",
             500,
         )
-    state = secrets.token_urlsafe(24)
-    session["oauth_state"] = state
+    state = oauth_new_state()
     params = {
         "client_id": DISCORD_CLIENT_ID,
         "redirect_uri": oauth_redirect_uri(DISCORD_REDIRECT_URI),
@@ -5528,9 +5565,14 @@ def discord_callback():
 
     code = request.args.get("code")
     state = request.args.get("state")
-    if not code or not state or state != session.get("oauth_state"):
+    again = oauth_recent_code(code, state)
+    if again:
+        session.permanent = True
+        session["user_id"] = again[0]
+        return redirect(again[1])
+    if not code or not oauth_state_ok(state):
+        app.logger.warning("Discord-Login: state passt nicht (%s)", request.headers.get("User-Agent", "")[:120])
         return redirect("/login?error=discord")
-    session.pop("oauth_state", None)
 
     token_res = outside_lock(
         requests.post,
@@ -5597,7 +5639,9 @@ def discord_callback():
 
     session.permanent = True
     session["user_id"] = user_id
-    response = redirect("/?discord=connected" if outcome == "link" else "/?login=success")
+    target = "/?discord=connected" if outcome == "link" else "/?login=success"
+    oauth_remember_code(code, state, user_id, target)
+    response = redirect(target)
     response.delete_cookie(REFERRAL_COOKIE)
     return response
 
@@ -5611,8 +5655,7 @@ def google_login():
             "GOOGLE_CLIENT_SECRET in der .env-Datei ein (siehe README.md).",
             500,
         )
-    state = secrets.token_urlsafe(24)
-    session["oauth_state"] = state
+    state = oauth_new_state()
     params = {
         "client_id": GOOGLE_CLIENT_ID,
         "redirect_uri": oauth_redirect_uri(GOOGLE_REDIRECT_URI),
@@ -5631,9 +5674,14 @@ def google_callback():
 
     code = request.args.get("code")
     state = request.args.get("state")
-    if not code or not state or state != session.get("oauth_state"):
+    again = oauth_recent_code(code, state)
+    if again:
+        session.permanent = True
+        session["user_id"] = again[0]
+        return redirect(again[1])
+    if not code or not oauth_state_ok(state):
+        app.logger.warning("Google-Login: state passt nicht (%s)", request.headers.get("User-Agent", "")[:120])
         return redirect("/login?error=google")
-    session.pop("oauth_state", None)
 
     token_res = outside_lock(
         requests.post,
@@ -5707,7 +5755,9 @@ def google_callback():
 
     session.permanent = True
     session["user_id"] = user_id
-    response = redirect("/?google=connected" if linking_to_existing_session else "/?login=success")
+    target = "/?google=connected" if linking_to_existing_session else "/?login=success"
+    oauth_remember_code(code, state, user_id, target)
+    response = redirect(target)
     response.delete_cookie(REFERRAL_COOKIE)
     return response
 
@@ -17019,6 +17069,10 @@ def api_admin_matches_notice(round_id):
         conn.commit()
         conn.close()
         return jsonify({"ok": True, "updated": n})
+    if data.get("replace"):
+        # Ältere Meldungen dieser Runde verschwinden (gelten als weggeklickt) -- die neue ersetzt sie.
+        conn.execute("UPDATE notifications SET popped_at = COALESCE(popped_at, ?), read_at = COALESCE(read_at, ?) "
+                     "WHERE type = ? AND link = ?", (now_iso(), now_iso(), ntype, f"round:{round_id}"))
     uids = [r["user_id"] for r in conn.execute(
         "SELECT DISTINCT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
         (round_id,)).fetchall()]
