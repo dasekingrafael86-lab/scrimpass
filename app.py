@@ -417,6 +417,24 @@ def _track_presence():
     return None
 
 
+ONLINE_WINDOW_SECONDS = 180      # "gerade online" = in den letzten 3 Min. auf der Seite aktiv
+
+
+def round_online_counts(conn):
+    """{runden_id: anzahl} -- wie viele Angemeldete offener Runden gerade auf der Seite sind
+    (Admin: abschätzen, wie viele Spieler beim Code-Hochladen wirklich da sind)."""
+    now = time.time()
+    online = {u for u, t in list(_last_seen_users.items()) if now - t <= ONLINE_WINDOW_SECONDS}
+    out = {}
+    if not online:
+        return out
+    for r in conn.execute("SELECT p.round_id, p.user_id FROM scrim_participants p JOIN scrim_rounds r ON r.id = p.round_id "
+                          "WHERE r.status = 'open' AND p.status = 'accepted'").fetchall():
+        if r["user_id"] in online:
+            out[r["round_id"]] = out.get(r["round_id"], 0) + 1
+    return out
+
+
 def presence_counts():
     now = time.time()
     count = lambda d, sec: sum(1 for t in list(d.values()) if now - t <= sec)
@@ -15762,11 +15780,13 @@ def api_admin_matches_list():
         "SELECT round_id, COUNT(*) AS c FROM scrim_participants GROUP BY round_id").fetchall()}
     tours = {t["id"]: t for t in conn.execute("SELECT id, title, format FROM tournaments").fetchall()}
     open_tours = {t["id"] for t in conn.execute("SELECT * FROM tournaments").fetchall() if tournament_open_lobby(t)}
+    online = round_online_counts(conn)
     out = {
         "matches": [
             {
                 "id": r["id"], "mode": r["mode"], "region": r["region"], "startsAt": r["starts_at"],
                 "playerCount": counts.get(r["id"], 0),
+                "onlineNow": online.get(r["id"], 0) if r["status"] == "open" else None,
                 **(dict(zip(("completeTeams", "completePlayers", "incompletePlayers"),
                             team_completeness(conn, r["id"], r["team_size"])))
                    if (r["team_size"] or 1) > 1 and r["status"] == "open" else {}),
@@ -15790,6 +15810,15 @@ def api_admin_matches_list():
     }
     conn.close()
     return jsonify(out)
+
+
+@app.route("/api/admin/matches/online")
+@admin_required
+def api_admin_matches_online():
+    conn = get_db()
+    out = round_online_counts(conn)
+    conn.close()
+    return jsonify({"online": {str(k): v for k, v in out.items()}})
 
 
 @app.route("/api/admin/matches/<int:round_id>")

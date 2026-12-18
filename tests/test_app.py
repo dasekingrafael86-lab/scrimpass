@@ -9769,3 +9769,21 @@ def test_client_tokens_report_active_by_last_contact(app_module, client):
     conn.commit()
     conn.close()
     assert client.get("/api/client/tokens").get_json()["tokens"][0]["active"] is False
+
+
+def test_admin_round_online_counts_registered_players_seen_recently(app_module, client):
+    make_user(app_module, "onl1")
+    make_user(app_module, "onl2")
+    round_id = make_round(app_module)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    for u in ("onl1", "onl2"):
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, ?, 'accepted', 0)", (round_id, u))
+    conn.commit()
+    conn.close()
+    import time as _t
+    app_module._last_seen_users["onl1"] = _t.time()
+    app_module._last_seen_users["onl2"] = _t.time() - 600
+    login_as(client, "admin_test_user")
+    assert client.get("/api/admin/matches/online").get_json()["online"].get(str(round_id)) == 1
+    m = [m for m in client.get("/api/admin/matches").get_json()["matches"] if m["id"] == round_id][0]
+    assert m["onlineNow"] == 1
