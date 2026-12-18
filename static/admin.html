@@ -1135,7 +1135,7 @@
     const chip = (group, value, label, n) => `<button type="button" class="mx-chip ${mxFilter[group] === value ? 'active' : ''}" data-mx-filter="${group}" data-value="${value}">${label}<span>${n}</span></button>`;
     document.getElementById('mx-toolbar').innerHTML = `
       <input type="search" id="mx-search" placeholder="Suchen: #ID, Name, Modus, Schlüssel …" value="${escapeHtml(mxFilter.search)}">
-      <div class="mx-chips">${chip('type', 'scrims', '🎮 Free Scrims', count('scrims', mxFilter.status))}${chip('type', 'tournament', '🏆 Turnierspiele', count('tournament', mxFilter.status))}${chip('type', 'all', 'Alle', count('all', mxFilter.status))}</div>
+      <div class="mx-chips">${chip('type', 'scrims', '🎮 Gratisrunden', count('scrims', mxFilter.status))}${chip('type', 'tournament', '🏆 Turnierspiele', count('tournament', mxFilter.status))}${chip('type', 'all', 'Alle', count('all', mxFilter.status))}</div>
       <div class="mx-chips">${chip('status', 'active', 'Anstehend & live', count(mxFilter.type, 'active'))}${chip('status', 'completed', 'Abgeschlossen', count(mxFilter.type, 'completed'))}${chip('status', 'cancelled', 'Storniert', count(mxFilter.type, 'cancelled'))}${chip('status', 'all', 'Alle', count(mxFilter.type, 'all'))}</div>`;
     const search = document.getElementById('mx-search');
     search.addEventListener('input', () => { mxFilter.search = search.value; const pos = search.selectionStart; renderMatches(); const s2 = document.getElementById('mx-search'); s2.focus(); s2.setSelectionRange(pos, pos); });

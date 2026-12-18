@@ -265,7 +265,7 @@ Runde ||| Round
 Runde {n} ||| Round {n}
 Runde #{n} ||| Round #{n}
 Runde nicht gefunden ||| Round not found
-Zurück zu Free Scrims ||| Back to Free Scrims
+Zurück zu den Gratisrunden ||| Back to Free Games
 Scrim — Runde ||| Scrim — Round
 Scrim — Runde {n} ||| Scrim — Round {n}
 Scrim — Runde #{n} ||| Scrim — Round #{n}
@@ -1370,7 +1370,7 @@ Anderes Problem ||| Other problem
 Spiel kostenlose Scrims – ungefähr die besten 20 % jeder Runde gewinnen Tokens. ||| Play free scrims – roughly the best 20% of every round win tokens.
 Ausnahme Turniere: ||| Tournament exception:
 Turniergewinne kannst du immer auszahlen – auch ohne aktiven Plan. ||| You can always cash out tournament winnings – even without an active plan.
-Unbegrenzt Free Scrims spielen ||| Play unlimited free scrims
+Unbegrenzt Gratisrunden spielen ||| Play unlimited free games
 Tokens gegen Shop-Items eintauschen ||| Exchange tokens for shop items
 Kostenlos mitspielen ||| Play for free
 1 offene Runde ||| 1 open round
@@ -1600,7 +1600,7 @@ anstehende Turniere ||| upcoming tournaments
 anstehendes Turnier ||| upcoming tournament
 Turniere werden geladen … ||| Loading tournaments …
 Gerade keine Turniere ||| No tournaments right now
-Neue Turniere erscheinen hier, sobald sie angekündigt sind. Bis dahin: ab in die Free Scrims! ||| New tournaments show up here as soon as they're announced. Until then: jump into the free scrims!
+Neue Turniere erscheinen hier, sobald sie angekündigt sind. Bis dahin: ab in die Gratisrunden! ||| New tournaments show up here as soon as they're announced. Until then: jump into the free games!
 Weitere Turniere ||| More tournaments
 Duos ||| duos
 Trios ||| trios
@@ -1947,7 +1947,7 @@ GEWONNEN ||| YOU WON
 Weiter → ||| Continue →
 Gesamtwertung ||| Overall standings
 dein Anteil ||| your share
-Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf. ||| Free scrims you're registered for and all you've played appear here. Tournaments are in your match history.
+Hier erscheinen die Gratisrunden, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf. ||| Free games you're registered for and all the ones you've already played show up here. Tournaments are in your match history.
 Umtauschen geht ab 10 Tokens. ||| You can convert from 10 tokens.
 1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Umtauschen und Auszahlen ab 10 Tokens – aufs Konto oder als Guthabenkarte. ||| 1 token = €1. Available: {n} withdrawable tokens. Convert and withdraw from 10 tokens – to your bank account or as a gift card.
 12 Minuten vorbei – Code ist wieder weg ||| 12 minutes over – the code is gone again
@@ -1997,3 +1997,7 @@ Client wird gestartet … ||| Starting client …
 ✅ Client läuft – deine Platzierungen werden automatisch eingetragen. ||| ✅ Client is running – your placements are logged automatically.
 Startet der Client nicht? Öffne die ScrimPass-Datei in deinem Download-Ordner – neu herunterladen ist nicht nötig. ||| Client not starting? Open the ScrimPass file in your Downloads folder – no need to download it again.
 ✅ Client verbunden – deine Platzierungen werden ab jetzt automatisch eingetragen. ||| ✅ Client connected – your placements are now logged automatically.
+Gratisrunden ||| Free Games
+GRATISRUNDEN ||| FREE GAMES
+Alle Gratisrunden ansehen → ||| See all free games →
+🏆 GRATISRUNDEN ||| 🏆 FREE GAMES

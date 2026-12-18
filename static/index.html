@@ -3629,7 +3629,7 @@
     <div class="nav-group">
       <button class="nav-item nav-item-lg nav-glow" data-view="matches">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 6l7 7-8.5 8.5a2 2 0 0 1-2.8 0L4 15.8a2 2 0 0 1 0-2.8L12.5 4a2 2 0 0 1 2.8 0z"/></svg>
-        Free Scrims
+        Gratisrunden
       </button>
       <button class="nav-item nav-item-lg" data-view="tournaments">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
@@ -3918,7 +3918,7 @@
           </div>
 
           <div class="feature-content">
-            <div class="feature-badge">🏆 KOSTENLOSE SCRIMS</div>
+            <div class="feature-badge">🏆 GRATISRUNDEN</div>
             <h2 class="display">Gratis spielen,<br>Tokens verdienen</h2>
             <p>Tritt jederzeit unseren kostenlosen Scrim-Lobbys bei, miss dich mit anderen Spielern und sammle bei jedem Match Tokens — ganz ohne Einsatz.</p>
             <ul class="feature-list">
@@ -4009,7 +4009,7 @@
     <section class="view" id="view-matches">
       <div class="page-head" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
         <div>
-          <h1 class="display">Free Scrims</h1>
+          <h1 class="display">Gratisrunden</h1>
           <p>Spiel kostenlose Scrims – ungefähr die besten 20 % jeder Runde gewinnen Tokens.</p>
           <div class="open-pill"><span class="live-dot" id="open-rounds-dot"></span> <span id="open-rounds-count">0</span> <span id="open-rounds-label">offene Runden</span></div>
         </div>
@@ -5366,11 +5366,11 @@
 <div class="modal-overlay" id="scrims-overlay">
   <div class="wl-modal sc-modal" role="dialog" aria-modal="true" aria-labelledby="sc-title">
     <div class="wl-gift">⚔️</div>
-    <div class="wl-eyebrow">FREE SCRIMS</div>
+    <div class="wl-eyebrow">GRATISRUNDEN</div>
     <h2 class="display" id="sc-title">Spiel mit – gratis!</h2>
     <p class="wl-sub">Diese Runden sind gerade offen zur Anmeldung:</p>
     <div class="sc-list" id="sc-list"></div>
-    <button class="sc-all" id="sc-all" type="button">Alle Free Scrims ansehen →</button>
+    <button class="sc-all" id="sc-all" type="button">Alle Gratisrunden ansehen →</button>
     <button class="wl-later" id="sc-later">Später</button>
   </div>
 </div>
@@ -6326,7 +6326,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🎮</div>
           <div class="profile-empty-title">Noch keine Runden</div>
-          <div class="profile-empty-sub">Hier erscheinen die Free Scrims, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.</div>
+          <div class="profile-empty-sub">Hier erscheinen die Gratisrunden, für die du angemeldet bist, und alle, die du schon gespielt hast. Turniere findest du im Matchverlauf.</div>
         </div>
       ` : `
         <div class="profile-empty lg" style="grid-column:1/-1;">
@@ -6561,7 +6561,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       box.innerHTML = `<div class="profile-empty lg">
           <div class="profile-empty-icon-circle">🏆</div>
           <div class="profile-empty-title">${t('Gerade keine Turniere')}</div>
-          <div class="profile-empty-sub">${t('Neue Turniere erscheinen hier, sobald sie angekündigt sind. Bis dahin: ab in die Free Scrims!')}</div>
+          <div class="profile-empty-sub">${t('Neue Turniere erscheinen hier, sobald sie angekündigt sind. Bis dahin: ab in die Gratisrunden!')}</div>
         </div>`;
       return;
     }
@@ -7500,7 +7500,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('matchdetail-subtitle').textContent = '';
     document.getElementById('matchdetail-stats').innerHTML = '';
     const btn = document.getElementById('matchdetail-join-btn');
-    btn.textContent = lastListView === 'tournaments' ? 'Zurück zu den Turnieren' : 'Zurück zu Free Scrims';
+    btn.textContent = lastListView === 'tournaments' ? 'Zurück zu den Turnieren' : 'Zurück zu den Gratisrunden';
     btn.disabled = false;
     btn.onclick = () => showView(lastListView || 'matches');
   }
@@ -11669,7 +11669,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div class="myplan-icon">🔓</div>
           </div>
           <ul class="plan-features" style="margin-bottom:22px;">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Unbegrenzt Free Scrims spielen</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Unbegrenzt Gratisrunden spielen</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens pro Match verdienen</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens gegen Shop-Items eintauschen</span></li>
           </ul>
