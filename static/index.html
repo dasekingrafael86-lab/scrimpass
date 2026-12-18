@@ -6214,7 +6214,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
     }
     document.getElementById('open-rounds-count').textContent = countListedRounds();
     document.getElementById('open-rounds-label').textContent = matchesStatusFilter === 'mine' ? t('meine Runden')
-      : matchesStatusFilter === 'completed' ? t('beendete Runden (36 Std.)') : t('offene Runden');
+      : matchesStatusFilter === 'completed' ? t('beendete Runden') : t('offene Runden');
     document.getElementById('open-rounds-dot').style.display = matchesStatusFilter === 'completed' ? 'none' : '';
     renderMatches();
     if(currentMatchDetailId != null) refreshMatchDetail();
@@ -10384,6 +10384,25 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     window.addEventListener('resize', placeStack);
   }
 
+  // Kontostand oben (Tokens, Gratis-/Willkommens-Tokens, Snipes, Guthaben) frisch halten:
+  // nach jeder neuen Benachrichtigung, beim Gewinn-Fenster und alle 30 s -- ohne Neuladen.
+  let balanceBusy = false;
+  async function refreshBalances(){
+    if(balanceBusy || !isLoggedIn) return;
+    balanceBusy = true;
+    try {
+      const res = await fetch('/api/profile', {cache: 'no-store'});
+      if(!res.ok) return;
+      const d = await res.json();
+      applyCredits(d.credits);
+      applyFreeCredits(d.freeCredits);
+      if(typeof d.welcomeCredits === 'number') applyWelcome(d.welcomeCredits, d.welcomeFrozen, d.welcomePlanRounds, d.welcomePlanRoundsNeeded);
+      applySnipes(d.snipes);
+      applyGuthaben(d.guthabenCents);
+    } catch(e){} finally { balanceBusy = false; }
+  }
+  setInterval(() => { if(!document.hidden) refreshBalances(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshBalances(); });
   async function loadProfile(){
     try {
       const res = await fetch('/api/profile');
@@ -12262,6 +12281,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     welcome_bonus: 'Willkommen bei ScrimPass', welcome_unlocked: 'Jetzt frei verwendbar', qualification_revoked_comp: 'Als Entschädigung'};
   function showWinPopup(wins, upto, gifts, quals, qUpto){
       gifts = gifts || []; quals = quals || [];
+      refreshBalances();
       winUpto = upto || 0; qualUpto = qUpto || 0;
       const coin = sz => `<span class="credit-icon" style="display:inline-block; width:${sz}px; height:${sz}px; vertical-align:-2px;"></span>`;
       const total = wins.reduce((a, w) => a + w.amount, 0) + gifts.reduce((a, g) => a + g.amount, 0);
@@ -12436,7 +12456,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Bleiben stehen, bis X gedrückt wird (Server: STICKY_NOTIF_TYPES). Kommt die
   // nächste Erinnerung derselben Runde, ersetzt sie die alte; ist die Runde vorbei,
   // verschwinden sie von selbst.
-  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow'];
+  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow', 'support_reply'];
   let notifItems = [];
   const notifPoppedIds = new Set();
 
@@ -12530,6 +12550,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const toMark = notifItems.filter(n => !n.popped && !notifPoppedIds.has(n.id)).map(n => n.id);
       toMark.forEach(id => notifPoppedIds.add(id));
       freshOnes.forEach((n, i) => setTimeout(() => showNotifPopup(n), i * 700));
+      if(freshOnes.length) refreshBalances();
       if(toMark.length){
         fetch('/api/notifications/popped', {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: toMark}),

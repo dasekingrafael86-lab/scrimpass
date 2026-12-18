@@ -1355,7 +1355,7 @@ def round_slot_counts(conn, round_row):
 # Beendete Turniere bleiben so lange in der Turnier-Übersicht stehen.
 TOURNAMENT_LIST_KEEP = timedelta(days=10)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
-OPEN_LIST_KEEP_FINISHED = timedelta(hours=3)
+OPEN_LIST_KEEP_FINISHED = timedelta(hours=24)
 # Filter "Beendete Runden": so lange bleibt eine beendete Scrim-Runde dort sichtbar
 COMPLETED_LIST_KEEP = timedelta(hours=36)
 
@@ -3174,7 +3174,7 @@ DAY_BEFORE = 1440                    # Stufe "morgen um ..." (nur am Vortag, nur
 JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt anmelden" (eigener Schlüssel)
 REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
 # Pop-ups, die oben rechts stehen bleiben, bis sie per X geschlossen werden (oder die Runde vorbei ist).
-STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow")
+STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply")
 
 
 def replace_reminder(conn, user_id, round_id, ntype, title, body):
@@ -7523,10 +7523,13 @@ def api_matches():
     ended_at = {}
     if status_filter == "completed":
         # Beendete Scrim-Runden (keine Turniere) der letzten COMPLETED_LIST_KEEP, neueste zuerst
+        # Die ersten OPEN_LIST_KEEP_FINISHED stehen sie noch bei den offenen Runden (mit "Beendet"),
+        # erst danach wandern sie hierher und bleiben COMPLETED_LIST_KEEP.
         rows = conn.execute(
             "SELECT * FROM scrim_rounds WHERE status = 'completed' AND tournament_id IS NULL AND completed_at >= ? "
-            "ORDER BY completed_at DESC LIMIT 100",
-            ((now - COMPLETED_LIST_KEEP).strftime("%Y-%m-%d %H:%M:%S"),)).fetchall()
+            "AND completed_at < ? ORDER BY completed_at DESC LIMIT 100",
+            ((now - OPEN_LIST_KEEP_FINISHED - COMPLETED_LIST_KEEP).strftime("%Y-%m-%d %H:%M:%S"),
+             (now - OPEN_LIST_KEEP_FINISHED).strftime("%Y-%m-%d %H:%M:%S"))).fetchall()
         for row in rows:
             phases[row["id"]], ended_at[row["id"]] = round_phase(conn, row, now)
     elif status_filter == "mine":
@@ -16726,6 +16729,27 @@ def api_admin_support_list():
             "reply": r["reply"], "createdAt": r["created_at"], "repliedAt": r["replied_at"],
         })
     return jsonify({"messages": out})
+
+
+@app.route("/api/admin/support/<int:message_id>/repop", methods=["POST"])
+@admin_required
+def api_admin_support_repop(message_id):
+    """Die Glocken-Meldung zur Support-Antwort nochmal oben rechts stehen lassen
+    (bis der Spieler sie wegklickt), auch wenn sie schon einmal aufgeploppt war."""
+    conn = get_db()
+    msg = conn.execute("SELECT user_id FROM support_messages WHERE id = ?", (message_id,)).fetchone()
+    if not msg:
+        conn.close()
+        return jsonify({"error": "Nachricht nicht gefunden."}), 404
+    n = conn.execute("SELECT id FROM notifications WHERE user_id = ? AND type = 'support_reply' ORDER BY id DESC LIMIT 1",
+                     (msg["user_id"],)).fetchone()
+    if not n:
+        conn.close()
+        return jsonify({"error": "Keine Antwort-Benachrichtigung gefunden."}), 404
+    conn.execute("UPDATE notifications SET popped_at = NULL, read_at = NULL WHERE id = ?", (n["id"],))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "notificationId": n["id"]})
 
 
 @app.route("/api/admin/support/<int:message_id>", methods=["POST"])

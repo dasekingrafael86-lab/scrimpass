@@ -106,7 +106,7 @@ def test_matches_status_completed_only_lists_completed_rounds(app_module, client
     make_round(app_module, status="cancelled")
     completed_round = make_round(app_module, status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-5)), completed_round))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-25)), completed_round))
     conn.commit()
     conn.close()
     res = client.get("/api/matches?status=completed")
@@ -121,8 +121,8 @@ def test_matches_status_completed_ordered_newest_first(app_module, client):
     older = make_round(app_module, status="completed")
     newer = make_round(app_module, status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-30)), older))
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-5)), newer))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-25, minutes=-30)), older))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-25)), newer))
     conn.commit()
     conn.close()
     res = client.get("/api/matches?status=completed")
@@ -3898,7 +3898,7 @@ def test_open_list_keeps_finished_rounds_for_30_minutes_with_phase(app_module, c
     old = make_round(app_module, starts_at=iso(timedelta(hours=-4)), status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
     conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-10)), recent))
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(minutes=-185)), old))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-25)), old))
     conn.execute("INSERT INTO users (id) VALUES ('liveplayer')")
     conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'liveplayer', 'accepted', 1)", (live,))
     conn.execute("UPDATE scrim_rounds SET match_code = 'X' WHERE id = ?", (live,))
@@ -3922,7 +3922,7 @@ def test_tournament_stays_listed_until_30_minutes_after_last_game(app_module, cl
     conn.commit()
     m = {x["id"]: x for x in client.get("/api/matches").get_json()["matches"]}
     assert m[rid]["phase"] == "finished"
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE tournament_id = ?", (iso(timedelta(minutes=-181)), t["id"]))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE tournament_id = ?", (iso(timedelta(hours=-25)), t["id"]))
     conn.commit()
     conn.close()
     assert rid not in [x["id"] for x in client.get("/api/matches").get_json()["matches"]]
@@ -4671,10 +4671,10 @@ def test_full_tournament_lifecycle(app_module, client):
     assert "Nosam Turnier ausgewertet | Gesamtplatz 1 – du hast 50 Tokens gewonnen." in _titles(app_module, "p1")
     assert "Nosam Turnier ausgewertet | Gesamtplatz 4 – diesmal ohne Preisgeld." in _titles(app_module, "p4")
 
-    # --- Danach: 30 Minuten als "Beendet" in der Liste, dann nur noch unter "Meine Runden"
+    # --- Danach: 24 Std. als "Beendet" in der Liste, dann nicht mehr bei den offenen Runden
     c = card()
     assert c["phase"] == "finished" and c["endedAt"] and c["tournament"]["currentRoundId"] == ids[3]
-    _advance(app_module, 179)
+    _advance(app_module, 24 * 60 - 1)
     assert card() is not None
     _advance(app_module, 2)
     assert card() is None
@@ -9522,8 +9522,8 @@ def test_finished_rounds_filter_shows_scrims_of_the_last_36_hours(app_module, cl
     recent = make_round(app_module, starts_at=iso(timedelta(hours=-3)), status="completed")
     old = make_round(app_module, starts_at=iso(timedelta(hours=-50)), status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-2)), recent))
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-40)), old))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-26)), recent))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-61)), old))
     conn.commit(); conn.close()
     ids = [m["id"] for m in client.get("/api/matches?status=completed").get_json()["matches"]]
     assert recent in ids and old not in ids
