@@ -418,21 +418,33 @@ def _track_presence():
 
 
 ONLINE_WINDOW_SECONDS = 180      # "gerade online" = in den letzten 3 Min. auf der Seite aktiv
+# Ab 15 Min. vor Rundenstart "live": nur wer in den letzten 75 s da war (die Seite fragt alle
+# 15 s nach, ein Tab im Hintergrund etwa jede Minute) -- wer geht, fällt nach gut 1 Min. raus.
+ONLINE_LIVE_BEFORE = timedelta(minutes=15)
+ONLINE_LIVE_WINDOW_SECONDS = 75
+
+
+def round_online_live(round_row, now_dt=None):
+    """Läuft für diese offene Runde gerade die Live-Zählung (ab 15 Min. vor Start, bis sie abgeschlossen ist)?"""
+    now_dt = now_dt or datetime.now(timezone.utc)
+    return round_row["status"] == "open" and parse_iso(round_row["starts_at"]) - now_dt <= ONLINE_LIVE_BEFORE
 
 
 def round_online_counts(conn):
-    """{runden_id: anzahl} -- wie viele Angemeldete offener Runden gerade auf der Seite sind
-    (Admin: abschätzen, wie viele Spieler beim Code-Hochladen wirklich da sind)."""
-    now = time.time()
-    online = {u for u, t in list(_last_seen_users.items()) if now - t <= ONLINE_WINDOW_SECONDS}
+    """({runden_id: anzahl}, {live-runden_ids}) -- wie viele Angemeldete offener Runden gerade
+    auf der Seite sind (Admin: abschätzen, wie viele Spieler beim Code-Hochladen wirklich da sind)."""
+    now, now_dt = time.time(), datetime.now(timezone.utc)
+    seen = dict(_last_seen_users)
+    live = {r["id"] for r in conn.execute("SELECT id, status, starts_at FROM scrim_rounds WHERE status = 'open'").fetchall()
+            if round_online_live(r, now_dt)}
     out = {}
-    if not online:
-        return out
     for r in conn.execute("SELECT p.round_id, p.user_id FROM scrim_participants p JOIN scrim_rounds r ON r.id = p.round_id "
                           "WHERE r.status = 'open' AND p.status = 'accepted'").fetchall():
-        if r["user_id"] in online:
+        t = seen.get(r["user_id"])
+        window = ONLINE_LIVE_WINDOW_SECONDS if r["round_id"] in live else ONLINE_WINDOW_SECONDS
+        if t is not None and now - t <= window:
             out[r["round_id"]] = out.get(r["round_id"], 0) + 1
-    return out
+    return out, live
 
 
 def presence_counts():
@@ -15780,13 +15792,14 @@ def api_admin_matches_list():
         "SELECT round_id, COUNT(*) AS c FROM scrim_participants GROUP BY round_id").fetchall()}
     tours = {t["id"]: t for t in conn.execute("SELECT id, title, format FROM tournaments").fetchall()}
     open_tours = {t["id"] for t in conn.execute("SELECT * FROM tournaments").fetchall() if tournament_open_lobby(t)}
-    online = round_online_counts(conn)
+    online, online_live = round_online_counts(conn)
     out = {
         "matches": [
             {
                 "id": r["id"], "mode": r["mode"], "region": r["region"], "startsAt": r["starts_at"],
                 "playerCount": counts.get(r["id"], 0),
                 "onlineNow": online.get(r["id"], 0) if r["status"] == "open" else None,
+                "onlineLive": r["id"] in online_live,
                 **(dict(zip(("completeTeams", "completePlayers", "incompletePlayers"),
                             team_completeness(conn, r["id"], r["team_size"])))
                    if (r["team_size"] or 1) > 1 and r["status"] == "open" else {}),
@@ -15816,9 +15829,9 @@ def api_admin_matches_list():
 @admin_required
 def api_admin_matches_online():
     conn = get_db()
-    out = round_online_counts(conn)
+    out, live = round_online_counts(conn)
     conn.close()
-    return jsonify({"online": {str(k): v for k, v in out.items()}})
+    return jsonify({"online": {str(k): v for k, v in out.items()}, "live": sorted(live)})
 
 
 @app.route("/api/admin/matches/<int:round_id>")

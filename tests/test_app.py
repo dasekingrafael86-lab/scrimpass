@@ -9772,18 +9772,23 @@ def test_client_tokens_report_active_by_last_contact(app_module, client):
 
 
 def test_admin_round_online_counts_registered_players_seen_recently(app_module, client):
-    make_user(app_module, "onl1")
-    make_user(app_module, "onl2")
-    round_id = make_round(app_module)
+    for u in ("onl1", "onl2", "onl3"):
+        make_user(app_module, u)
+    later = make_round(app_module, starts_at=iso(timedelta(hours=2)))     # normal: 3 Min.
+    soon = make_round(app_module, starts_at=iso(timedelta(minutes=10)))   # LIVE: 75 s
     conn = sqlite3.connect(app_module.DB_PATH)
-    for u in ("onl1", "onl2"):
-        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, ?, 'accepted', 0)", (round_id, u))
+    for rid in (later, soon):
+        for u in ("onl1", "onl2", "onl3"):
+            conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, ?, 'accepted', 0)", (rid, u))
     conn.commit()
     conn.close()
     import time as _t
-    app_module._last_seen_users["onl1"] = _t.time()
-    app_module._last_seen_users["onl2"] = _t.time() - 600
+    app_module._last_seen_users["onl1"] = _t.time()           # gerade da
+    app_module._last_seen_users["onl2"] = _t.time() - 600     # weg
+    app_module._last_seen_users["onl3"] = _t.time() - 100     # vor 100 s
     login_as(client, "admin_test_user")
-    assert client.get("/api/admin/matches/online").get_json()["online"].get(str(round_id)) == 1
-    m = [m for m in client.get("/api/admin/matches").get_json()["matches"] if m["id"] == round_id][0]
-    assert m["onlineNow"] == 1
+    data = client.get("/api/admin/matches/online").get_json()
+    assert data["online"].get(str(later)) == 2 and later not in data["live"]
+    assert data["online"].get(str(soon)) == 1 and soon in data["live"]
+    m = {m["id"]: m for m in client.get("/api/admin/matches").get_json()["matches"]}
+    assert m[soon]["onlineNow"] == 1 and m[soon]["onlineLive"] is True

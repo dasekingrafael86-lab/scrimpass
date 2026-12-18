@@ -73,6 +73,15 @@
   .match-meta{font-size:12.5px; color:var(--text-faint); margin-top:3px;}
   .mx-online{font-size:11px; font-weight:700; padding:4px 10px; border-radius:20px; white-space:nowrap; flex-shrink:0;
     color:#6ee7a0; background:rgba(46,204,113,0.12); border:1px solid rgba(46,204,113,0.35);}
+  .mx-online{display:inline-flex; align-items:center; gap:5px;}
+  .mx-online-dot{width:7px; height:7px; border-radius:50%; background:currentColor; display:inline-block;}
+  .mx-online.live{border-color:rgba(46,204,113,0.7); box-shadow:0 0 0 1px rgba(46,204,113,0.25);}
+  .mx-online.live .mx-online-dot{animation:mxLive 1.2s ease-in-out infinite;}
+  .mx-online.live::after{content:"LIVE"; font-size:9px; letter-spacing:.06em; padding:1px 5px; border-radius:6px; background:rgba(46,204,113,0.25);}
+  @keyframes mxLive{0%,100%{opacity:1; transform:scale(1);} 50%{opacity:.35; transform:scale(.7);}}
+  .mx-online-delta{font-style:normal; font-weight:800; display:none;}
+  .mx-online-delta.up{display:inline; color:#4ade80;}
+  .mx-online-delta.down{display:inline; color:#ff8a8a;}
   .mx-online.zero{color:var(--text-dim); background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.08);}
   .status-pill{font-size:11px; font-weight:700; padding:4px 10px; border-radius:20px; background:var(--gold-soft); color:var(--gold);}
   .status-pill.completed{background:rgba(79,227,181,0.12); color:var(--green);}
@@ -1149,7 +1158,7 @@
               ? `<b>${m.completeTeams}</b>${m.openLobby ? '' : '/' + Math.floor(m.maxPlayers / m.teamSize)} ${m.teamSize === 3 ? 'Trios' : 'Duos'} vollständig (${m.completePlayers} Spieler)${m.incompletePlayers ? ` · <span style="color:#ffb74d;">${m.incompletePlayers} ohne Mate</span>` : ''}`
               : `<b>${m.playerCount}</b>${m.openLobby ? '' : '/' + m.maxPlayers} Spieler`} · ${m.entryFee ? m.entryFee + ' Tokens' : 'gratis'}${m.tournamentId ? '' : ` · Pool ${m.prizePool}`}${m.registrationOpensAt && new Date(m.registrationOpensAt.replace(' ', 'T') + 'Z') > now ? ` · 🔒 Anmeldung ab ${when(m.registrationOpensAt)}` : ''}</div>
           </div>
-          ${m.status === 'open' ? `<span class="mx-online ${m.onlineNow ? '' : 'zero'}" data-online-for="${m.id}" title="Angemeldete, die gerade auf der Seite sind (aktiv in den letzten 3 Min.)">● <b>${m.onlineNow || 0}</b> online</span>` : ''}
+          ${m.status === 'open' ? `<span class="mx-online ${m.onlineNow ? '' : 'zero'} ${m.onlineLive ? 'live' : ''}" data-online-for="${m.id}" title="${m.onlineLive ? 'LIVE (ab 15 Min. vor Start): Angemeldete, die gerade auf der Seite sind – alle 5 s aktualisiert, wer geht, fällt nach gut 1 Min. raus' : 'Angemeldete, die gerade auf der Seite sind (aktiv in den letzten 3 Min.)'}"><i class="mx-online-dot"></i><b>${m.onlineNow || 0}</b> online<em class="mx-online-delta"></em></span>` : ''}
           <span class="status-pill ${stateOf(m) === 'completed' ? 'completed' : ''} ${stateOf(m) === 'cancelled' ? 'cancelled' : ''} ${stateOf(m) === 'live' ? 'live' : ''}">${STATE_LABEL[stateOf(m)]}</span>
           <div class="mx-actions">
             ${m.status === 'open' ? `<button class="btn ghost small mx-keybtn ${m.matchCode ? 'ok' : ''}" data-code-toggle="${m.id}" title="${m.matchCode ? 'Schlüssel: ' + escapeHtml(m.matchCode) + ' – ändern' : 'Noch kein Schlüssel – setzen'}">🔑 ${m.matchCode ? '✓' : 'setzen'}</button>` : ''}
@@ -2347,18 +2356,36 @@
     renderRecentUsers();
   }
 
-  // "● X online" an offenen Runden alle 20 s still aktualisieren (ohne die Liste neu zu zeichnen)
+  // "● X online" an offenen Runden still aktualisieren (ohne die Liste neu zu zeichnen):
+  // normal alle 20 s, sobald eine Runde in 15 Min. startet (LIVE) alle 5 s. Änderungen
+  // erscheinen ~12 s lang als +n / −n neben der Zahl.
+  let onlineLiveMode = false, onlineLastPoll = 0;
   setInterval(async () => {
     const pills = document.querySelectorAll('[data-online-for]');
     if(!pills.length || document.hidden) return;
+    if(!onlineLiveMode && Date.now() - onlineLastPoll < 20000) return;
+    onlineLastPoll = Date.now();
     const {res, data} = await call('/api/admin/matches/online');
     if(!res.ok) return;
+    const live = new Set((data.live || []).map(String));
+    onlineLiveMode = live.size > 0;
     pills.forEach(p => {
-      const n = (data.online || {})[p.dataset.onlineFor] || 0;
-      p.querySelector('b').textContent = n;
+      const id = p.dataset.onlineFor;
+      const n = (data.online || {})[id] || 0;
+      const b = p.querySelector('b');
+      const prev = parseInt(b.textContent, 10) || 0;
+      b.textContent = n;
       p.classList.toggle('zero', !n);
+      p.classList.toggle('live', live.has(id));
+      if(n !== prev){
+        const d = p.querySelector('.mx-online-delta');
+        d.textContent = n > prev ? `+${n - prev}` : `−${prev - n}`;
+        d.className = 'mx-online-delta ' + (n > prev ? 'up' : 'down');
+        clearTimeout(d._t);
+        d._t = setTimeout(() => { d.className = 'mx-online-delta'; }, 12000);
+      }
     });
-  }, 20000);
+  }, 5000);
 
   // Live-Zahl alle 20 s still aktualisieren, solange die Übersicht offen ist
   setInterval(async () => {
