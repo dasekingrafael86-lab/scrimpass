@@ -9885,3 +9885,28 @@ def test_drop_empty_game_renumbers_and_appends_new_game(app_module, client):
     assert nos == [(ids[1], 1), (ids[2], 2), (res["added"]["id"], 3)]
     assert conn.execute("SELECT game_no FROM tournament_qualifications WHERE qualifier_id = 9960").fetchone()[0] == 1
     conn.close()
+
+
+def test_tournament_follow_up_game_announced_when_previous_game_is_over(app_module, client):
+    make_user(app_module, "nx1")
+    conn = app_module.get_db()
+    conn.execute("INSERT INTO tournaments (id, title, games, format, placement_json) VALUES (9970, 'Cup', 2, 'qualifier', '{}')")
+    g1 = conn.execute("INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size, "
+                      "tournament_id, game_no, match_code, title) VALUES ('Solo', 'EU', ?, 100, 0, 'open', 1, 9970, 1, 'A', 'Cup')",
+                      (iso(timedelta(minutes=-20)),)).lastrowid
+    g2 = conn.execute("INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size, "
+                      "tournament_id, game_no, title) VALUES ('Solo', 'EU', ?, 100, 0, 'open', 1, 9970, 2, 'Cup')",
+                      (iso(timedelta(minutes=3)),)).lastrowid
+    for g in (g1, g2):
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'nx1', 'accepted', 0)", (g,))
+    conn.commit()
+    titles = lambda: [r["title"] for r in conn.execute("SELECT title FROM notifications WHERE user_id = 'nx1' AND link = ?", (f"round:{g2}",))]
+    app_module._send_round_reminders(conn)
+    assert titles() == []                     # Spiel 1 läuft noch: keine Uhrzeit-Erinnerung für Spiel 2
+    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(0)), g1))
+    app_module._send_round_reminders(conn)
+    assert titles() == ["🎮 Cup · Spiel 2 startet gleich"]
+    conn.execute("UPDATE scrim_rounds SET match_code = 'B' WHERE id = ?", (g2,))
+    app_module._send_round_reminders(conn)
+    assert titles() == []                     # Code ist da -> Meldung erledigt
+    conn.close()

@@ -3242,6 +3242,42 @@ def send_round_reminders_if_needed(conn):
         _send_round_reminders(conn)
 
 
+NEXT_GAME_KEY = 200000               # round_reminders_sent.minutes für "Spiel N startet gleich"
+NEXT_GAME_TITLE = "startet gleich"
+
+
+def _announce_next_tournament_games(conn):
+    """Turnier-Folgespiele: Sobald das Spiel davor vorbei ist (Spielende erkannt oder
+    abgeschlossen) und noch kein Code da ist, bekommen die Angemeldeten einmal
+    "Spiel N startet gleich". Kommt der Code, verschwindet diese Meldung wieder
+    (dann gilt die Code-Meldung). Liefert True, wenn sich etwas geändert hat."""
+    changed = False
+    for r in conn.execute(
+            "SELECT g.* FROM scrim_rounds g JOIN scrim_rounds prev ON prev.tournament_id = g.tournament_id "
+            "AND prev.game_no = g.game_no - 1 WHERE g.tournament_id IS NOT NULL AND g.status = 'open' "
+            "AND g.game_no > 1 AND COALESCE(g.match_code, '') = '' "
+            "AND (prev.status = 'completed' OR prev.finished_at IS NOT NULL)").fetchall():
+        for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                              (r["id"],)).fetchall():
+            cur = conn.execute("INSERT OR IGNORE INTO round_reminders_sent (round_id, user_id, minutes) VALUES (?, ?, ?)",
+                               (r["id"], p["user_id"], NEXT_GAME_KEY))
+            if cur.rowcount:
+                replace_reminder(conn, p["user_id"], r["id"], "round_reminder",
+                                 f"🎮 {round_display_name(r)} {NEXT_GAME_TITLE}",
+                                 "Das Spiel davor ist vorbei – der Code erscheint in Kürze auf der Rundenseite.")
+                changed = True
+    # Alte Uhrzeit-Erinnerungen ("startet in 2 Min.") von Folgespielen stimmen nie -- weg damit
+    conn.execute(
+        "DELETE FROM notifications WHERE type = 'round_reminder' AND title LIKE '%startet in%' AND link IN "
+        "(SELECT 'round:' || id FROM scrim_rounds WHERE tournament_id IS NOT NULL AND game_no > 1)")
+    # Code ist da: "startet gleich" ist erledigt
+    cur = conn.execute(
+        "DELETE FROM notifications WHERE type = 'round_reminder' AND title LIKE ? AND link IN "
+        "(SELECT 'round:' || id FROM scrim_rounds WHERE tournament_id IS NOT NULL AND COALESCE(match_code, '') != '')",
+        (f"%{NEXT_GAME_TITLE}",))
+    return changed or bool(cur.rowcount)
+
+
 def _send_round_reminders(conn):
     now = datetime.now(timezone.utc)
     horizon = (now + timedelta(minutes=max(ROUND_REMINDER_MINUTES))).strftime("%Y-%m-%d %H:%M:%S")
@@ -3250,7 +3286,7 @@ def _send_round_reminders(conn):
         (horizon, now.strftime("%Y-%m-%d %H:%M:%S")),
     ).fetchall()
     thresholds = sorted(ROUND_REMINDER_MINUTES, reverse=True)
-    changed = False
+    changed = _announce_next_tournament_games(conn)
     # "Morgen um ..." gilt nur am Vortag: am Spieltag (deutsche Zeit) verschwindet sie
     for r in rounds:
         if berlin_date(parse_iso(r["starts_at"])) == berlin_date(now):
@@ -3282,9 +3318,9 @@ def _send_round_reminders(conn):
                                      "Du bist angemeldet – wir erinnern dich nochmal kurz vorher.")
                     changed = True
             continue
-        # Folgespiele eines Turniers: nur die letzte Erinnerung -- die früheren
-        # fielen mitten ins laufende Spiel davor.
-        if r["tournament_id"] and (r["game_no"] or 1) > 1 and stage != thresholds[-1]:
+        # Folgespiele eines Turniers: keine Uhrzeit-Erinnerungen -- wann sie wirklich
+        # beginnen, hängt vom Spiel davor ab (siehe _announce_next_tournament_games).
+        if r["tournament_id"] and (r["game_no"] or 1) > 1:
             continue
         shown = max(1, math.ceil(left_min))
         # Team-Runden: wer seine Teilnahme noch nicht bestätigt hat, wird daran erinnert
