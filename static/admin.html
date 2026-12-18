@@ -402,7 +402,7 @@
         </div>
         <div class="field">
           <label>ANMELDUNG AB (STD. VOR START)</label>
-          <input type="number" id="new-opens-hours" value="48" min="0" title="So viele Stunden vor dem Start kann man beitreten (0 = sofort). Verhindert, dass sich jemand gleich für alle Runden der Woche einträgt.">
+          <input type="number" id="new-opens-hours" value="48" min="0" title="So viele Stunden vor dem Start kann man beitreten (0 = sofort). Verhindert, dass sich jemand gleich für alle Runden der Woche einträgt. Gilt nur für Gratis-Runden – Runden mit Einsatz sind immer sofort offen.">
         </div>
       </div>
       <details style="margin-bottom:12px;">
@@ -701,7 +701,7 @@
       registrationClosesAt: localToUtc(document.getElementById('new-closes-at').value),
     };
     const opensH = num('new-opens-hours');
-    if(opensH > 0){
+    if(opensH > 0 && !(payload.entryFee > 0)){        // Runden mit Einsatz: immer sofort offen
       const opens = new Date(new Date(startsAt.replace(' ', 'T') + 'Z').getTime() - opensH * 3600e3);
       if(opens > new Date()) payload.registrationOpensAt = opens.toISOString().slice(0, 19).replace('T', ' ');
     }

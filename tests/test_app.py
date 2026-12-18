@@ -9792,3 +9792,13 @@ def test_admin_round_online_counts_registered_players_seen_recently(app_module, 
     assert data["online"].get(str(soon)) == 1 and soon in data["live"]
     m = {m["id"]: m for m in client.get("/api/admin/matches").get_json()["matches"]}
     assert m[soon]["onlineNow"] == 1 and m[soon]["onlineLive"] is True
+
+
+def test_paid_round_registration_always_open(app_module, client):
+    login_as(client, "admin_test_user")
+    start = iso(timedelta(days=3))
+    opens = iso(timedelta(days=2))
+    paid = client.post("/api/admin/matches", json={"startsAt": start, "entryFee": 2, "registrationOpensAt": opens}).get_json()
+    free = client.post("/api/admin/matches", json={"startsAt": start, "entryFee": 0, "registrationOpensAt": opens}).get_json()
+    assert paid["registrationOpensAt"] is None
+    assert free["registrationOpensAt"] == opens

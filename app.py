@@ -2648,6 +2648,9 @@ def init_db():
         conn.execute("ALTER TABLE scrim_rounds ADD COLUMN registration_opens_at TEXT")
     except sqlite3.OperationalError:
         pass
+    # Runden mit Einsatz (Tokens) sind immer sofort offen -- nur Gratis-Runden öffnen erst 48 Std. vorher.
+    conn.execute("UPDATE scrim_rounds SET registration_opens_at = NULL WHERE status = 'open' AND entry_fee > 0 "
+                 "AND registration_opens_at IS NOT NULL")
     # Ausgewertete Replays mit bekannter Session werden (klein, als JSON) aufgehoben:
     # stellt sich später eine andere Lobby als die Hauptlobby heraus, werden ihre
     # Replays nachträglich angewendet, statt verloren zu sein.
@@ -14507,6 +14510,8 @@ def api_admin_matches_create():
     if parse_iso(starts_at) <= datetime.now(timezone.utc):
         return jsonify({"error": "Die Startzeit liegt in der Vergangenheit – bitte eine Zeit in der Zukunft wählen."}), 400
 
+    if entry_fee > 0:
+        tour["registration_opens_at"] = None     # Runden mit Einsatz: Anmeldung immer sofort offen
     conn = get_db()
     cur = conn.execute(
         "INSERT INTO scrim_rounds (mode, region, starts_at, max_players, min_players, entry_fee, team_size, "
@@ -14976,6 +14981,8 @@ def api_admin_matches_edit(round_id):
         tour["registration_opens_at"] = shifted_closes(
             registration_opens_at(r), parse_iso(r["starts_at"]), parse_iso(starts_at),
             tour["registration_opens_at"], "registrationOpensAt" in data)
+    if entry_fee > 0:
+        tour["registration_opens_at"] = None     # Runden mit Einsatz: Anmeldung immer sofort offen
     invite_token = r["invite_token"] or (secrets.token_urlsafe(9) if tour["reserved_slots"] else None)
     conn.execute(
         "UPDATE scrim_rounds SET starts_at = ?, mode = ?, region = ?, team_size = ?, max_players = ?, "
