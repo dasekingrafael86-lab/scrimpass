@@ -1865,7 +1865,10 @@ window.SP_I18N_EN = {
 "🏆 GRATISRUNDEN": "🏆 FREE GAMES",
 "Deine Platzierung fehlt? Sie wird automatisch nachgetragen.": "Your placement is missing? It will be added automatically.",
 "Damit sie künftig sofort drinsteht:": "To have it show up right away next time:",
-"SP-Client herunterladen": "Download the SP-Client"
+"SP-Client herunterladen": "Download the SP-Client",
+"Die Runde läuft gerade. Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.": "The round is running. Placements show up here about 30 minutes after the start – around {s}.",
+"Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.": "Placements show up here about 30 minutes after the start – around {s}.",
+"Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn.": "Placements show up about 30 minutes after the game starts."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

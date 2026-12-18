@@ -7209,7 +7209,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if((g.status !== 'completed' && !live) || !lb.length){
         box.innerHTML = note + `<div class="qx-empty"><span>${pending ? '⏳' : g.status === 'completed' ? '🏁' : '⏱️'}</span>
           <b>${pending ? t('Platzierungen folgen in Kürze') : g.status === 'completed' ? t('Keine Platzierungen erfasst') : t('Leaderboard folgt nach dem Spiel')}</b>
-          <small>${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
+          <small>${g.status !== 'completed' && !pending ? t('Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn.') + ' ' : ''}${t('Die Top {n} kommen direkt ins Finale – Qualifizierte spielen die restlichen Spiele nicht mehr, dann rückt der Nächste nach.', {n: q})}</small></div>`;
         return;
       }
       const rows = buildBoardRows(lb, {isTeam, me, qualUsers, earlierUsers});
@@ -7869,7 +7869,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
 
     const lbWrap = document.getElementById('matchdetail-leaderboard-wrap');
     if(m.status !== 'completed'){
-      let autoNote = 'Das Leaderboard wird automatisch angezeigt, sobald die Runde ausgewertet ist.';
+      // Ungefähr 30 Min. nach dem Start (bzw. nach dem Code, falls der später kam) stehen die Platzierungen da
+      const base = [m.startsAt, m.matchCodeAt].filter(Boolean).map(x => new Date(x.replace(' ', 'T') + 'Z')).sort((a, b) => b - a)[0];
+      const etaLabel = base ? new Date(base.getTime() + 30 * 60000).toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : null;
+      let autoNote = etaLabel
+        ? (m.hasStarted ? t('Die Runde läuft gerade. Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.', {s: etaLabel})
+                        : t('Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.', {s: etaLabel}))
+        : 'Das Leaderboard wird automatisch angezeigt, sobald die Runde ausgewertet ist.';
       if(m.autoCompleteAt){
         const acDate = new Date(m.autoCompleteAt.replace(' ', 'T') + 'Z');
         const acLabel = acDate.toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX;
