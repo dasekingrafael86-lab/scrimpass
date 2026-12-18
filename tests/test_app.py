@@ -9802,3 +9802,29 @@ def test_paid_round_registration_always_open(app_module, client):
     free = client.post("/api/admin/matches", json={"startsAt": start, "entryFee": 0, "registrationOpensAt": opens}).get_json()
     assert paid["registrationOpensAt"] is None
     assert free["registrationOpensAt"] == opens
+
+
+def test_qualifier_adjust_drops_unstarted_games_and_sets_top_n(app_module, client):
+    conn = app_module.get_db()
+    conn.execute("INSERT INTO tournaments (id, title, games, format, qualify_per_game, placement_json) "
+                 "VALUES (9950, 'Q', 4, 'qualifier', 2, '{}')")
+    ids = []
+    for no, status, code in ((1, 'completed', '1111'), (2, 'open', '2222'), (3, 'open', None), (4, 'open', None)):
+        ids.append(conn.execute(
+            "INSERT INTO scrim_rounds (mode, region, starts_at, max_players, entry_fee, status, team_size, "
+            "tournament_id, game_no, match_code) VALUES ('Duo', 'EU', ?, 100, 0, ?, 2, 9950, ?, ?)",
+            (iso(timedelta(minutes=no * 35)), status, no, code)).lastrowid)
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    # Spiel mit Code darf nicht gestrichen werden
+    assert client.post("/api/admin/tournaments/9950/qualifier-adjust", json={"games": 1}).status_code == 400
+    res = client.post("/api/admin/tournaments/9950/qualifier-adjust", json={"games": 3, "qualifyPerGame": 3}).get_json()
+    assert res["dropped"] == [ids[3]]
+    conn = app_module.get_db()
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = 9950").fetchone()
+    assert trow["games"] == 3
+    assert app_module.qualify_count(trow, 1) == 2      # schon gewertet: bleibt
+    assert app_module.qualify_count(trow, 2) == 3 and app_module.qualify_count(trow, 3) == 3
+    assert conn.execute("SELECT COUNT(*) FROM scrim_rounds WHERE tournament_id = 9950").fetchone()[0] == 3
+    conn.close()

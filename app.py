@@ -13777,6 +13777,59 @@ def api_admin_finalists_in_lobby(tid):
         conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/qualifier-adjust", methods=["POST"])
+@admin_required
+def api_admin_qualifier_adjust(tid):
+    """Laufenden Qualifier kürzen/anpassen: {"games": N} streicht alle noch nicht begonnenen
+    Spiele nach Spiel N (ohne Code, offen), {"qualifyPerGame": n} ändert die Zahl der
+    Qualifizierten für die NOCH NICHT gewerteten Spiele -- schon gewertete Spiele behalten
+    ihre Zahl (wird als Ausnahme festgeschrieben), Qualifikationen bleiben unangetastet."""
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tid,)).fetchone()
+    if not trow or tournament_format(trow) != "qualifier":
+        conn.close()
+        return jsonify({"error": "Kein Qualifier."}), 400
+    games = tournament_games(conn, tid)
+    out = {"dropped": []}
+    try:
+        keep = int(data["games"]) if data.get("games") not in (None, "") else None
+        per_game = int(data["qualifyPerGame"]) if data.get("qualifyPerGame") not in (None, "") else None
+    except (TypeError, ValueError):
+        conn.close()
+        return jsonify({"error": "Ungültige Zahl."}), 400
+    if keep is not None:
+        drop = [g for g in games if (g["game_no"] or 1) > keep]
+        if keep < 1 or any(g["status"] != "open" or g["match_code"] for g in drop):
+            conn.close()
+            return jsonify({"error": "Nur Spiele ohne Code, die noch nicht begonnen haben, lassen sich streichen."}), 400
+        for g in drop:
+            gid = g["id"]
+            for table in ("scrim_participants", "manual_replay_uploads", "round_problem_reports",
+                          "round_eliminations", "round_reminders_sent", "cancelled_entries"):
+                conn.execute(f"DELETE FROM {table} WHERE round_id = ?", (gid,))
+            conn.execute("DELETE FROM notifications WHERE link = ?", (f"round:{gid}",))
+            conn.execute("DELETE FROM scrim_rounds WHERE id = ?", (gid,))
+            out["dropped"].append(gid)
+        conn.execute("UPDATE tournaments SET games = ? WHERE id = ?", (keep, tid))
+    if per_game is not None:
+        if not (1 <= per_game <= 20):
+            conn.close()
+            return jsonify({"error": "Qualifizierte pro Spiel: 1–20."}), 400
+        overrides = qualify_overrides(trow)
+        for g in games:
+            if g["status"] == "completed":
+                overrides.setdefault(g["game_no"] or 1, qualify_count(trow, g["game_no"]))
+        overrides = {k: v for k, v in overrides.items() if v != per_game}
+        conn.execute("UPDATE tournaments SET qualify_per_game = ?, qualify_overrides = ? WHERE id = ?",
+                     (per_game, json.dumps({str(k): v for k, v in overrides.items()}) if overrides else None, tid))
+        out["qualifyPerGame"] = per_game
+        out["overrides"] = overrides
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, **out})
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
