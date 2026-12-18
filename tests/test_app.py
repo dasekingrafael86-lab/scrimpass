@@ -8084,10 +8084,11 @@ def test_duo_mate_already_signed_up_alone_switches_into_the_inviting_team(app_mo
     # Ben hatte seinerseits schon Cem eingeladen
     assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "cem"}).status_code == 200
     login_as(client, "anna")
-    assert client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"}).status_code == 200
-    login_as(client, "ben")
-    res = client.post(f"/api/matches/{rid}/team-invites/{_invite_id(app_module, 'ben')}/accept")
-    assert res.status_code == 200 and res.get_json()["switched"] is True
+    # Ben ist schon allein angemeldet: er landet sofort in Annas Team, ohne extra Annehmen
+    res = client.post(f"/api/matches/{rid}/team-invite", json={"userId": "ben"})
+    assert res.status_code == 200 and res.get_json()["autoJoined"] is True
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='ben' AND type='match_joined'")["c"] == 1
+    assert db_one(app_module, "SELECT status FROM round_team_invites WHERE invitee_id='ben'")["status"] == "accepted"
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 2
     assert db_one(app_module, "SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 1
     # Bens alte Einladung an Cem ist mit seinem Einzel-Team verfallen
@@ -9910,3 +9911,23 @@ def test_tournament_follow_up_game_announced_when_previous_game_is_over(app_modu
     app_module._send_round_reminders(conn)
     assert titles() == []                     # Code ist da -> Meldung erledigt
     conn.close()
+
+
+def test_admin_stuck_invites_joins_solo_registered_invitees(app_module, client):
+    rid = _solo_into_duo(app_module, client, ["sti1", "sti2"])
+    for u in ("sti1", "sti2"):
+        login_as(client, u)
+        assert client.post(f"/api/matches/{rid}/join", json={}).status_code == 200
+    # Alte Lage: Einladung hängt, obwohl sti2 schon allein angemeldet ist
+    team1 = db_one(app_module, "SELECT team_id FROM scrim_participants WHERE round_id=? AND user_id='sti1'", rid)["team_id"]
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO round_team_invites (round_id, team_id, inviter_id, invitee_id, created_at) VALUES (?, ?, 'sti1', 'sti2', ?)",
+                 (rid, team1, iso(timedelta(0))))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    lst = client.get("/api/admin/stuck-invites").get_json()["invites"]
+    assert [(i["roundId"]) for i in lst] == [rid]
+    res = client.post("/api/admin/stuck-invites").get_json()
+    assert len(res["joined"]) == 1 and res["failed"] == []
+    assert db_one(app_module, "SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 1
+    assert client.get("/api/admin/stuck-invites").get_json()["invites"] == []

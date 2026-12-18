@@ -1867,6 +1867,10 @@ window.SP_I18N_EN_PATTERNS = (function () {
   var T = function (s) { return window.SP_I18N_T ? window.SP_I18N_T(s) : s; };
   return [
     // Benachrichtigungen vom Server
+    [/^(.+) war schon angemeldet und ist jetzt in deinem Team\.$/, '$1 was already registered and is now on your team.'],
+    [/^(.+): du spielst jetzt mit (.+)$/, function (_, r, n) { return T(r) + ': you are now playing with ' + n; }],
+    [/^(.+) hat dich in sein Team geholt – ihr seid zusammen angemeldet\.$/, '$1 added you to their team – you are registered together.'],
+    [/^(.+) ist jetzt in eurem Team – ihr seid zusammen angemeldet\.$/, '$1 is now on your team – you are registered together.'],
     [/^Danke! Wir kümmern uns um „(.+)“\.$/, 'Thanks! We\'re taking care of "$1".'],
     [/^Danke! Bei „(.+)“ haben wir keinen Verstoß gefunden\.$/, 'Thanks! We found no violation by "$1".'],
     [/^„(.+)“ wurde entfernt – trag dein richtiges Epic-Konto ein\.$/, '"$1" was removed – enter your correct Epic account.'],

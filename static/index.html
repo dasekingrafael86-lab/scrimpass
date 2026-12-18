@@ -6843,7 +6843,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           refreshMatchDetail();
           return null;
         }
-        if(okMsg) toast(okMsg, 4500);
+        if(data.message) toast(t(data.message), 5500);
+        else if(okMsg) toast(okMsg, 4500);
         Object.keys(qGameCache).forEach(k => delete qGameCache[k]);
         refreshMatchDetail();
         if(typeof loadMatches === 'function') loadMatches();

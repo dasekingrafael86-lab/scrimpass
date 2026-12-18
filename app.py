@@ -8506,14 +8506,149 @@ def api_round_team_invite(round_id):
             final_trow = tournament_row(conn, first)
             if final_trow is not None and already_qualified_for_final(conn, final_trow, [target["id"]]):
                 return jsonify({"error": f"{target['username']} ist schon fürs Finale qualifiziert."}), 400
-            conn.execute("INSERT INTO round_team_invites (round_id, team_id, inviter_id, invitee_id, created_at) "
-                         "VALUES (?, ?, ?, ?, ?)", (first["id"], team["id"], user_id, target["id"], now_iso()))
+            inv_id = conn.execute("INSERT INTO round_team_invites (round_id, team_id, inviter_id, invitee_id, created_at) "
+                                  "VALUES (?, ?, ?, ?, ?)", (first["id"], team["id"], user_id, target["id"], now_iso())).lastrowid
+            if other_team is not None and len(other_members) == 1:
+                # Schon allein (ohne Mate) für diese Runde angemeldet: gleich ins Team holen --
+                # er wollte ja ohnehin mitspielen, eine extra Bestätigung würde nur hängen bleiben.
+                inv = conn.execute("SELECT * FROM round_team_invites WHERE id = ?", (inv_id,)).fetchone()
+                payload, status = accept_round_invite(conn, inv, target["id"], auto=True)
+                if status == 200:
+                    return jsonify({"ok": True, "autoJoined": True,
+                                    "message": f"{target['username']} war schon angemeldet und ist jetzt in deinem Team."})
+                conn.rollback()
+                conn.execute("INSERT INTO round_team_invites (round_id, team_id, inviter_id, invitee_id, created_at) "
+                             "VALUES (?, ?, ?, ?, ?)", (first["id"], team["id"], user_id, target["id"], now_iso()))
             inviter = get_or_create_username(conn, user_id) or "Ein Spieler"
             create_notification(
                 conn, target["id"], "round_invite", f"Einladung: {round_display_name(first, with_game=False)}",
                 f"{inviter} will mit dir spielen – nimm die Einladung in der Runde an.", link=f"round:{first['id']}")
             conn.commit()
             return jsonify({"ok": True})
+        finally:
+            conn.close()
+
+
+def accept_round_invite(conn, inv, user_id, auto=False):
+    """Einladung inv für user_id annehmen (auch automatisch, wenn er allein angemeldet ist).
+    Liefert (antwort_dict, http_status). Committet bei Erfolg, rollt bei Fehler nicht zurück
+    (der Aufrufer entscheidet)."""
+    first = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (inv["round_id"],)).fetchone()
+    err = round_team_change_error(conn, first, adding=True)
+    if err:
+        return {"error": err, "code": "round_started"}, 400
+    if not has_epic_linked(conn, user_id):
+        return {"error": "Verknüpfe zuerst deinen Epic Games Account (Profil → Verbindungen) – dann "
+                                 "kannst du die Einladung annehmen.", "code": "epic_not_linked"}, 400
+    final_trow = tournament_row(conn, first)
+    if final_trow is not None and already_qualified_for_final(conn, final_trow, [user_id]):
+        return {"error": "Du bist schon fürs Finale qualifiziert.", "code": "already_qualified"}, 400
+    team = conn.execute("SELECT * FROM teams WHERE id = ?", (inv["team_id"],)).fetchone()
+    members = [r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?",
+        (first["id"], inv["team_id"])).fetchall()]
+    if not team or not members:
+        conn.execute("UPDATE round_team_invites SET status = 'cancelled', decided_at = ? WHERE id = ?",
+                     (now_iso(), inv["id"]))
+        conn.commit()
+        return {"error": "Dieses Team ist nicht mehr angemeldet."}, 400
+    if len(members) >= (first["team_size"] or 2):
+        return {"error": "Das Team ist inzwischen voll."}, 400
+    completing = len(members) + 1 >= (first["team_size"] or 2)
+    cap_err = team_round_capacity_error(conn, first, (first["team_size"] or 2) if completing else 0)
+    if cap_err:
+        return {"error": cap_err, "code": "round_full"}, 400
+    own_team, own_members = round_team_of(conn, first["id"], user_id)
+    switched = False
+    if own_team is not None or conn.execute(
+            "SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ?", (first["id"], user_id)).fetchone():
+        if len(own_members) > 1:
+            return {"error": "Du bist schon mit einem Team angemeldet – verlasse es zuerst, um zu wechseln.",
+                            "code": "in_other_team"}, 400
+        # Allein angemeldet: wechselt ins neue Team (eigene Anmeldung + Einladungen fallen weg)
+        remove_from_round_team(conn, first, user_id, notify=False)
+        switched = True
+    entry_source = pay_entry(conn, user_id, first["entry_fee"], first["id"])
+    if (first["entry_fee"] or 0) > 0 and entry_source is None:
+        conn.rollback()
+        return {"error": f"Nicht genug Tokens ({first['entry_fee']} benötigt).",
+                        "code": "not_enough_tokens"}, 400
+    conn.execute(
+        "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
+        "VALUES (?, ?, 1, ?, 'accepted', ?, 0)", (first["id"], user_id, inv["team_id"], entry_source))
+    conn.execute("INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)", (inv["team_id"], user_id))
+    conn.execute("UPDATE round_team_invites SET status = 'accepted', decided_at = ? WHERE id = ?",
+                 (now_iso(), inv["id"]))
+    # Andere offene Einladungen an mich in dieser Runde erledigen sich.
+    conn.execute("UPDATE round_team_invites SET status = 'cancelled', decided_at = ? WHERE round_id = ? "
+                 "AND invitee_id = ? AND status = 'pending'", (now_iso(), first["id"], user_id))
+    if len(members) + 1 >= (first["team_size"] or 2):
+        cancel_team_invites(conn, inv["team_id"])
+    rename_round_team(conn, inv["team_id"])
+    mirror_tournament_entry(conn, first)
+    close_full_team_round(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (first["id"],)).fetchone())
+    name = get_or_create_username(conn, user_id) or "Dein Mate"
+    rname = round_display_name(first, with_game=False)
+    if auto:
+        # Er war schon allein angemeldet: direkt ins Team geholt, ohne extra Bestätigung.
+        inviter = get_or_create_username(conn, inv["inviter_id"]) or "Dein Mate"
+        create_notification(conn, user_id, "match_joined", f"{rname}: du spielst jetzt mit {inviter}",
+                            f"{inviter} hat dich in sein Team geholt – ihr seid zusammen angemeldet.",
+                            link=f"round:{first['id']}")
+    for uid in members:
+        if auto and uid == inv["inviter_id"]:
+            continue
+        create_notification(conn, uid, "match_joined", f"{rname}: {name} ist dabei",
+                            f"{name} ist jetzt in eurem Team – ihr seid zusammen angemeldet." if auto
+                            else f"{name} hat deine Einladung angenommen – ihr seid zusammen angemeldet.",
+                            link=f"round:{first['id']}")
+    conn.commit()
+    return {"ok": True, "switched": switched}, 200
+
+
+def stuck_round_invites(conn):
+    """Offene Einladungen in offenen Runden, bei denen der Eingeladene schon ALLEIN angemeldet
+    ist und im Team des Einladenden noch Platz ist -- solche Paare hängen sonst getrennt fest."""
+    out = []
+    for inv in conn.execute(
+            "SELECT i.*, r.team_size FROM round_team_invites i JOIN scrim_rounds r ON r.id = i.round_id "
+            "WHERE i.status = 'pending' AND r.status = 'open' ORDER BY i.created_at").fetchall():
+        own_team, own_members = round_team_of(conn, inv["round_id"], inv["invitee_id"])
+        if own_team is None or len(own_members) != 1:
+            continue
+        members = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND team_id = ?",
+                               (inv["round_id"], inv["team_id"])).fetchone()["c"]
+        if not members or members >= (inv["team_size"] or 2):
+            continue
+        out.append(inv)
+    return out
+
+
+@app.route("/api/admin/stuck-invites", methods=["GET", "POST"])
+@admin_required
+def api_admin_stuck_invites():
+    """GET: hängende Einladungen auflisten. POST: alle zusammenführen (wie ein Annehmen)."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            rows = stuck_round_invites(conn)
+            name = lambda uid: get_or_create_username(conn, uid) or uid
+            listed = [{"inviteId": i["id"], "roundId": i["round_id"], "from": name(i["inviter_id"]),
+                       "to": name(i["invitee_id"]), "at": i["created_at"]} for i in rows]
+            if request.method == "GET":
+                return jsonify({"invites": listed})
+            done, failed = [], []
+            for inv, info in zip(rows, listed):
+                fresh = conn.execute("SELECT * FROM round_team_invites WHERE id = ?", (inv["id"],)).fetchone()
+                if not fresh or fresh["status"] != "pending":
+                    continue
+                payload, status = accept_round_invite(conn, fresh, fresh["invitee_id"], auto=True)
+                if status == 200:
+                    done.append(info)
+                else:
+                    conn.rollback()
+                    failed.append({**info, "error": payload.get("error")})
+            return jsonify({"joined": done, "failed": failed})
         finally:
             conn.close()
 
@@ -8552,67 +8687,10 @@ def api_round_team_invite_answer(round_id, invite_id, action):
                                     link=f"round:{first['id']}")
                 conn.commit()
                 return jsonify({"ok": True})
-            # --- annehmen ---
-            err = round_team_change_error(conn, first, adding=True)
-            if err:
-                return jsonify({"error": err, "code": "round_started"}), 400
-            if not has_epic_linked(conn, user_id):
-                return jsonify({"error": "Verknüpfe zuerst deinen Epic Games Account (Profil → Verbindungen) – dann "
-                                         "kannst du die Einladung annehmen.", "code": "epic_not_linked"}), 400
-            final_trow = tournament_row(conn, first)
-            if final_trow is not None and already_qualified_for_final(conn, final_trow, [user_id]):
-                return jsonify({"error": "Du bist schon fürs Finale qualifiziert.", "code": "already_qualified"}), 400
-            team = conn.execute("SELECT * FROM teams WHERE id = ?", (inv["team_id"],)).fetchone()
-            members = [r["user_id"] for r in conn.execute(
-                "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?",
-                (first["id"], inv["team_id"])).fetchall()]
-            if not team or not members:
-                conn.execute("UPDATE round_team_invites SET status = 'cancelled', decided_at = ? WHERE id = ?",
-                             (now_iso(), invite_id))
-                conn.commit()
-                return jsonify({"error": "Dieses Team ist nicht mehr angemeldet."}), 400
-            if len(members) >= (first["team_size"] or 2):
-                return jsonify({"error": "Das Team ist inzwischen voll."}), 400
-            completing = len(members) + 1 >= (first["team_size"] or 2)
-            cap_err = team_round_capacity_error(conn, first, (first["team_size"] or 2) if completing else 0)
-            if cap_err:
-                return jsonify({"error": cap_err, "code": "round_full"}), 400
-            own_team, own_members = round_team_of(conn, first["id"], user_id)
-            switched = False
-            if own_team is not None or conn.execute(
-                    "SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ?", (first["id"], user_id)).fetchone():
-                if len(own_members) > 1:
-                    return jsonify({"error": "Du bist schon mit einem Team angemeldet – verlasse es zuerst, um zu wechseln.",
-                                    "code": "in_other_team"}), 400
-                # Allein angemeldet: wechselt ins neue Team (eigene Anmeldung + Einladungen fallen weg)
-                remove_from_round_team(conn, first, user_id, notify=False)
-                switched = True
-            entry_source = pay_entry(conn, user_id, first["entry_fee"], first["id"])
-            if (first["entry_fee"] or 0) > 0 and entry_source is None:
+            payload, status = accept_round_invite(conn, inv, user_id)
+            if status != 200:
                 conn.rollback()
-                return jsonify({"error": f"Nicht genug Tokens ({first['entry_fee']} benötigt).",
-                                "code": "not_enough_tokens"}), 400
-            conn.execute(
-                "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
-                "VALUES (?, ?, 1, ?, 'accepted', ?, 0)", (first["id"], user_id, inv["team_id"], entry_source))
-            conn.execute("INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)", (inv["team_id"], user_id))
-            conn.execute("UPDATE round_team_invites SET status = 'accepted', decided_at = ? WHERE id = ?",
-                         (now_iso(), invite_id))
-            # Andere offene Einladungen an mich in dieser Runde erledigen sich.
-            conn.execute("UPDATE round_team_invites SET status = 'cancelled', decided_at = ? WHERE round_id = ? "
-                         "AND invitee_id = ? AND status = 'pending'", (now_iso(), first["id"], user_id))
-            if len(members) + 1 >= (first["team_size"] or 2):
-                cancel_team_invites(conn, inv["team_id"])
-            rename_round_team(conn, inv["team_id"])
-            mirror_tournament_entry(conn, first)
-            close_full_team_round(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (first["id"],)).fetchone())
-            name = get_or_create_username(conn, user_id) or "Dein Mate"
-            for uid in members:
-                create_notification(conn, uid, "match_joined", f"{round_display_name(first, with_game=False)}: {name} ist dabei",
-                                    f"{name} hat deine Einladung angenommen – ihr seid zusammen angemeldet.",
-                                    link=f"round:{first['id']}")
-            conn.commit()
-            return jsonify({"ok": True, "switched": switched})
+            return jsonify(payload), status
         finally:
             conn.close()
 
