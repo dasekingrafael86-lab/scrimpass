@@ -7263,7 +7263,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="elim-drawer-label">${t('Spiele')}</div>
       ${gs.map(({g, x}) => `<div class="lbd-member"><div class="lbd-member-head">
           <b>${t('Spiel {n}', {n: g.gameNo})}</b>
-          <span>${x && x.placement ? (PLACE_MEDALS[x.placement] || '') + ' ' + t('{n}. Platz', {n: x.placement}) : x && x.kills ? t('Keine Platzierung') : '–'}${x ? ' · ' + (x.kills === 1 ? t('1 Kill') : t('{n} Kills', {n: x.kills || 0})) + ' · ' + t('{n} Punkte', {n: x.points || 0}) : ''}</span>
+          <span>${x && x.dq ? `<b style="color:#ff6b6b;">❌ ${t('Runde ungültig')}</b> · ${escapeHtml(t(x.dq))}`
+            : (x && x.placement ? (PLACE_MEDALS[x.placement] || '') + ' ' + t('{n}. Platz', {n: x.placement}) : x && x.kills ? t('Keine Platzierung') : '–')
+              + (x ? ' · ' + (x.kills === 1 ? t('1 Kill') : t('{n} Kills', {n: x.kills || 0})) + ' · ' + t('{n} Punkte', {n: x.points || 0}) : '')}</span>
         </div></div>`).join('')}
       <div class="elim-drawer-label">${(r.members || []).length > 1 ? t('Spieler') : t('Details')}</div>
       ${(r.members || []).map(m => `<div class="lbd-member"><div class="lbd-member-head"><b>${escapeHtml(m.username || '')}${m.epicName && m.epicName !== m.username ? ` <small style="opacity:.6; font-weight:500;">@${escapeHtml(m.epicName)}</small>` : ''}</b></div></div>`).join('')}`;

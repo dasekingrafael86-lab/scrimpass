@@ -812,10 +812,12 @@ def tournament_standings(conn, trow):
             entry["members"][p["user_id"]] = p["username"]
             entry["banned"] = entry["banned"] or bool(p["banned"])
             placement, _src = resolve(p)
-            slot = per_game.setdefault(key, {"placement": None, "kills": 0})
+            slot = per_game.setdefault(key, {"placement": None, "kills": 0, "dq": None})
             if placement is not None and (slot["placement"] is None or placement < slot["placement"]):
                 slot["placement"] = placement
             dq = "dq_reason" in p.keys() and p["dq_reason"]
+            if dq:
+                slot["dq"] = dq
             if not p["epic_mismatch"] and not dq:      # Kills hängen an der verknüpften Epic-ID
                 slot["kills"] += kills.get(epic.get(p["user_id"], ""), 0)
         for key, slot in per_game.items():
@@ -823,6 +825,8 @@ def tournament_standings(conn, trow):
             placement, k = slot["placement"], slot["kills"]
             pts = (placement_pts.get(placement, 0) * factors.get(g["game_no"] or 1, 1) if placement else 0) + kill_pts * k
             entry["games"][g["game_no"]] = {"placement": placement, "kills": k, "points": pts}
+            if slot.get("dq"):
+                entry["games"][g["game_no"]]["dq"] = slot["dq"]
             entry["total"] += pts
             entry["kills"] += k
             if placement == 1:
