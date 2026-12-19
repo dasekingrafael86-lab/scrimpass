@@ -14241,6 +14241,36 @@ def api_admin_unknown_accounts(round_id):
         conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/elimination-places")
+@admin_required
+def api_admin_elimination_places(round_id):
+    """Platzierung im Spiel aus der Reihenfolge der Eliminierungen (wer zuerst rausfliegt, wird
+    Letzter; wer nie eliminiert wird, gewinnt) -- mit dem ScrimPass-Konto, falls bekannt."""
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT replay_total_players FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        els = conn.execute("SELECT eliminated_epic_id AS v, eliminator_epic_id AS k, time_ms FROM round_eliminations "
+                           "WHERE round_id = ? ORDER BY time_ms, id", (round_id,)).fetchall()
+        total = max((r["replay_total_players"] or 0) if r else 0, len({e["v"].lower() for e in els}) + 1)
+        users = {(x["epic_account_id"] or "").lower(): x["username"] for x in conn.execute(
+            "SELECT ec.epic_account_id, u.username FROM epic_connections ec JOIN users u ON u.id = ec.user_id "
+            "WHERE ec.epic_account_id IS NOT NULL").fetchall()}
+        out, seen = [], set()
+        for i, e in enumerate(els):
+            v = e["v"].lower()
+            if v in seen:
+                continue
+            seen.add(v)
+            out.append({"epicId": v, "place": total - len(seen) + 1, "timeMs": e["time_ms"], "user": users.get(v)})
+        alive = {e["k"].lower() for e in els if e["k"]} - seen
+        for a in alive:
+            out.append({"epicId": a, "place": 1, "timeMs": None, "user": users.get(a)})
+        out.sort(key=lambda x: x["place"])
+        return jsonify({"total": total, "places": out})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/coverage")
 @admin_required
 def api_admin_match_coverage(round_id):
