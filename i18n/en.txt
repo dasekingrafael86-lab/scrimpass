@@ -2025,3 +2025,5 @@ Tageswertung {d}: die Punkte aus Spiel {a}–{b} zusammengezählt · Preisgeld g
 auszahlbare Credits ||| withdrawable credits
 Die Gewinne sind auszahlbare Credits (1 Credit = 1 €) – du kannst sie dir auszahlen lassen. ||| Winnings are withdrawable credits (1 credit = €1) – you can cash them out.
 Platzierungspunkte ×{n} ||| Placement points ×{n}
+Beendet aufgrund zu wenig Spieler. ||| Ended due to too few players.
+Abgesagt ||| Cancelled

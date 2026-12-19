@@ -10016,3 +10016,22 @@ def test_point_factors_double_placement_points_of_chosen_games(app_module, clien
     conn.close()
     p1 = next(r for r in rows if r["userId"] == "p1")
     assert p1["games"][1]["points"] == pts[1] and p1["games"][2]["points"] == 2 * pts[1]
+
+
+def test_cancelled_round_with_players_stays_24h_then_moves_to_finished(app_module, client):
+    rid = make_round(app_module, entry_fee=0)
+    make_user(app_module, "c1")
+    link_epic(app_module, "c1", _epic("c1"))
+    login_as(client, "c1")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200, client.post(f"/api/matches/{rid}/join").get_json()
+    _admin_cancel(app_module, rid, "Beendet aufgrund zu wenig Spieler.")
+    login_as(client, "c1")
+    m = next(x for x in client.get("/api/matches").get_json()["matches"] if x["id"] == rid)
+    assert m["phase"] == "cancelled" and m["cancelReason"] == "Beendet aufgrund zu wenig Spieler." and m["playerCount"] == 1
+    assert rid not in [x["id"] for x in client.get("/api/matches?status=completed").get_json()["matches"]]
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET cancelled_at = ? WHERE id = ?", (iso(timedelta(hours=-25)), rid))
+    conn.commit()
+    conn.close()
+    assert rid not in [x["id"] for x in client.get("/api/matches").get_json()["matches"]]
+    assert rid in [x["id"] for x in client.get("/api/matches?status=completed").get_json()["matches"]]

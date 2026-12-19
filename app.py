@@ -1592,6 +1592,10 @@ def has_round_invite(round_row):
 def shown_player_count(conn, round_row):
     """Angezeigte Spielerzahl: bei Duo/Trio nur Spieler in vollständigen Teams -- wer noch ohne
     Mate dasteht, belegt keinen Platz und spielt so auch nicht mit."""
+    if round_row["status"] == "cancelled":
+        # abgesagt: die Anmeldungen stehen nur noch in cancelled_entries
+        return conn.execute("SELECT COUNT(*) AS c FROM cancelled_entries WHERE round_id = ?",
+                            (round_row["id"],)).fetchone()["c"]
     if (round_row["team_size"] or 1) > 1:
         return team_completeness(conn, round_row["id"], round_row["team_size"])[1]
     return conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?",
@@ -2495,6 +2499,10 @@ def init_db():
         "ALTER TABLE users ADD COLUMN plan_credits INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
+        "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
+        # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
+        "UPDATE scrim_rounds SET cancel_reason = 'Beendet aufgrund zu wenig Spieler.' "
+        "WHERE id = 61 AND status = 'cancelled' AND cancel_reason IS NULL",
         # Womit die Teilnahmegebühr bezahlt wurde: 'plan' | 'credits' | 'welcome'
         # (NULL = Free-Join bzw. Altbestand).
         "ALTER TABLE scrim_participants ADD COLUMN entry_source TEXT",
@@ -3824,8 +3832,8 @@ def cancel_round(conn, round_row, reason=None, notify=True, whole_tournament=Fal
         "SELECT round_id, user_id, team_id, via_invite, status FROM scrim_participants WHERE round_id = ?", (round_id,))
     conn.execute("DELETE FROM scrim_participants WHERE round_id = ?", (round_id,))
     conn.execute(
-        "UPDATE scrim_rounds SET status = 'cancelled', cancelled_at = ? WHERE id = ?",
-        (now_iso(), round_id),
+        "UPDATE scrim_rounds SET status = 'cancelled', cancelled_at = ?, cancel_reason = ? WHERE id = ?",
+        (now_iso(), reason, round_id),
     )
 
 
@@ -7711,10 +7719,13 @@ def api_matches():
         # Die ersten OPEN_LIST_KEEP_FINISHED stehen sie noch bei den offenen Runden (mit "Beendet"),
         # erst danach wandern sie hierher und bleiben COMPLETED_LIST_KEEP.
         rows = conn.execute(
-            "SELECT * FROM scrim_rounds WHERE status = 'completed' AND tournament_id IS NULL AND completed_at >= ? "
-            "AND completed_at < ? ORDER BY completed_at DESC LIMIT 100",
+            "SELECT * FROM scrim_rounds WHERE tournament_id IS NULL AND ("
+            "(status = 'completed' AND completed_at >= ? AND completed_at < ?) OR "
+            "(status = 'cancelled' AND cancelled_at >= ? AND cancelled_at < ? "
+            " AND id IN (SELECT round_id FROM cancelled_entries))) "
+            "ORDER BY COALESCE(completed_at, cancelled_at) DESC LIMIT 100",
             ((now - OPEN_LIST_KEEP_FINISHED - COMPLETED_LIST_KEEP).strftime("%Y-%m-%d %H:%M:%S"),
-             (now - OPEN_LIST_KEEP_FINISHED).strftime("%Y-%m-%d %H:%M:%S"))).fetchall()
+             (now - OPEN_LIST_KEEP_FINISHED).strftime("%Y-%m-%d %H:%M:%S")) * 2).fetchall()
         for row in rows:
             phases[row["id"]], ended_at[row["id"]] = round_phase(conn, row, now)
     elif status_filter == "mine":
@@ -7752,14 +7763,16 @@ def api_matches():
         # bleibt sichtbar, bis OPEN_LIST_KEEP_FINISHED nach ihrem Ende vergangen ist.
         candidates = conn.execute(
             "SELECT * FROM scrim_rounds WHERE COALESCE(game_no, 1) = 1 AND ("
-            "tournament_id IS NOT NULL OR status = 'open' OR (status = 'completed' AND completed_at >= ?)) "
+            "tournament_id IS NOT NULL OR status = 'open' OR (status = 'completed' AND completed_at >= ?) "
+            "OR (status = 'cancelled' AND tournament_id IS NULL AND cancelled_at >= ? "
+            "    AND id IN (SELECT round_id FROM cancelled_entries))) "
             "ORDER BY starts_at ASC",
-            ((now - OPEN_LIST_KEEP_FINISHED).strftime("%Y-%m-%d %H:%M:%S"),),
+            ((now - OPEN_LIST_KEEP_FINISHED).strftime("%Y-%m-%d %H:%M:%S"),) * 2,
         ).fetchall()
         rows = []
         for row in candidates:
             phase, ended = round_phase(conn, row, now)
-            if phase == "cancelled":
+            if phase == "cancelled" and (row["tournament_id"] or not ended or now - ended > OPEN_LIST_KEEP_FINISHED):
                 continue
             if phase == "finished" and (not ended or now - ended > OPEN_LIST_KEEP_FINISHED):
                 continue
@@ -7783,6 +7796,7 @@ def api_matches():
             "createdAt": row["created_at"],
             "completedAt": row["completed_at"],
             "cancelledAt": row["cancelled_at"],
+            "cancelReason": row["cancel_reason"] if "cancel_reason" in row.keys() else None,
             "status": row["status"],
             "maxPlayers": row["max_players"],
             "maxTeams": row["max_players"] // row["team_size"] if row["team_size"] > 1 else None,

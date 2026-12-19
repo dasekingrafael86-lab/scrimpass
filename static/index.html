@@ -6422,7 +6422,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
 ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live</div>`
             : m.phase === 'held' ? `<div class="mc-phase held" title="${escapeHtml(m.heldReason || '')}">⏸ Beginn aufgeschoben</div>`
             : m.phase === 'finished' ? `<div class="mc-phase done">Beendet</div>`
-            : m.phase === 'cancelled' ? `<div class="mc-phase cancelled">Storniert</div>` : `<div class="mc-icon">
+            : m.phase === 'cancelled' ? `<div class="mc-phase done">${t('Beendet')}</div>` : `<div class="mc-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
           </div>`}
         </div>
@@ -6434,10 +6434,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         </div>
         <div class="mc-stats">
           <div class="mc-stat time">
-            <div class="mc-stat-label">${m.phase === 'cancelled' ? 'STORNIERT AM' : isCompleted ? 'STATUS' : m.phase === 'live' ? 'LÄUFT GERADE' : m.phase === 'held' ? 'BEGINN AUFGESCHOBEN' : 'STARTET IN'}</div>
+            <div class="mc-stat-label">${isCompleted ? 'STATUS' : m.phase === 'live' ? 'LÄUFT GERADE' : m.phase === 'held' ? 'BEGINN AUFGESCHOBEN' : 'STARTET IN'}</div>
             <div class="mc-stat-value">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-              ${isCompleted && m.phase !== 'cancelled'
+              ${m.phase === 'cancelled'
+                ? `<span>${escapeHtml(t(m.cancelReason || 'Abgesagt'))}</span>`
+                : isCompleted
                 ? `<span>${t('Beendet')}</span>`
                 : isCompleted
                 ? `<span>${formatExactDate(m.endedAt || m.completedAt || m.cancelledAt || m.startsAt)}</span>`

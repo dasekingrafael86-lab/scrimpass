@@ -1885,7 +1885,9 @@ window.SP_I18N_EN = {
 "Tageswertung {d}: die Punkte aus Spiel {a}–{b} zusammengezählt · Preisgeld gibt es auf die Combined-Wertung beider Tage": "Day standings {d}: points from games {a}–{b} added up · prize money goes by the combined standings of both days",
 "auszahlbare Credits": "withdrawable credits",
 "Die Gewinne sind auszahlbare Credits (1 Credit = 1 €) – du kannst sie dir auszahlen lassen.": "Winnings are withdrawable credits (1 credit = €1) – you can cash them out.",
-"Platzierungspunkte ×{n}": "Placement points ×{n}"
+"Platzierungspunkte ×{n}": "Placement points ×{n}",
+"Beendet aufgrund zu wenig Spieler.": "Ended due to too few players.",
+"Abgesagt": "Cancelled"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
