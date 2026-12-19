@@ -9977,6 +9977,12 @@ def test_game_win_prize_split_between_two_winners(app_module, client):
     conn.close()
     win = {r["userId"]: r["winPrize"] for r in rows}
     assert win["p1"] == 5 and win["p2"] == 5 and win.get("p3", 0) == 0
+    # sofort nach dem Spiel ausgezahlt, mit Gewinn-Fenster
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p1'")["credits"] == 5
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p3'")["credits"] == 0
+    login_as(client, "p1")
+    w = client.get("/api/wins/unseen").get_json()["wins"]
+    assert w and w[0]["amount"] == 5 and "Spiel 1" in w[0]["title"]
 
 
 def test_disqualify_team_for_one_game(app_module, client):

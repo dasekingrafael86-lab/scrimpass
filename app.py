@@ -862,6 +862,7 @@ def tournament_standings(conn, trow):
         # Platz-Preisgeld gleichmäßig auf die Mitglieder, ein Rest der Reihe nach ab dem Owner
         base, rest = divmod(r["placePrize"], len(ids)) if ids else (0, 0)
         r["shares"] = {uid: base + (1 if k < rest else 0) + win_each for k, uid in enumerate(ids)}
+        r["winShares"] = {uid: win_each for uid in ids}
         r["members"] = [{"userId": uid, "username": r["members"][uid]} for uid in ids]
     return games, rows
 
@@ -1237,6 +1238,40 @@ def notify_admins(conn, kind, title, text, link=None):
         create_notification(conn, admin_id, kind, title, text, link=link)
 
 
+def pay_game_wins(conn, trow, games, rows):
+    """Spielsieg-Prämie je abgeschlossenem Spiel sofort gutschreiben (idempotent, Korrekturen als Differenz).
+    Storm Split: mehrere Sieger teilen sich die Prämie (10 -> 5 pro Duo -> je 2, abgerundet)."""
+    win_prize = game_win_prize(trow)
+    if not win_prize:
+        return
+    for g in games:
+        if g["status"] != "completed":
+            continue
+        gno = g["game_no"] or 1
+        winners = [r for r in rows if (r["games"].get(gno) or {}).get("placement") == 1]
+        target = {}
+        for r in winners:
+            ids = list(r["shares"])
+            each = (win_prize // len(winners)) // (len(ids) or 1)
+            for uid in ids:
+                if each:
+                    target[uid] = each
+        existing = {x["user_id"]: x["amount"] for x in conn.execute(
+            "SELECT user_id, amount FROM game_win_awards WHERE round_id = ?", (g["id"],)).fetchall()}
+        for uid in set(target) | set(existing):
+            delta = target.get(uid, 0) - existing.get(uid, 0)
+            if not delta:
+                continue
+            add_round_winnings(conn, uid, delta, 1, "tournament_reward", f"tg{g['id']}")
+            conn.execute("INSERT INTO game_win_awards (round_id, user_id, amount) VALUES (?, ?, ?) "
+                         "ON CONFLICT(round_id, user_id) DO UPDATE SET amount = excluded.amount",
+                         (g["id"], uid, target.get(uid, 0)))
+            if delta > 0 and not existing.get(uid):
+                create_notification(conn, uid, "match_result", f"🏆 Spiel {gno} gewonnen!",
+                                    f"Du hast Spiel {gno} im {trow['title'] or 'Turnier'} gewonnen – "
+                                    f"+{target[uid]} Tokens (auszahlbar).", link=f"round:{g['id']}")
+
+
 def settle_tournament_if_done(conn, tid):
     """Sind alle Spiele abgeschlossen, bekommt die Gesamtwertung ihr Preisgeld
     (Tokens = Euro, auszahlbar; bei Teams aufgeteilt auf die Mitglieder).
@@ -1253,12 +1288,15 @@ def settle_tournament_if_done(conn, tid):
         return
     games, rows = tournament_standings(conn, trow)
     games = [g for g in games if g["status"] != "cancelled"]
+    # Spielsieg-Prämie gleich nach jedem Spiel (nicht erst am Ende)
+    pay_game_wins(conn, trow, games, rows)
     if not games or any(g["status"] != "completed" for g in games):
         return
     target, rank_of = {}, {}
     for r in rows:
         for uid, amount in r["shares"].items():
             rank_of[uid] = r["rank"]
+            amount -= r.get("winShares", {}).get(uid, 0)     # Spielsiege sind schon ausgezahlt
             if amount:
                 target[uid] = amount
     existing = {r["user_id"]: r["amount"] for r in conn.execute(
@@ -2114,6 +2152,16 @@ def init_db():
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS game_win_awards (
+            round_id INTEGER NOT NULL,
+            user_id TEXT NOT NULL,
+            amount INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(round_id, user_id)
+        )
+        """
+    )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS tournament_awards (
@@ -7822,7 +7870,12 @@ def api_wins_unseen():
                 quals.append({"title": q["qtitle"] or "Qualifier", "gameNo": q["game_no"], "place": q["place"]})
         out = []
         for meta, w in wins.items():
-            if (meta or "").startswith("t") and meta[1:].isdigit():
+            if (meta or "").startswith("tg") and meta[2:].isdigit():
+                g = conn.execute("SELECT r.game_no, t.title FROM scrim_rounds r LEFT JOIN tournaments t "
+                                 "ON t.id = r.tournament_id WHERE r.id = ?", (int(meta[2:]),)).fetchone()
+                out.append({"title": f"{(g['title'] if g else None) or 'Turnier'} · Spiel {(g['game_no'] if g else None) or 1}",
+                            "place": 1, "amount": w["amount"], "roundId": int(meta[2:])})
+            elif (meta or "").startswith("t") and meta[1:].isdigit():
                 t = conn.execute("SELECT title FROM tournaments WHERE id = ?", (int(meta[1:]),)).fetchone()
                 out.append({"title": (t["title"] if t else None) or "Turnier", "place": None, "amount": w["amount"],
                             "roundId": None})
