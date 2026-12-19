@@ -5030,11 +5030,11 @@ TEAM_SIZE_NAMES = {1: "Solo", 2: "Duo", 3: "Trio"}
 
 def round_display_name(row, with_game=True):
     """Name einer Runde für Benachrichtigungen -- wie auf der Seite, ohne
-    Rundennummer: 'Nosam Turnier · Spiel 2', 'Nosam Turnier' oder 'Duo Scrim'.
+    Rundennummer: 'Nosam Turnier · Spiel 2', 'Nosam Turnier' oder 'Duo Money Round'.
     with_game=False: bei Turnieren nur der Turniername (es geht ums Ganze)."""
     if row is None:
         return "Deine Runde"
-    title = row["title"] or f"{TEAM_SIZE_NAMES.get(row['team_size'] or 1, 'Solo')} Scrim"
+    title = row["title"] or f"{TEAM_SIZE_NAMES.get(row['team_size'] or 1, 'Solo')} Money Round"
     if row["tournament_id"] and with_game:
         return f"{title} · Spiel {row['game_no'] or 1}"
     return title

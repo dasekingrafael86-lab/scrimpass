@@ -249,7 +249,7 @@ window.SP_I18N_EN = {
 "Noch keine beendeten Runden": "No finished rounds yet",
 "Sobald eine Free-Scrim-Runde ausgewertet wurde, findest du sie hier mit ihren Ergebnissen.": "As soon as a free scrim round has been evaluated, you'll find it here with its results.",
 "Aktuell keine offenen Runden": "No open rounds right now",
-"Schau bald wieder vorbei — neue Scrim-Runden werden laufend eröffnet.": "Check back soon — new scrim rounds open all the time.",
+"Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet.": "Check back soon — new Money Rounds open all the time.",
 "Runde": "Round",
 "Runde {n}": "Round {n}",
 "Runde #{n}": "Round #{n}",
@@ -608,7 +608,7 @@ window.SP_I18N_EN = {
 "nicht gegen echtes Geld eintauschbar": "not exchangeable for real money",
 "(nur als Gratis-Tokens im Shop einlösbar).": "(only redeemable as free tokens in the shop).",
 "Epic Games Account fehlt": "Epic Games account missing",
-"Um bei Scrim-Runden mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen.": "To play scrim rounds you first need to link your Epic Games account to ScrimPass — that's the only way we can match your placement at the end.",
+"Um bei Money Rounds mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen.": "To play Money Rounds you first need to link your Epic Games account to ScrimPass — that's the only way we can match your placement at the end.",
 "🎮 Jetzt verbinden": "🎮 Connect now",
 "Cheater melden": "Report a cheater",
 "Hilf uns, faires Spiel durchzusetzen — jede Meldung wird von einem Admin geprüft.": "Help us keep things fair — every report is reviewed by an admin.",
@@ -1117,7 +1117,7 @@ window.SP_I18N_EN = {
 "Anmelden und verknüpfen": "Sign in and link",
 "Melde dich mit Discord oder Google an und verknüpfe deinen Epic-Games-Account. Darüber werden deine Ergebnisse deinem ScrimPass-Konto zugeordnet.": "Sign in with Discord or Google and link your Epic Games account. That's how your results are matched to your ScrimPass account.",
 "Kostenlos spielen": "Play for free",
-"Alle Scrim-Runden kannst du ohne Einsatz spielen und dabei Tokens verdienen.": "You can play every scrim round without an entry fee and earn tokens along the way.",
+"Alle Money Rounds kannst du ohne Einsatz spielen und dabei Tokens verdienen.": "You can play every Money Round without an entry fee and earn tokens along the way.",
 "Optionale Angebote mit Dropmaps, Snipes und weiteren Funktionen.": "Optional deals with dropmaps, snipes and more features.",
 "Entwickelt und betrieben von ScrimPass. Betreiber und Kontakt:": "Developed and operated by ScrimPass. Operator and contact:",
 "ScrimPass ist ein unabhängiges Angebot und steht in keiner Verbindung zu Epic Games, Inc. Es wird von Epic Games weder unterstützt noch gesponsert. Fortnite ist eine Marke von Epic Games, Inc.": "ScrimPass is an independent service and is not affiliated with Epic Games, Inc. It is not endorsed or sponsored by Epic Games. Fortnite is a trademark of Epic Games, Inc.",
@@ -1792,7 +1792,7 @@ window.SP_I18N_EN = {
 "Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel, kein Verlassen. Kann jemand nicht spielen, bleibt sein Platz einfach frei.": "In the final, teams stay as they qualified – no switching, no leaving. If someone can't play, their spot simply stays empty.",
 "beendete Runden (36 Std.)": "finished rounds (36 h)",
 "Keine beendeten Runden": "No finished rounds",
-"Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.": "All scrim rounds of the last 36 hours – with leaderboard and prizes.",
+"Hier stehen alle Money Rounds der letzten 36 Stunden – mit Leaderboard und Preisen.": "All Money Rounds of the last 36 hours – with leaderboard and prizes.",
 "Spiel {n} ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen die weiteren Platzierungen.": "Game {n} has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear.",
 "Das Spiel ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen hier die weiteren Platzierungen.": "The game has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear here.",
 "Auszahlung bestätigen": "Confirm payout",
@@ -1871,7 +1871,11 @@ window.SP_I18N_EN = {
 "Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn.": "Placements show up about 30 minutes after the game starts.",
 "Position noch offen": "Position still open",
 "Kein angemeldeter Spieler nachgewiesen": "No registered player confirmed",
-"Spieler wurde aussortiert": "Player was excluded"
+"Spieler wurde aussortiert": "Player was excluded",
+"Money Round": "Money Round",
+"Solo Money Round": "Solo Money Round",
+"Duo Money Round": "Duo Money Round",
+"Trio Money Round": "Trio Money Round"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -1943,7 +1947,7 @@ window.SP_I18N_EN_PATTERNS = (function () {
     [/^(\d+) Teams$/, '$1 teams'],
     [/^(\d+) Teams \((\d+) Spieler\)$/, '$1 teams ($2 players)'],
     [/^👥 Wird im Team geteilt: (\d+) → je (\d+)$/, '👥 Split within the team: $1 → $2 each'],
-    [/^(Solo|Duo|Trio|Squad) Scrim No Rules — Runde (\d+)$/, '$1 Scrim No Rules — Round $2'],
+    [/^(Solo|Duo|Trio|Squad) Money Round — Runde (\d+)$/, '$1 Money Round — Round $2'],
     [/^Platz (\d+)$/, 'Place $1'],
     [/^je (\d+)$/, '$1 each'],
     [/^(\d+)\. Platz$/, function (_, n) { var v = +n % 100, s = (v >= 11 && v <= 13) ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[v % 10] || 'th'); return n + s + ' place'; }],

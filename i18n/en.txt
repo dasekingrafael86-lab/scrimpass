@@ -260,7 +260,7 @@ Platz {n} ||| Place {n}
 Noch keine beendeten Runden ||| No finished rounds yet
 Sobald eine Free-Scrim-Runde ausgewertet wurde, findest du sie hier mit ihren Ergebnissen. ||| As soon as a free scrim round has been evaluated, you'll find it here with its results.
 Aktuell keine offenen Runden ||| No open rounds right now
-Schau bald wieder vorbei — neue Scrim-Runden werden laufend eröffnet. ||| Check back soon — new scrim rounds open all the time.
+Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet. ||| Check back soon — new Money Rounds open all the time.
 Runde ||| Round
 Runde {n} ||| Round {n}
 Runde #{n} ||| Round #{n}
@@ -639,7 +639,7 @@ Ohne bezahlte Teilnahme sind Gewinne aus dieser Runde ||| Without a paid entry, 
 nicht gegen echtes Geld eintauschbar ||| not exchangeable for real money
 (nur als Gratis-Tokens im Shop einlösbar). ||| (only redeemable as free tokens in the shop).
 Epic Games Account fehlt ||| Epic Games account missing
-Um bei Scrim-Runden mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen. ||| To play scrim rounds you first need to link your Epic Games account to ScrimPass — that's the only way we can match your placement at the end.
+Um bei Money Rounds mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen. ||| To play Money Rounds you first need to link your Epic Games account to ScrimPass — that's the only way we can match your placement at the end.
 🎮 Jetzt verbinden ||| 🎮 Connect now
 
 # ---------- Cheater melden ----------
@@ -1196,7 +1196,7 @@ ScrimPass ist eine Plattform für Fortnite-Scrims. Scrims sind Übungsturniere: 
 Anmelden und verknüpfen ||| Sign in and link
 Melde dich mit Discord oder Google an und verknüpfe deinen Epic-Games-Account. Darüber werden deine Ergebnisse deinem ScrimPass-Konto zugeordnet. ||| Sign in with Discord or Google and link your Epic Games account. That's how your results are matched to your ScrimPass account.
 Kostenlos spielen ||| Play for free
-Alle Scrim-Runden kannst du ohne Einsatz spielen und dabei Tokens verdienen. ||| You can play every scrim round without an entry fee and earn tokens along the way.
+Alle Money Rounds kannst du ohne Einsatz spielen und dabei Tokens verdienen. ||| You can play every Money Round without an entry fee and earn tokens along the way.
 Optionale Angebote mit Dropmaps, Snipes und weiteren Funktionen. ||| Optional deals with dropmaps, snipes and more features.
 Entwickelt und betrieben von ScrimPass. Betreiber und Kontakt: ||| Developed and operated by ScrimPass. Operator and contact:
 ScrimPass ist ein unabhängiges Angebot und steht in keiner Verbindung zu Epic Games, Inc. Es wird von Epic Games weder unterstützt noch gesponsert. Fortnite ist eine Marke von Epic Games, Inc. ||| ScrimPass is an independent service and is not affiliated with Epic Games, Inc. It is not endorsed or sponsored by Epic Games. Fortnite is a trademark of Epic Games, Inc.
@@ -1922,7 +1922,7 @@ Im Finale bleiben die Teams so, wie sie sich qualifiziert haben – kein Wechsel
 Beendete Runden ||| Finished rounds
 beendete Runden (36 Std.) ||| finished rounds (36 h)
 Keine beendeten Runden ||| No finished rounds
-Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen. ||| All scrim rounds of the last 36 hours – with leaderboard and prizes.
+Hier stehen alle Money Rounds der letzten 36 Stunden – mit Leaderboard und Preisen. ||| All Money Rounds of the last 36 hours – with leaderboard and prizes.
 Spiel {n} ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen die weiteren Platzierungen. ||| Game {n} has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear.
 Das Spiel ist beendet – wir warten noch auf Replays. Sobald sie ausgewertet sind, erscheinen hier die weiteren Platzierungen. ||| The game has ended – we're still waiting for replays. Once they're processed, the remaining placements will appear here.
 Auszahlung bestätigen ||| Confirm payout
@@ -2010,3 +2010,8 @@ Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn. ||| Placements sho
 Position noch offen ||| Position still open
 Kein angemeldeter Spieler nachgewiesen ||| No registered player confirmed
 Spieler wurde aussortiert ||| Player was excluded
+
+Money Round ||| Money Round
+Solo Money Round ||| Solo Money Round
+Duo Money Round ||| Duo Money Round
+Trio Money Round ||| Trio Money Round

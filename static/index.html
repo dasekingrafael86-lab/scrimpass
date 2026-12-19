@@ -3907,7 +3907,7 @@
               <div class="tc-top">
                 <div class="tc-title">
                   <span class="tc-badge">FN</span>
-                  <span>Scrim Runde</span>
+                  <span>Money Round</span>
                 </div>
                 <span class="tc-live">Offen</span>
               </div>
@@ -4001,7 +4001,7 @@
           <p>ScrimPass ist eine Plattform für Fortnite-Scrims. Scrims sind Übungsturniere: Du spielst organisierte Runden gegen andere Spieler und trainierst unter Turnierbedingungen.</p>
           <ul>
             <li><b>Anmelden und verknüpfen</b><span>Melde dich mit Discord oder Google an und verknüpfe deinen Epic-Games-Account. Darüber werden deine Ergebnisse deinem ScrimPass-Konto zugeordnet.</span></li>
-            <li><b>Kostenlos spielen</b><span>Alle Scrim-Runden kannst du ohne Einsatz spielen und dabei Tokens verdienen.</span></li>
+            <li><b>Kostenlos spielen</b><span>Alle Money Rounds kannst du ohne Einsatz spielen und dabei Tokens verdienen.</span></li>
             <li><b>Masterclass</b><span>Optionale Angebote mit Dropmaps, Snipes und weiteren Funktionen.</span></li>
           </ul>
           <p class="about-legal">Entwickelt und betrieben von ScrimPass. Betreiber und Kontakt: <a href="/impressum">Impressum</a></p>
@@ -4050,7 +4050,7 @@
         <button class="md-back-btn" id="matchdetail-back-btn" aria-label="Zurück">←</button>
 
         <div class="md-title-row">
-          <h1 class="display md-title" id="matchdetail-title">Scrim-Runde</h1>
+          <h1 class="display md-title" id="matchdetail-title">Money Round</h1>
           <span class="md-status-pill" id="matchdetail-status-pill"><span class="dot"></span> <span id="matchdetail-status-text">Offen</span></span>
         </div>
         <div><span class="md-subpill" id="matchdetail-region-pill">EU</span></div>
@@ -5177,7 +5177,7 @@
     <button class="modal-close-x" id="epic-required-close" aria-label="Schließen">✕</button>
     <div class="join-modal-icon">🎮</div>
     <h3 class="display" id="epic-required-title">Epic Games Account fehlt</h3>
-    <p class="join-modal-text">Um bei Scrim-Runden mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen.</p>
+    <p class="join-modal-text">Um bei Money Rounds mitzuspielen, musst du zuerst deinen Epic Games Account mit ScrimPass verknüpfen — nur so können wir deine Platzierung am Ende zuordnen.</p>
     <div class="join-modal-actions">
       <button class="btn-primary" id="epic-required-connect">🎮 Jetzt verbinden</button>
       <button class="btn-secondary" id="epic-required-cancel">Abbrechen</button>
@@ -6326,7 +6326,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🏁</div>
           <div class="profile-empty-title">${t('Keine beendeten Runden')}</div>
-          <div class="profile-empty-sub">${t('Hier stehen alle Scrim-Runden der letzten 36 Stunden – mit Leaderboard und Preisen.')}</div>
+          <div class="profile-empty-sub">${t('Hier stehen alle Money Rounds der letzten 36 Stunden – mit Leaderboard und Preisen.')}</div>
         </div>
       ` : matchesStatusFilter === 'mine' ? `
         <div class="profile-empty lg" style="grid-column:1/-1;">
@@ -6338,7 +6338,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🪂</div>
           <div class="profile-empty-title">Aktuell keine offenen Runden</div>
-          <div class="profile-empty-sub">Schau bald wieder vorbei — neue Scrim-Runden werden laufend eröffnet.</div>
+          <div class="profile-empty-sub">Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet.</div>
         </div>
       `;
       return;
@@ -6351,7 +6351,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         <div class="profile-empty lg" style="grid-column:1/-1;">
           <div class="profile-empty-icon-circle">🪂</div>
           <div class="profile-empty-title">Aktuell keine offenen Runden</div>
-          <div class="profile-empty-sub">Schau bald wieder vorbei — neue Scrim-Runden werden laufend eröffnet.</div>
+          <div class="profile-empty-sub">Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet.</div>
         </div>`;
     } else {
       grid.innerHTML = banner + list.map(m => matchCardHtml(m)).join('');
@@ -6383,7 +6383,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
       return `
       <div class="match-card${opts.series ? ' tz-card' : ''}${opts.series && m.tournament && m.tournament.format === 'final' ? ' tz-card-final' : ''}">
         <div class="mc-top">
-          <div class="mc-title">${opts.title ? opts.title : m.title ? `🏆 ${escapeHtml(m.title)}` : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Scrim No Rules`}
+          <div class="mc-title">${opts.title ? opts.title : m.title ? `🏆 ${escapeHtml(m.title)}` : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Money Round`}
             <div class="mc-date">${opts.date || formatCardDate(m.startsAt)}</div>
           </div>
 ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live</div>`
@@ -7609,7 +7609,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? `🏆 ${m.tournament.title || m.title} — Spiel ${m.tournament.gameNo}/${m.tournament.games}`
       : m.title
       ? `🏆 ${m.title}`
-      : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Scrim No Rules`;
+      : `${TEAM_SIZE_LABELS[m.teamSize] || 'Solo'} Money Round`;
 
     const statusPill = document.getElementById('matchdetail-status-pill');
     statusPill.style.display = '';
@@ -12350,7 +12350,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     await wait(4000);
     renderMatchCode(Object.assign({}, base, {matchCode: 'DEMO-5678', matchCodeGame: 2, matchCodeIdle: false}));
     await wait(5000);
-    showWinPopup([{title: 'Duo-Scrim', place: 1, amount: 8, teamSize: 2, teamPrize: 16, teamMembers: 2,
+    showWinPopup([{title: 'Duo Money Round', place: 1, amount: 8, teamSize: 2, teamPrize: 16, teamMembers: 2,
                    mates: [{name: 'DeinMate', amount: 8}]}], 0, [{kind: 'qualifier_bonus', title: "Let's Max Turnier · Quali Tag 5", amount: 2}],
                  [{title: "Let's Max Turnier · Quali Tag 5", gameNo: 2, place: 1}], 0);
   };
@@ -12366,7 +12366,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const open = list.filter(m => !m.tournament && m.status === 'open' && !m.registrationClosed && !m.registrationNotOpen
       && m.phase !== 'live' && m.phase !== 'held').slice(0, 3);
     if(!open.length) return;
-    const sizeName = n => n === 2 ? t('Duo-Scrim') : n === 3 ? t('Trio-Scrim') : t('Solo-Scrim');
+    const sizeName = n => n === 2 ? 'Duo Money Round' : n === 3 ? 'Trio Money Round' : 'Solo Money Round';
     const when = s => { const d = new Date(s.replace(' ', 'T') + 'Z');
       return d.toLocaleDateString(UI_LOCALE, {weekday: 'short', day: 'numeric', month: 'short'}) + ' · ' + d.toLocaleTimeString(UI_LOCALE, {hour: '2-digit', minute: '2-digit'}) + UI_CLOCK_SUFFIX; };
     document.getElementById('sc-list').innerHTML = open.map(m => `

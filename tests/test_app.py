@@ -3023,7 +3023,7 @@ def test_round_reminders_at_30_15_5_minutes_once_each(app_module):
         _run_reminders(app_module)
         assert len(sent()) == expected, minutes
         # immer nur die aktuelle Erinnerung sichtbar
-        assert _reminders(app_module, "rm1") == [f"⏰ Deine Runde Solo Scrim startet in {title}"], minutes
+        assert _reminders(app_module, "rm1") == [f"⏰ Deine Runde Solo Money Round startet in {title}"], minutes
     assert sent() == [360, 180, 60, 30, 15, 5]
 
 
@@ -3039,7 +3039,7 @@ def test_round_reminder_late_join_skips_missed_stage_and_shows_real_time(app_mod
     )
     conn.commit(); conn.close()
     _run_reminders(app_module)
-    assert _reminders(app_module, "rm2") == ["⏰ Deine Runde Solo Scrim startet in 10 Min."]
+    assert _reminders(app_module, "rm2") == ["⏰ Deine Runde Solo Money Round startet in 10 Min."]
     assert _reminders(app_module, "rm3") == []          # nur bestätigte Teilnehmer
 
 
@@ -3507,7 +3507,7 @@ def test_admin_delete_open_round_refunds_and_cleans_up(app_module, client):
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=?", round_id)["c"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM snipe_unlocks WHERE target=?", str(round_id))["c"] == 0
     assert db_one(app_module, "SELECT title FROM notifications WHERE user_id='d1' ORDER BY id DESC")["title"] == \
-        "Solo Scrim wurde abgesagt"
+        "Solo Money Round wurde abgesagt"
     assert client.post(f"/api/admin/matches/{round_id}/delete").status_code == 404
 
     # Nicht-Admins dürfen nicht löschen.
@@ -9539,7 +9539,7 @@ def test_everyone_else_gets_a_join_reminder(app_module):
     _join_accepted(app_module, round_id, "jr_in")
     _run_reminders(app_module)
     titles = lambda u: [r["title"] for r in all_rows(app_module, "SELECT title FROM notifications WHERE user_id = ? AND type = 'round_join'", u)]
-    assert titles("jr_out") == ["📣 Solo Scrim startet in 3 Std."]
+    assert titles("jr_out") == ["📣 Solo Money Round startet in 3 Std."]
     assert titles("jr_in") == [] and titles("jr_noepic") == []
     _run_reminders(app_module)
     assert len(titles("jr_out")) == 1                       # je Stufe nur einmal
@@ -9561,7 +9561,7 @@ def test_day_before_reminder_and_only_the_latest_reminder_stays(app_module):
     # Spieltag, 1 Std. vorher (dazwischen nicht online): nur die aktuelle Erinnerung bleibt
     _move_start(app_module, rid, 59)
     _run_reminders(app_module)
-    assert rows() == [("round_reminder", "⏰ Deine Runde Solo Scrim startet in 1 Std.")]
+    assert rows() == [("round_reminder", "⏰ Deine Runde Solo Money Round startet in 1 Std.")]
 
 
 def test_started_game_is_finished_at_the_latest_3_hours_after_start(app_module, client):
