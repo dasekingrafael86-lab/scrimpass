@@ -7407,13 +7407,16 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     // Einzelnes Spiel im Leaderboard (Gesamt / Spiel 4 / 5 / 6 …)
     // Standard beim Öffnen: das erste Spiel des Tages (nicht die Tageswertung) -- die Tageswertung
     // erst, wenn man sie selbst antippt.
-    if(!tnGameView || tnGameView.tid !== t.id || (tnGameView.gameNo != null && !games.some(g => g.gameNo === tnGameView.gameNo)))
-      tnGameView = {tid: t.id, gameNo: games.length > 1 ? games[0].gameNo : null};
-    const gv = tnGameView.gameNo != null && games.some(g => g.gameNo === tnGameView.gameNo) ? tnGameView.gameNo : null;
+    // Combined: nur die Gesamtwertung aller bisher gespielten Finalspiele (keine Spiel-Knöpfe).
+    // Tag: Tageswertung + die Spiele dieses Tages; beim Öffnen eines Tages zuerst sein erstes Spiel.
+    if(!tnGameView || tnGameView.tid !== t.id || tnGameView.day !== dayIdx
+       || (tnGameView.gameNo != null && !games.some(g => g.gameNo === tnGameView.gameNo)))
+      tnGameView = {tid: t.id, day: dayIdx, gameNo: dayIdx !== 'all' && games.length > 1 ? games[0].gameNo : null};
+    const gv = dayIdx !== 'all' && tnGameView.gameNo != null && games.some(g => g.gameNo === tnGameView.gameNo) ? tnGameView.gameNo : null;
     // Gewertete Spiele, denen noch Platzierungen fehlen: Hinweis über dem Leaderboard
     const pendingGames = games.filter(g => g.resultsPending && (gv == null || g.gameNo === gv));
     const gameTabs = (pendingGames.length ? pendingNoteHtml(gv == null ? pendingGames.map(g => g.gameNo).join(', ') : null) : '')
-      + (games.length > 1 ? `<div class="tn-daytabs tn-gametabs" role="tablist">
+      + (games.length > 1 && dayIdx !== 'all' ? `<div class="tn-daytabs tn-gametabs" role="tablist">
         <button type="button" class="tn-daytab ${gv == null ? 'active' : ''}" data-tn-gameview="">${dayIdx === 'all' ? window.t('Gesamt') : window.t('Tageswertung')}</button>
         ${games.map(g => `<button type="button" class="tn-daytab ${gv === g.gameNo ? 'active' : ''}" data-tn-gameview="${g.gameNo}">${window.t('Spiel {n}', {n: g.gameNo})}</button>`).join('')}
       </div>` : '');
@@ -7438,13 +7441,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     // Spiele, die schon Ergebnisse zeigen, aber noch nicht ausgewertet sind: Stand dort vorläufig
     const pending = games.filter(g => g.status === 'open'
       && rows.some(r => { const x = (r.games || {})[g.gameNo]; return x && (x.placement || x.kills); }));
-    const head = games.map(g => `<th class="num">S${g.gameNo}</th>`).join('');
+    const playedGames = games.filter(g => g.status === 'completed'
+      || rows.some(r => { const x = (r.games || {})[g.gameNo]; return x && (x.placement || x.kills); }));
+    const head = playedGames.map(g => `<th class="num">S${g.gameNo}</th>`).join('');
     const body = rows.map(r => `
       <tr class="${(r.userId ? r.userId === me : (r.members || []).some(x => x.userId === me)) ? 'me' : ''}">
         <td><span class="tn-rank ${r.rank <= 3 ? 'r' + r.rank : ''}">${r.rank}</span></td>
         <td>${escapeHtml(r.username || (isTeam ? 'Team' : 'Spieler'))}${isTeam ? `<small class="tn-members">${(r.members || []).map(x => escapeHtml(x.username || 'Spieler')).join(' · ')}</small>` : ''}</td>
         <td class="num tn-total">${r.total}</td>
-        ${games.map(g => {
+        ${playedGames.map(g => {
           const x = (r.games || {})[g.gameNo];
           return `<td class="num tn-gp">${x && (x.placement || x.kills) ? `${x.points}<small>${x.placement ? '#' + x.placement : '–'} · ${x.kills} K</small>` : '–'}</td>`;
         }).join('')}
@@ -7472,7 +7477,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div>
             <div class="tn-title">${t.format === 'final' ? '👑' : '🏆'} ${escapeHtml(t.title || 'Turnier')} · ${t.format === 'final' ? 'Finale' : 'Gesamtwertung'}</div>
             <div class="tn-sub">${dayIdx === 'all'
-              ? `${t.games} Spiele · die Punkte aller Spiele werden zusammengezählt${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}`
+              ? `${window.t('Combined: die Punkte aller bisher gespielten Finalspiele ({n} von {m}) zusammengezählt', {n: playedGames.length, m: t.games})}${isTeam ? ' · Wertung pro Team' : ''}${t.settled ? ' · ✓ ausgewertet' : ''}`
               : gv != null
                 ? window.t('Spiel {n} · Platzierungen und Punkte dieses Spiels', {n: gv})
                 : window.t('Tageswertung {d}: die Punkte aus Spiel {a}–{b} zusammengezählt · Preisgeld gibt es auf die Combined-Wertung beider Tage',
@@ -7530,7 +7535,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       fetch(`/api/matches/${gid}`).then(r => r.ok ? r.json() : null).then(d => { if(d){ qGameCache[gid] = {at: Date.now(), data: d}; fill(d); } }).catch(() => {});
     }
     document.querySelectorAll('[data-tn-gameview]').forEach(el => el.addEventListener('click', () => {
-      tnGameView = {tid: t.id, gameNo: el.dataset.tnGameview ? parseInt(el.dataset.tnGameview, 10) : null};
+      tnGameView = {tid: t.id, day: dayIdx, gameNo: el.dataset.tnGameview ? parseInt(el.dataset.tnGameview, 10) : null};
       drawTournament(data, m);
     }));
     const moreBtn = document.querySelector('[data-tn-more]');
