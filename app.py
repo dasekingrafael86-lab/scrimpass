@@ -14215,6 +14215,53 @@ def api_admin_tournament_platforms(tid):
     return jsonify({"counts": counts, "players": out})
 
 
+@app.route("/api/admin/tournaments/<int:tid>/fill-epic-ids", methods=["GET", "POST"])
+@admin_required
+def api_admin_fill_epic_ids(tid):
+    """Angemeldete ohne echte Epic-ID (nur Name): die ID aus früheren Replays nachschlagen
+    (round_lobby_players: Name + ID). Eindeutig = genau eine ID zu diesem Namen, die noch
+    keinem anderen Konto gehört. GET: Vorschau, POST: eintragen. Damit werden sie auch in
+    Replays ohne Namen (Turnier-Modus) erkannt."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            games = tournament_games(conn, tid)
+            if not games:
+                return jsonify({"error": "Turnier nicht gefunden."}), 404
+            rows = conn.execute(
+                "SELECT sp.user_id, u.username, ec.display_name, ec.epic_account_id FROM scrim_participants sp "
+                "JOIN users u ON u.id = sp.user_id JOIN epic_connections ec ON ec.user_id = sp.user_id "
+                "WHERE sp.round_id = ? AND sp.status = 'accepted'", (games[0]["id"],)).fetchall()
+            linked = {(r["epic_account_id"] or "").lower() for r in conn.execute(
+                "SELECT epic_account_id FROM epic_connections WHERE epic_account_id IS NOT NULL").fetchall()}
+            seen = {}
+            for r in conn.execute("SELECT DISTINCT lower(epic_id) AS e, name FROM round_lobby_players").fetchall():
+                seen.setdefault(epic_name_key(r["name"]), set()).add(r["e"])
+            found, unclear, missing = [], [], []
+            for r in rows:
+                if epic_id_known(r["epic_account_id"]):
+                    continue
+                ids = {e for e in seen.get(epic_name_key(r["display_name"]), set()) if EPIC_ID_RE.match(e or "")}
+                free = ids - linked
+                if len(ids) == 1 and free:
+                    found.append({"user": r["username"], "name": r["display_name"], "epicId": next(iter(free))})
+                elif ids:
+                    unclear.append({"user": r["username"], "name": r["display_name"], "ids": sorted(ids)})
+                else:
+                    missing.append({"user": r["username"], "name": r["display_name"]})
+            done = 0
+            if request.method == "POST":
+                ids_by_user = {f["user"]: f for f in found}
+                for r in rows:
+                    f = ids_by_user.get(r["username"])
+                    if f and fill_epic_account_id(conn, r["user_id"], f["epicId"], r["display_name"], "replay_history"):
+                        done += 1
+                conn.commit()
+            return jsonify({"found": found, "unclear": unclear, "missing": missing, "filled": done})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
