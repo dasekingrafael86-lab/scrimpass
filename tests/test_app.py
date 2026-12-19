@@ -4131,7 +4131,8 @@ def test_unregistered_winner_is_struck_and_round_still_finishes(app_module, clie
     parsed = {"ownPlacement": 2, "totalPlayers": 6,
               "eliminations": _elims([(3, 91), (91, 1), (2, 93), (92, 1), (1, 93)])}
     assert _apply(app_module, rid, "a", parsed)[0] == "applied"
-    assert _ranks(app_module, rid) == {"a": 1, "b": 2, "c": 3}
+    # Gratisrunde: echter Platz im Spiel -- die Plätze der Fremden (1, 3, 5) bleiben frei ("❔")
+    assert _ranks(app_module, rid) == {"a": 2, "b": 4, "c": 6}
     row = db_one(app_module, "SELECT finished_at, replay_complete FROM scrim_rounds WHERE id=?", rid)
     assert row["finished_at"] and row["replay_complete"] == 1
 
@@ -8939,7 +8940,8 @@ def test_team_whose_name_only_mate_is_missing_from_the_full_lobby_list_is_not_ra
     app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
     c.close()
     r = _ranks(app_module, rid)
-    assert r["a"] == 1 and r["c"] is None and r["e"] == 2
+    # Gratisrunde: echter Team-Platz im Spiel (Platz 2 = Team mit dem Fremden bleibt frei)
+    assert r["a"] == 1 and r["c"] is None and r["e"] == 3
 
 
 def test_names_look_alike(app_module):

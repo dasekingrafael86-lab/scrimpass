@@ -1020,6 +1020,8 @@
     background:rgba(124,92,255,0.07); border:1px solid rgba(124,92,255,0.22);}
   .lb-missing-link{border:0; background:none; padding:0; font:inherit; font-weight:700; color:#b9a6ff; cursor:pointer;}
   .lb-missing-link:hover{text-decoration:underline;}
+  .qx-row.open{opacity:.6; border-style:dashed; cursor:default;}
+  .qx-row.open small{display:block; font-size:11px; color:var(--text-dim); font-weight:500;}
   .lb-noplace-div{display:flex; align-items:center; gap:10px; margin:14px 2px 8px; font-size:11.5px; font-weight:800;
     letter-spacing:.04em; text-transform:uppercase; color:var(--text-dim);}
   .lb-noplace-div::before, .lb-noplace-div::after{content:""; flex:1; height:1px; background:rgba(255,255,255,0.35);}
@@ -7072,8 +7074,23 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? t('Angemeldet, aber nicht teilgenommen (laut vollständigem Replay)')
       : t('Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays');
   }
+  // Nach dem offiziellen Ende: Plätze ohne nachgewiesenen (angemeldeten) Spieler als "❔" zeigen
+  function withOpenPlaces(rows){
+    const placed = rows.filter(r => r.place != null);
+    if(!placed.length) return rows;
+    const have = new Set(placed.map(r => r.place));
+    const max = Math.max(...placed.map(r => r.place));
+    const out = [];
+    for(let p = 1; p <= max; p++){
+      const here = placed.filter(r => r.place === p);
+      if(here.length) out.push(...here);
+      else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, entries: [], name: ''});
+    }
+    return out.concat(rows.filter(r => r.place == null));
+  }
   function boardRowsHtml(rows, isTeam, ctx){
     return rows.map((r, i) => {
+      if(r.open) return `<div class="qx-row open"><span class="qx-place">${r.place}</span><span class="qx-name"><b>❔ ${t('Position noch offen')}</b></span></div>`;
       const badge = boardRowBadge(r);
       // Angemeldete ohne Platzierung: eigener Abschnitt unter einer Trennlinie
       const divider = r.place == null && (i === 0 ? !!(ctx && ctx.placedBefore) : rows[i - 1].place != null)
@@ -7885,7 +7902,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     } else if(leaderboard.length === 0){
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
-      const boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
+      let boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
+      if(!m.tournament && m.status === 'completed') boardRows = withOpenPlaces(boardRows);
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
                  {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
                   noPlaceLabel: noPlaceLabel(m)});

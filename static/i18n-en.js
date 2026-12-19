@@ -1868,7 +1868,9 @@ window.SP_I18N_EN = {
 "SP-Client herunterladen": "Download the SP-Client",
 "Die Runde läuft gerade. Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.": "The round is running. Placements show up here about 30 minutes after the start – around {s}.",
 "Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}.": "Placements show up here about 30 minutes after the start – around {s}.",
-"Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn.": "Placements show up about 30 minutes after the game starts."
+"Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn.": "Placements show up about 30 minutes after the game starts.",
+"Position noch offen": "Position still open",
+"Kein angemeldeter Spieler nachgewiesen": "No registered player confirmed"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

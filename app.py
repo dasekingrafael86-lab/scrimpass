@@ -4048,6 +4048,52 @@ REBOOT_KILL_MARGIN_MS = 20_000
 
 
 def replay_ranking(conn, round_row, participants):
+    """Wie _replay_ranking_registered -- bei Gratisrunden (kein Turnier) mit Replay bis zum
+    Matchende aber mit dem ECHTEN Platz im Spiel statt des Rangs unter den Angemeldeten:
+    Plätze von Nicht-Angemeldeten oder nicht Zugeordneten bleiben frei (im Leaderboard "❔")."""
+    ranks = _replay_ranking_registered(conn, round_row, participants)
+    if not ranks or round_row["tournament_id"]:
+        return ranks
+    return ingame_places(conn, round_row, ranks) or ranks
+
+
+def ingame_places(conn, round_row, ranks):
+    """{user_id: echter Platz im Spiel} für die schon gerankten Spieler, oder None, wenn das
+    Replay das Matchende nicht abdeckt bzw. keine Plätze daraus folgen."""
+    rid = round_row["id"]
+    epic = {r["user_id"]: (r["epic_account_id"] or "").lower() for r in conn.execute(
+        "SELECT ec.user_id, ec.epic_account_id FROM epic_connections ec JOIN scrim_participants sp "
+        "ON sp.user_id = ec.user_id WHERE sp.round_id = ? AND ec.epic_account_id IS NOT NULL", (rid,)).fetchall()}
+    if (round_row["team_size"] or 1) > 1 or is_reload(round_row):
+        places = lobby_places(conn, rid)
+        unplaced = conn.execute("SELECT 1 FROM round_lobby_players WHERE round_id = ? AND source = 'replay' "
+                                "AND place IS NULL LIMIT 1", (rid,)).fetchone()
+        if not places or unplaced:
+            return None
+        out = {uid: places.get(epic.get(uid)) or rank for uid, rank in ranks.items()}
+        return out
+    if not round_row["replay_complete"]:
+        return None
+    rows = conn.execute("SELECT eliminated_epic_id, time_ms FROM round_eliminations WHERE round_id = ? ORDER BY id",
+                        (rid,)).fetchall()
+    last = {}
+    for i, r in enumerate(rows):
+        e, t = (r["eliminated_epic_id"] or "").lower(), (r["time_ms"] if r["time_ms"] is not None else i)
+        if e and (e not in last or t > last[e]):
+            last[e] = t
+    if not last:
+        return None
+    total = max(round_row["replay_total_players"] or 0, len(last) + 1)
+    order = sorted(last, key=lambda e: last[e])                    # zuerst ausgeschieden = letzter Platz
+    place_of = {e: total - i for i, e in enumerate(order)}
+    out = {}
+    for uid, rank in ranks.items():
+        e = epic.get(uid)
+        out[uid] = place_of[e] if e in place_of else (1 if rank == 1 else rank)
+    return out
+
+
+def _replay_ranking_registered(conn, round_row, participants):
     """{user_id: Rang} für eine offene Runde anhand der gespeicherten
     Replay-Eliminierungen, oder None, wenn daraus (noch) keine Rangfolge folgt.
 
@@ -16302,6 +16348,9 @@ def api_admin_match_results(round_id):
         if not member:
             continue
         credits_won = prize_share(conn, round_id, user_id, placement)
+        if data.get("keepCredits"):
+            # Nachträgliche Korrektur: niemandem etwas wegnehmen, nur nachzahlen
+            credits_won = max(credits_won, member["credits_won"] or 0)
         delta = credits_won - (member["credits_won"] or 0)
         # Trägt der Admin (nach Prüfung durch den Support) eine Platzierung ein,
         # ist ein Epic-ID-Hinweis für diese Runde damit erledigt.
