@@ -14206,6 +14206,41 @@ def replay_accounts(conn, round_id, el, reg_by_epic):
     return out
 
 
+@app.route("/api/admin/matches/<int:round_id>/unknown-accounts")
+@admin_required
+def api_admin_unknown_accounts(round_id):
+    """Epic-IDs aus dem Replay dieser Runde, die keinem ScrimPass-Konto gehören: welche
+    Spielnamen kennen wir aus anderen Replays (z. B. Quali-Tage), und welcher Angemeldete
+    ohne Platzierung hat genau diesen Namen eingetragen? -- Zuordnen dann per epic-assign."""
+    conn = get_db()
+    try:
+        ids = {r["e"] for r in conn.execute(
+            "SELECT eliminated_epic_id AS e FROM round_eliminations WHERE round_id = ? UNION "
+            "SELECT eliminator_epic_id FROM round_eliminations WHERE round_id = ? UNION "
+            "SELECT epic_id FROM round_lobby_players WHERE round_id = ?", (round_id, round_id, round_id)).fetchall()
+               if r["e"]}
+        linked = {(r["epic_account_id"] or "").lower() for r in conn.execute(
+            "SELECT epic_account_id FROM epic_connections WHERE epic_account_id IS NOT NULL").fetchall()}
+        waiting = conn.execute(
+            "SELECT sp.user_id, u.username, ec.display_name, ec.epic_account_id FROM scrim_participants sp "
+            "JOIN users u ON u.id = sp.user_id LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.placement IS NULL", (round_id,)).fetchall()
+        by_key = {}
+        for w in waiting:
+            if w["display_name"] and not w["epic_account_id"]:
+                by_key.setdefault(epic_name_key(w["display_name"]), []).append(w["username"])
+        out = []
+        for eid in sorted(i.lower() for i in ids if i and i.lower() not in linked):
+            names = [r["name"] for r in conn.execute(
+                "SELECT name, MAX(seen_at) AS at FROM round_lobby_players WHERE lower(epic_id) = ? GROUP BY name "
+                "ORDER BY at DESC", (eid,)).fetchall()]
+            cands = sorted({u for n in names for u in by_key.get(epic_name_key(n), [])})
+            out.append({"epicId": eid, "knownNames": names, "candidates": cands})
+        return jsonify({"unknown": out})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/coverage")
 @admin_required
 def api_admin_match_coverage(round_id):
