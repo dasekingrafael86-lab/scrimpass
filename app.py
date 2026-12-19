@@ -14622,7 +14622,7 @@ def api_admin_guthaben():
     dieses Guthaben still auf 0 setzen (gebucht als 'admin_cleanup', keine Benachrichtigung)."""
     conn = get_db()
     try:
-        rows = conn.execute("SELECT id, username, guthaben_cents FROM users WHERE guthaben_cents != 0 "
+        rows = conn.execute("SELECT id, username, guthaben_cents, credits FROM users WHERE guthaben_cents != 0 OR credits < 0 "
                             "ORDER BY guthaben_cents DESC").fetchall()
         if request.method == "POST":
             ids = set((request.get_json(silent=True) or {}).get("userIds") or [])
@@ -14630,9 +14630,10 @@ def api_admin_guthaben():
                 if r["id"] in ids:
                     add_guthaben_cents(conn, r["id"], -r["guthaben_cents"], "admin_cleanup", None)
             conn.commit()
-            rows = conn.execute("SELECT id, username, guthaben_cents FROM users WHERE guthaben_cents != 0").fetchall()
-        return jsonify({"holders": [{"userId": r["id"], "username": r["username"], "cents": r["guthaben_cents"]}
-                                    for r in rows]})
+            rows = conn.execute("SELECT id, username, guthaben_cents, credits FROM users WHERE guthaben_cents != 0 "
+                                "OR credits < 0").fetchall()
+        return jsonify({"holders": [{"userId": r["id"], "username": r["username"], "cents": r["guthaben_cents"],
+                                     "credits": r["credits"]} for r in rows]})
     finally:
         conn.close()
 
