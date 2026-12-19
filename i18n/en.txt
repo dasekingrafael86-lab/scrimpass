@@ -2020,3 +2020,5 @@ Deine Guthabenkarte über {s} ist unterwegs. Den Code bekommst du innerhalb der 
 Deine Auszahlung über {s} ist unterwegs und trifft innerhalb der nächsten 3–5 Werktage auf deinem Konto ein. ||| Your payout of {s} is on its way and will arrive in your account within the next 3–5 business days.
 Alles klar ||| Got it
 Antippen zum Anzeigen ||| Tap to show
+Spiel {n} · Platzierungen und Punkte dieses Spiels ||| Game {n} · placements and points of this game
+Tageswertung {d}: die Punkte aus Spiel {a}–{b} zusammengezählt · Preisgeld gibt es auf die Combined-Wertung beider Tage ||| Day standings {d}: points from games {a}–{b} added up · prize money goes by the combined standings of both days

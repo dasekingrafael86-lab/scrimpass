@@ -11273,7 +11273,10 @@ def api_manual_upload_replay(round_id):
     ).fetchone()
     # Admins dürfen ein Replay auch ohne eigene Anmeldung hochladen (z. B. das Replay des
     # Streamers, der bis zum Ende zugeschaut hat) -- gewertet wird es wie jedes andere.
-    if not participant and user_id not in ADMIN_USER_IDS:
+    # Streamer: sein Client verfolgt jedes Turnierspiel (siehe api_client_matches) -- sein
+    # Zuschauer-Replay bis zum Matchende muss dann auch angenommen werden.
+    if not participant and user_id not in ADMIN_USER_IDS \
+            and not (round_row["tournament_id"] and is_streamer(conn, user_id)):
         conn.close()
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
 
