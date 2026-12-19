@@ -2583,6 +2583,8 @@
     font-size:34px; background:linear-gradient(135deg,#7c5cff,#4f8bff); box-shadow:0 12px 30px rgba(124,92,255,0.3);
   }
   .win-modal{position:relative; overflow:hidden; text-align:center;}
+  .tn-factor{display:inline-block; margin-left:8px; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:800;
+    vertical-align:middle; color:#0b0f1a; background:linear-gradient(90deg,#ffd76a,#ffb347);}
   .win-trophy{animation:winPop .6s cubic-bezier(.2,1.6,.4,1) both;}
   @keyframes winPop{from{transform:scale(.3) rotate(-12deg); opacity:0;} to{transform:scale(1) rotate(0); opacity:1;}}
   .win-amount{font-size:40px; font-weight:900; margin:6px 0 14px; background:linear-gradient(135deg,#ffd76a,#f0b429 50%,#ff9f43);
@@ -7488,15 +7490,17 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="tn-sub" style="margin:16px 0 6px;"><b style="color:var(--text);">Qualifiziert über</b></div>
         <div class="tn-qlist">${t.qualified.map(x => `<div class="tn-qrow"><span>${escapeHtml(x.name || '')}</span><small class="tn-members">${escapeHtml(x.qualifierTitle || 'Qualifier')} · Spiel ${x.gameNo} · Platz ${x.place}</small></div>`).join('')}</div>` : ''}
       </div>`;
-    // Punktesystem: eigener Reiter
+    // Punktesystem: eigener Reiter -- Faktor des gezeigten Tages (z. B. Finaltag 2: Platzierungspunkte x2)
+    const pf = t.pointFactors || {};
+    const ptFactor = Math.max(1, ...(dayIdx === 'all' ? [m] : games).map(g => Number(pf[g.gameNo || g.game_no || 1]) || 1));
     document.getElementById('matchdetail-points').innerHTML = `
       <div class="md-card">
-        <div class="tn-title" style="margin-bottom:4px;">${window.t('Punktesystem')}</div>
+        <div class="tn-title" style="margin-bottom:4px;">${window.t('Punktesystem')}${ptFactor > 1 ? ` <span class="tn-factor">${window.t('Platzierungspunkte ×{n}', {n: ptFactor})}</span>` : ''}</div>
         <div class="tn-sub" style="margin:0 0 12px;">${window.t('Pro Spiel – die Punkte aller {n} Spiele werden zusammengezählt.', {n: t.games})}${isTeam ? ' ' + window.t('Wertung pro Team.') : ''}</div>
         <div class="tn-points">
           <div class="tn-pt wide"><span>Eliminierungen${isTeam ? ' (alle Kills des Teams zählen)' : ''}</span><b>+ ${t.killPoints} Punkte</b></div>
           ${Object.keys(pp).map(Number).sort((a, b) => a - b).map(p => `
-            <div class="tn-pt${p > 21 && !tnShowAllPoints ? ' more' : ''}"><span>Platz ${p}</span><b>${pp[p]} Punkte</b></div>`).join('')}
+            <div class="tn-pt${p > 21 && !tnShowAllPoints ? ' more' : ''}"><span>Platz ${p}</span><b>${pp[p] * ptFactor} Punkte</b></div>`).join('')}
         </div>
         ${Object.keys(pp).length > 21 ? `<button class="tn-more-btn" data-tn-more>${tnShowAllPoints ? 'Weniger anzeigen' : 'Alle Plätze anzeigen'}</button>` : ''}
       </div>`;

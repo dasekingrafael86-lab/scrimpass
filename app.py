@@ -1355,6 +1355,7 @@ def tournament_public(conn, trow, include_standings=False):
     out = {
         "id": trow["id"], "title": trow["title"], "games": trow["games"], "killPoints": trow["kill_points"],
         "placementPoints": {int(k): v for k, v in json.loads(trow["placement_json"]).items()},
+        "pointFactors": json.loads((trow["point_factors"] if "point_factors" in trow.keys() else None) or "{}"),
         "prizes": tournament_prizes(trow), "prizePool": tournament_prize_pool(conn, trow),
         "gameWinPrize": game_win_prize(trow),
         "settled": bool(trow["settled_at"]),
