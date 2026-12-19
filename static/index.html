@@ -2550,6 +2550,23 @@
   .sc-join{flex-shrink:0; padding:9px 14px; border-radius:11px; border:0; cursor:pointer; font-weight:800; font-size:13px; color:#fff;
     background:linear-gradient(135deg,#7c5cff,#4f8bff);}
   .sc-join.joined{background:rgba(70,224,138,0.16); color:#46e08a;}
+  /* Fenster passt auf jedes Gerät: höchstens Bildschirmhöhe, die Liste scrollt, "Später" bleibt sichtbar */
+  .sc-modal{max-height:calc(100dvh - 32px); display:flex; flex-direction:column; overflow:hidden;}
+  .sc-modal .sc-list{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;}
+  .sc-modal .sc-all, .sc-modal .wl-later{flex-shrink:0;}
+  @media (max-width: 640px){
+    .sc-modal{padding:18px 14px 12px; border-radius:18px;}
+    .sc-modal .wl-gift{width:46px; height:46px; font-size:22px; margin-bottom:6px;}
+    .sc-modal h2{font-size:20px; margin:2px 0 4px;}
+    .sc-modal .wl-sub{font-size:12.5px;}
+    .sc-modal .sc-list{margin:10px 0 10px; gap:6px;}
+    .sc-row{padding:9px 10px; gap:10px; border-radius:12px;}
+    .sc-ic{width:32px; height:32px; font-size:16px; border-radius:9px;}
+    .sc-info b{font-size:13.5px;}
+    .sc-info small{font-size:11.5px;}
+    .sc-join{padding:8px 11px; font-size:12.5px;}
+    .sc-modal .sc-all{padding:10px; font-size:13.5px;}
+  }
   .sc-all{width:100%; padding:12px; border-radius:12px; border:1px solid var(--border-strong); background:rgba(255,255,255,0.04);
     color:var(--text); font-weight:700; cursor:pointer; margin-bottom:6px;}
 
@@ -9487,6 +9504,24 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function payoutFeeCents(method, amountCents){
     return method === 'giftcard' ? PAYOUT_FEES.feeGiftcardCents : Math.ceil(amountCents * PAYOUT_FEES.feePctBank / 100);
   }
+  // Nach dem Beantragen: klare Bestätigung, wann das Geld bzw. der Code kommt
+  function showPayoutSuccess(amountCents, method){
+    const gift = method === 'giftcard';
+    const el = document.createElement('div');
+    el.className = 'modal-overlay open';
+    el.style.zIndex = 140;
+    el.innerHTML = `<div class="wl-modal" role="dialog" aria-modal="true" style="max-width:400px;">
+      <div class="wl-gift">✅</div>
+      <h2 class="display" style="font-size:22px; margin:4px 0 8px;">${t('Auszahlung erfolgreich beantragt')}</h2>
+      <p class="wl-sub" style="margin-bottom:16px;">${gift
+        ? t('Deine Guthabenkarte über {s} ist unterwegs. Den Code bekommst du innerhalb der nächsten 3–5 Werktage – er erscheint dann unter Profil → Auszahlung.', {s: formatEuro(amountCents)})
+        : t('Deine Auszahlung über {s} ist unterwegs und trifft innerhalb der nächsten 3–5 Werktage auf deinem Konto ein.', {s: formatEuro(amountCents)})}</p>
+      <button type="button" class="btn-primary" data-ok style="width:100%; justify-content:center; text-align:center;">${t('Alles klar')}</button></div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.querySelector('[data-ok]').addEventListener('click', close);
+    el.addEventListener('click', e => { if(e.target === el) close(); });
+  }
   const KEEP_TOKENS_HINT = 4;          // darunter: "Behalte ein paar Tokens für Scrims"
   function confirmPayout(amountCents, method){
     return new Promise(resolve => {
@@ -10284,7 +10319,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       po.value = null;
       renderPayoutMethod();
       updatePayoutGate();
-      toast('Auszahlung beantragt!');
+      showPayoutSuccess(amountCents, po.method || body.method);
       loadPayoutRequests();
     } catch(e){
       toast('Auszahlung fehlgeschlagen');

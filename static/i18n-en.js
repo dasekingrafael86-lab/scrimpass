@@ -1875,7 +1875,11 @@ window.SP_I18N_EN = {
 "Money Round": "Money Round",
 "Solo Money Round": "Solo Money Round",
 "Duo Money Round": "Duo Money Round",
-"Trio Money Round": "Trio Money Round"
+"Trio Money Round": "Trio Money Round",
+"Auszahlung erfolgreich beantragt": "Payout requested successfully",
+"Deine Guthabenkarte über {s} ist unterwegs. Den Code bekommst du innerhalb der nächsten 3–5 Werktage – er erscheint dann unter Profil → Auszahlung.": "Your gift card worth {s} is on its way. You'll get the code within the next 3–5 business days – it will then appear under Profile → Payout.",
+"Deine Auszahlung über {s} ist unterwegs und trifft innerhalb der nächsten 3–5 Werktage auf deinem Konto ein.": "Your payout of {s} is on its way and will arrive in your account within the next 3–5 business days.",
+"Alles klar": "Got it"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
