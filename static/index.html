@@ -7114,10 +7114,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const have = new Set(placed.map(r => r.place));
     const max = Math.max(0, ...placed.map(r => r.place), ...ex);
     const out = [];
+    let skip = 0;
     for(let p = 1; p <= max; p++){
       const here = placed.filter(r => r.place === p);
-      if(here.length) out.push(...here);
-      else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, excluded: ex.has(p), entries: [], name: ''});
+      if(here.length){
+        out.push(...here);
+        skip = here.length - 1;       // Gleichstand (z. B. zwei Sieger im Storm Split): die nächsten Plätze gibt es nicht
+      } else if(skip > 0){
+        skip--;
+      } else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, excluded: ex.has(p), entries: [], name: ''});
     }
     return out.concat(rows.filter(r => r.place == null));
   }
