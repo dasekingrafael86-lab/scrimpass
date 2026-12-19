@@ -4591,7 +4591,8 @@ def test_full_tournament_lifecycle(app_module, client):
     assert _apply(app_module, ids[0], "p1", g1)[0] == "applied"
     assert status(ids[0]) == "open"                              # 15 Minuten Puffer für Nachzügler
     st = {r["userId"]: r for r in client.get(f"/api/tournaments/{t['id']}").get_json()["tournament"]["standings"]}
-    assert (st["p1"]["total"], st["p2"]["total"], st["p3"]["total"], st["p4"]["total"]) == (72, 53, 49, 47)
+    # Gesamtwertung (kein Qualifier): echter Platz im Spiel -- p4 wurde hinter dem Fremden 99 Fünfter
+    assert (st["p1"]["total"], st["p2"]["total"], st["p3"]["total"], st["p4"]["total"]) == (72, 53, 49, 46)
     _advance(app_module, 14)
     client.get("/api/matches")
     assert status(ids[0]) == "open"
@@ -4666,7 +4667,7 @@ def test_full_tournament_lifecycle(app_module, client):
     assert [status(g) for g in ids] == ["completed"] * 4
     out = client.get(f"/api/tournaments/{t['id']}").get_json()["tournament"]
     assert out["settled"] is True
-    assert [(r["userId"], r["total"]) for r in out["standings"]] == [("p1", 240), ("p3", 223), ("p2", 221), ("p4", 200)]
+    assert [(r["userId"], r["total"]) for r in out["standings"]] == [("p1", 240), ("p3", 223), ("p2", 221), ("p4", 199)]  # p4 im 1. Spiel echter 5. (hinter dem Fremden)
     credits = lambda u: db_one(app_module, "SELECT credits FROM users WHERE id=?", u)["credits"]
     assert (credits("p1"), credits("p3"), credits("p2"), credits("p4")) == (50, 35, 25, 0)
     assert "Nosam Turnier ausgewertet | Gesamtplatz 1 – du hast 50 Tokens gewonnen." in _titles(app_module, "p1")

@@ -7075,22 +7075,23 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       : t('Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays');
   }
   // Nach dem offiziellen Ende: Plätze ohne nachgewiesenen (angemeldeten) Spieler als "❔" zeigen
-  function withOpenPlaces(rows){
+  function withOpenPlaces(rows, excluded){
     const placed = rows.filter(r => r.place != null);
-    if(!placed.length) return rows;
+    const ex = new Set(excluded || []);
+    if(!placed.length && !ex.size) return rows;
     const have = new Set(placed.map(r => r.place));
-    const max = Math.max(...placed.map(r => r.place));
+    const max = Math.max(0, ...placed.map(r => r.place), ...ex);
     const out = [];
     for(let p = 1; p <= max; p++){
       const here = placed.filter(r => r.place === p);
       if(here.length) out.push(...here);
-      else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, entries: [], name: ''});
+      else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, excluded: ex.has(p), entries: [], name: ''});
     }
     return out.concat(rows.filter(r => r.place == null));
   }
   function boardRowsHtml(rows, isTeam, ctx){
     return rows.map((r, i) => {
-      if(r.open) return `<div class="qx-row open"><span class="qx-place">${r.place}</span><span class="qx-name"><b>❔ ${t('Position noch offen')}</b></span></div>`;
+      if(r.open) return `<div class="qx-row open"><span class="qx-place">${r.place}</span><span class="qx-name"><b>${r.excluded ? '❌ ' + t('Spieler wurde aussortiert') : '❔ ' + t('Position noch offen')}</b></span></div>`;
       const badge = boardRowBadge(r);
       // Angemeldete ohne Platzierung: eigener Abschnitt unter einer Trennlinie
       const divider = r.place == null && (i === 0 ? !!(ctx && ctx.placedBefore) : rows[i - 1].place != null)
@@ -7462,8 +7463,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       rows.forEach(r => { const x = (r.games || {})[gv]; if(x) (r.members || [{userId: r.userId}]).forEach(mm => { ptsOf[mm.userId] = x.points || 0; }); });
       const fill = d => {
         if(document.getElementById('tn-game-board') !== gb) return;
-        const brows = buildBoardRows((d && d.leaderboard) || [], {isTeam, me});
+        let brows = buildBoardRows((d && d.leaderboard) || [], {isTeam, me});
         brows.forEach(br => { const u = br.entries.find(e => ptsOf[e.userId] != null); if(u) br.pointsBadge = ptsOf[u.userId]; br.prize = 0; });
+        if(d && d.realPlaces && d.match && d.match.status === 'completed') brows = withOpenPlaces(brows, d.excludedPlaces);
         if(!brows.length){ gb.innerHTML = gb.parentElement.querySelector('template[data-old-table]').innerHTML; return; }
         mountBoard(gb, brows, isTeam, {gameLabel: window.t('Spiel {n}', {n: gv}), key: 'f' + gb.dataset.gameId});
       };
@@ -7903,7 +7905,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
       let boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
-      if(!m.tournament && m.status === 'completed') boardRows = withOpenPlaces(boardRows);
+      if(data && data.realPlaces && m.status === 'completed')
+        boardRows = withOpenPlaces(boardRows, data.excludedPlaces);
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
                  {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
                   noPlaceLabel: noPlaceLabel(m)});

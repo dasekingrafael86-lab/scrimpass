@@ -2009,3 +2009,4 @@ Die Platzierungen erscheinen hier ca. 30 Minuten nach dem Start – gegen {s}. |
 Die Platzierungen erscheinen ca. 30 Minuten nach Spielbeginn. ||| Placements show up about 30 minutes after the game starts.
 Position noch offen ||| Position still open
 Kein angemeldeter Spieler nachgewiesen ||| No registered player confirmed
+Spieler wurde aussortiert ||| Player was excluded

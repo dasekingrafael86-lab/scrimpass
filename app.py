@@ -4052,9 +4052,69 @@ def replay_ranking(conn, round_row, participants):
     Matchende aber mit dem ECHTEN Platz im Spiel statt des Rangs unter den Angemeldeten:
     Plätze von Nicht-Angemeldeten oder nicht Zugeordneten bleiben frei (im Leaderboard "❔")."""
     ranks = _replay_ranking_registered(conn, round_row, participants)
-    if not ranks or round_row["tournament_id"]:
+    if not ranks or not uses_ingame_places(conn, round_row):
         return ranks
     return ingame_places(conn, round_row, ranks) or ranks
+
+
+def uses_ingame_places(conn, round_row):
+    """Echter Platz im Spiel statt Rang unter den Angemeldeten: überall außer in Qualifiern --
+    dort rücken Angemeldete nach, damit sich in jedem Spiel wirklich jemand qualifiziert."""
+    if not round_row["tournament_id"]:
+        return True
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (round_row["tournament_id"],)).fetchone()
+    return trow is not None and tournament_format(trow) != "qualifier"
+
+
+def ingame_place_by_epic(conn, round_row):
+    """{epic_id: echter Platz im Spiel} aus dem Replay (Solo: Eliminierungs-Reihenfolge bei
+    vollständigem Replay, Team/Reload: Lobby-Liste mit Plätzen), sonst {}."""
+    rid = round_row["id"]
+    if (round_row["team_size"] or 1) > 1 or is_reload(round_row):
+        if conn.execute("SELECT 1 FROM round_lobby_players WHERE round_id = ? AND source = 'replay' AND place IS NULL "
+                        "LIMIT 1", (rid,)).fetchone():
+            return {}
+        return lobby_places(conn, rid)
+    if not round_row["replay_complete"]:
+        return {}
+    last = {}
+    for i, r in enumerate(conn.execute("SELECT eliminated_epic_id, eliminator_epic_id, time_ms FROM round_eliminations "
+                                       "WHERE round_id = ? ORDER BY id", (rid,)).fetchall()):
+        e, t = (r["eliminated_epic_id"] or "").lower(), (r["time_ms"] if r["time_ms"] is not None else i)
+        if e and (e not in last or t > last[e]):
+            last[e] = t
+    if not last:
+        return {}
+    total = max(round_row["replay_total_players"] or 0, len(last) + 1)
+    out = {e: total - i for i, e in enumerate(sorted(last, key=lambda e: last[e]))}
+    killers = {(r["eliminator_epic_id"] or "").lower() for r in conn.execute(
+        "SELECT eliminator_epic_id FROM round_eliminations WHERE round_id = ? AND eliminator_epic_id IS NOT NULL",
+        (rid,)).fetchall()} - set(last)
+    if len(killers) == 1:
+        out[killers.pop()] = 1
+    return out
+
+
+def excluded_places(conn, round_row):
+    """Abgeschlossene Runde mit echten Plätzen: Plätze von Angemeldeten, die im Spiel waren,
+    aber aussortiert wurden (falscher Mate, falsches Epic-Konto, Team unvollständig ...) --
+    im Leaderboard als "❌ aussortiert" statt "❔ offen"."""
+    if round_row["status"] != "completed" or not uses_ingame_places(conn, round_row):
+        return []
+    places = ingame_place_by_epic(conn, round_row)
+    if not places:
+        return []
+    out = set()
+    for r in conn.execute(
+            "SELECT ec.epic_account_id FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.placement IS NULL AND ec.epic_account_id IS NOT NULL",
+            (round_row["id"],)).fetchall():
+        pl = places.get((r["epic_account_id"] or "").lower())
+        if pl:
+            out.add(pl)
+    taken = {r["placement"] for r in conn.execute(
+        "SELECT placement FROM scrim_participants WHERE round_id = ? AND placement IS NOT NULL", (round_row["id"],))}
+    return sorted(out - taken)
 
 
 def ingame_places(conn, round_row, ranks):
@@ -8081,10 +8141,13 @@ def api_match_detail_player(round_id):
             my_leaderboard_entry = next((e for e in leaderboard if e["userId"] == user_id), None)
 
     unranked = unranked_lobby_teams(conn, row, leaderboard) if row["tournament_id"] else []
+    real_places = uses_ingame_places(conn, row)
+    excluded = excluded_places(conn, row) if real_places else []
     conn.close()
     return jsonify({
         "match": match, "participants": participants, "leaderboard": leaderboard,
         "myLeaderboardEntry": my_leaderboard_entry, "unranked": unranked,
+        "realPlaces": real_places, "excludedPlaces": excluded,
     })
 
 
