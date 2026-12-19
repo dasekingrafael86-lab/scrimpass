@@ -6647,7 +6647,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       </div>
 
       ${tiers.length ? `<div class="tz-prizes">
-        ${tiers.map(([p, v]) => `<div class="tz-prize ${p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : ''}"><span class="m">${medal(p)}</span><span class="p">${t('{p}. Platz', {p})}</span><b>${tzEuro(v)}</b><small>${ref.teamSize > 1 ? t('pro Team') : ''}</small></div>`).join('')}
+        ${tiers.map(([p, v]) => `<div class="tz-prize ${p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : ''}"><span class="m">${medal(p)}</span><span class="p">${t('{p}. Platz', {p})}</span><b>${tzEuro(v)}</b></div>`).join('')}
         ${winPrize ? `<div class="tz-prize win"><span class="m">🏁</span><span class="p">${t('Jeder Spielsieg')}</span><b>+${tzEuro(winPrize)}</b><small>${t('in allen {n} Finalspielen', {n: final.tournament.games})}</small></div>` : ''}
       </div>` : ''}
 
