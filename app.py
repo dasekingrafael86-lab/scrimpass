@@ -809,7 +809,8 @@ def tournament_standings(conn, trow):
             slot = per_game.setdefault(key, {"placement": None, "kills": 0})
             if placement is not None and (slot["placement"] is None or placement < slot["placement"]):
                 slot["placement"] = placement
-            if not p["epic_mismatch"]:      # Kills hängen an der verknüpften Epic-ID -- die ist hier nicht belegt
+            dq = "dq_reason" in p.keys() and p["dq_reason"]
+            if not p["epic_mismatch"] and not dq:      # Kills hängen an der verknüpften Epic-ID
                 slot["kills"] += kills.get(epic.get(p["user_id"], ""), 0)
         for key, slot in per_game.items():
             entry = entries[key]
@@ -2153,6 +2154,11 @@ def init_db():
         pass
     try:
         conn.execute("ALTER TABLE scrim_participants ADD COLUMN replay_placement INTEGER")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        # Regelverstoß (z. B. Fahrzeug benutzt): dieses Spiel zählt für den Spieler nicht
+        conn.execute("ALTER TABLE scrim_participants ADD COLUMN dq_reason TEXT")
     except sqlite3.OperationalError:
         pass
     try:
@@ -4027,6 +4033,8 @@ def resolve_round_placements(conn, round_row):
     def guarded(fn):
         # Spieler-ID passt nicht zum verknüpften Epic-Konto: keine Platzierung.
         def check(p):
+            if "dq_reason" in p.keys() and p["dq_reason"]:
+                return None, "disqualified"
             if p["epic_mismatch"]:
                 return None, "epic_mismatch"
             if p["user_id"] in incomplete:
@@ -4121,7 +4129,8 @@ def excluded_places(conn, round_row):
     out = set()
     for r in conn.execute(
             "SELECT ec.epic_account_id FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
-            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.placement IS NULL AND ec.epic_account_id IS NOT NULL",
+            "WHERE sp.round_id = ? AND sp.status = 'accepted' AND sp.placement IS NULL AND ec.epic_account_id IS NOT NULL "
+            "AND sp.dq_reason IS NULL",
             (round_row["id"],)).fetchall():
         pl = places.get((r["epic_account_id"] or "").lower())
         if pl:
@@ -8114,7 +8123,8 @@ def api_match_detail_player(round_id):
                 "creditsWon": e["credits_won"],
                 "epicMismatch": unassigned,
                 "issue": own_issue if (e["user_id"] == user_id and not e["placement"]) else None,
-                "issueText": PLACEMENT_ISSUE_TEXT.get(own_issue) if (e["user_id"] == user_id and not e["placement"]) else None,
+                "issueText": (dq_text(conn, row["id"], user_id) if own_issue == "disqualified" else PLACEMENT_ISSUE_TEXT.get(own_issue))
+                             if (e["user_id"] == user_id and not e["placement"]) else None,
                 "eliminatedBy": epic_display_name(eliminator_epic),
                 # ausgeschieden, aber ohne Gegner: Sturm, Fallschaden oder selbst
                 "eliminatedByEnvironment": bool(my_epic and my_epic in eliminated_by_epic and not eliminator_epic),
@@ -9525,6 +9535,8 @@ def placement_issues(conn, round_row, user_ids):
       client_outdated   -- SP-Client zu alt, Meldung zählte nicht -> Replay hilft
       no_recording_client -- Client war aktiv, aber kein Replay kam an -> Replay hilft
       no_recording      -- weder Client noch Replay -> Replay hilft"""
+    dq = {r["user_id"] for r in conn.execute(
+        "SELECT user_id FROM scrim_participants WHERE round_id = ? AND dq_reason IS NOT NULL", (round_row["id"],))}
     rows = conn.execute(
         "SELECT sp.user_id, sp.epic_mismatch, sp.epic_unmatched, sp.epic_ambiguous, sp.client_outdated, sp.checked_in_at, "
         "ec.epic_account_id "
@@ -9554,6 +9566,9 @@ def placement_issues(conn, round_row, user_ids):
     out = {}
     for r in rows:
         if r["user_id"] not in user_ids:
+            continue
+        if r["user_id"] in dq:
+            out[r["user_id"]] = "disqualified"
             continue
         if r["user_id"] in claimants:
             out[r["user_id"]] = "epic_claim"
@@ -9660,7 +9675,16 @@ def overflow_lobby_users(conn, round_row):
     return out
 
 
+def dq_text(conn, round_id, user_id):
+    r = conn.execute("SELECT dq_reason FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, user_id)).fetchone()
+    reason = (r["dq_reason"] if r else None) or "Regelverstoß"
+    return (f"❌ Runde ungültig: {reason} – dieses Spiel wird für euch nicht gewertet (keine Platzierung, keine Punkte). "
+            "Alle anderen Spiele zählen normal.")
+
+
 PLACEMENT_ISSUE_TEXT = {
+    "disqualified": "❌ Runde ungültig: Regelverstoß – dieses Spiel wird für euch nicht gewertet (keine Platzierung, keine Punkte). "
+                    "Alle anderen Spiele zählen normal.",
     "not_in_main_lobby": "In der Hauptlobby wurdest du nicht gefunden – vermutlich warst du in einer Überlauf-Lobby "
                          "(gewertet werden nur die ersten 100 Spieler im Code). Warst du sicher in der Hauptlobby, "
                          "prüf die Epic-Konto-ID in deinem Profil.",
@@ -14549,6 +14573,46 @@ def api_admin_elimination_places(round_id):
         return jsonify({"total": total, "places": out})
     finally:
         conn.close()
+
+
+@app.route("/api/admin/matches/<int:round_id>/disqualify", methods=["POST"])
+@admin_required
+def api_admin_disqualify(round_id):
+    """Regelverstoß (z. B. Fahrzeug benutzt): dieses eine Spiel zählt für die genannten Spieler
+    und ihr ganzes Team nicht -- keine Platzierung, keine Punkte, keine Kills; niemand rückt auf
+    (der Platz bleibt für andere "❔"). {"usernames": [...], "reason": "...", "undo": false}"""
+    data = request.get_json(silent=True) or {}
+    reason = (data.get("reason") or "Regelverstoß").strip()[:200]
+    undo = bool(data.get("undo"))
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r:
+                return jsonify({"error": "Spiel nicht gefunden."}), 404
+            hit = []
+            for name in data.get("usernames") or []:
+                p = conn.execute("SELECT sp.user_id, sp.team_id FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+                                 "WHERE sp.round_id = ? AND (u.username = ? COLLATE NOCASE OR u.id = ?)", (round_id, name, name)).fetchone()
+                if not p:
+                    return jsonify({"error": f"{name} ist in diesem Spiel nicht angemeldet."}), 404
+                members = [p["user_id"]] if p["team_id"] is None else [x["user_id"] for x in conn.execute(
+                    "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?", (round_id, p["team_id"]))]
+                for uid in members:
+                    if undo:
+                        conn.execute("UPDATE scrim_participants SET dq_reason = NULL WHERE round_id = ? AND user_id = ?",
+                                     (round_id, uid))
+                    else:
+                        conn.execute("UPDATE scrim_participants SET dq_reason = ?, placement = NULL, replay_placement = NULL "
+                                     "WHERE round_id = ? AND user_id = ?", (reason, round_id, uid))
+                    hit.append(uid)
+            _live_lb_cache.pop(round_id, None)
+            conn.commit()
+            names = [x["username"] for x in conn.execute(
+                f"SELECT username FROM users WHERE id IN ({','.join('?' * len(hit))})", hit)] if hit else []
+            return jsonify({"ok": True, "players": names, "undo": undo})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/matches/<int:round_id>/coverage")

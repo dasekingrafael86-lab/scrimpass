@@ -9977,3 +9977,20 @@ def test_game_win_prize_split_between_two_winners(app_module, client):
     conn.close()
     win = {r["userId"]: r["winPrize"] for r in rows}
     assert win["p1"] == 5 and win["p2"] == 5 and win.get("p3", 0) == 0
+
+
+def test_disqualify_team_for_one_game(app_module, client):
+    rid, t = _make_tournament(app_module, client)
+    ids = [r["id"] for r in t["rounds"]]
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/matches/{ids[0]}/results",
+                json={"placements": [{"userId": "p1", "placement": 1}, {"userId": "p2", "placement": 2}, {"userId": "p3", "placement": 3}]})
+    res = client.post(f"/api/admin/matches/{ids[0]}/disqualify", json={"usernames": ["p2"], "reason": "Fahrzeug benutzt"})
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT placement, dq_reason FROM scrim_participants WHERE round_id=? AND user_id='p2'", ids[0])["placement"] is None
+    # niemand rückt auf
+    assert db_one(app_module, "SELECT placement FROM scrim_participants WHERE round_id=? AND user_id='p3'", ids[0])["placement"] == 3
+    login_as(client, "p2")
+    d = client.get(f"/api/matches/{ids[0]}").get_json()
+    mine = d.get("myLeaderboardEntry") or {}
+    assert "Fahrzeug benutzt" in (mine.get("issueText") or "")
