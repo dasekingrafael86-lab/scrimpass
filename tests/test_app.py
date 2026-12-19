@@ -9994,3 +9994,19 @@ def test_disqualify_team_for_one_game(app_module, client):
     d = client.get(f"/api/matches/{ids[0]}").get_json()
     mine = d.get("myLeaderboardEntry") or {}
     assert "Fahrzeug benutzt" in (mine.get("issueText") or "")
+
+
+def test_point_factors_double_placement_points_of_chosen_games(app_module, client):
+    rid, t = _make_tournament(app_module, client)
+    ids = [r["id"] for r in t["rounds"]]
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/tournaments/{t['id']}/point-factors", json={"factors": {"2": 2}}).status_code == 200
+    for gid in ids[:2]:
+        client.post(f"/api/admin/matches/{gid}/results", json={"placements": [{"userId": "p1", "placement": 1}]})
+    conn = app_module.get_db()
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (t["id"],)).fetchone()
+    pts = {int(k): v for k, v in json.loads(trow["placement_json"]).items()}
+    _, rows = app_module.tournament_standings(conn, trow)
+    conn.close()
+    p1 = next(r for r in rows if r["userId"] == "p1")
+    assert p1["games"][1]["points"] == pts[1] and p1["games"][2]["points"] == 2 * pts[1]

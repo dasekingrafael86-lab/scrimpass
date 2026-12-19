@@ -771,6 +771,12 @@ def tournament_standings(conn, trow):
     Sortierung: Punkte, dann Siege, dann Kills, dann beste Platzierung."""
     placement_pts = {int(k): int(v) for k, v in json.loads(trow["placement_json"]).items()}
     kill_pts = trow["kill_points"] or 0
+    # Faktor je Spiel für die Platzierungspunkte (z. B. Finaltag 2 doppelt): {"4": 2, ...}
+    try:
+        factors = {int(k): int(v) for k, v in json.loads(
+            (trow["point_factors"] if "point_factors" in trow.keys() else None) or "{}").items()}
+    except (ValueError, TypeError):
+        factors = {}
     games = tournament_games(conn, trow["id"])
     is_team = bool(games) and (games[0]["team_size"] or 1) > 1
     owners = {}
@@ -815,7 +821,7 @@ def tournament_standings(conn, trow):
         for key, slot in per_game.items():
             entry = entries[key]
             placement, k = slot["placement"], slot["kills"]
-            pts = (placement_pts.get(placement, 0) if placement else 0) + kill_pts * k
+            pts = (placement_pts.get(placement, 0) * factors.get(g["game_no"] or 1, 1) if placement else 0) + kill_pts * k
             entry["games"][g["game_no"]] = {"placement": placement, "kills": k, "points": pts}
             entry["total"] += pts
             entry["kills"] += k
@@ -2439,6 +2445,7 @@ def init_db():
         # Kauf stammt und noch nicht ausgegeben wurde (immer <= credits).
         "ALTER TABLE users ADD COLUMN plan_credits INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
         # Womit die Teilnahmegebühr bezahlt wurde: 'plan' | 'credits' | 'welcome'
         # (NULL = Free-Join bzw. Altbestand).
         "ALTER TABLE scrim_participants ADD COLUMN entry_source TEXT",
@@ -14406,6 +14413,22 @@ def api_admin_swap_team(tid):
             conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/point-factors", methods=["POST"])
+@admin_required
+def api_admin_point_factors(tid):
+    """Platzierungspunkte einzelner Spiele vervielfachen ({"factors": {"4": 2, "5": 2, "6": 2}})."""
+    raw = (request.get_json(silent=True) or {}).get("factors") or {}
+    try:
+        factors = {str(int(k)): int(v) for k, v in raw.items() if 1 <= int(v) <= 10}
+    except (ValueError, TypeError):
+        return jsonify({"error": "Ungültige Faktoren."}), 400
+    conn = get_db()
+    conn.execute("UPDATE tournaments SET point_factors = ? WHERE id = ?", (json.dumps(factors) if factors else None, tid))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "factors": factors})
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
@@ -17362,6 +17385,25 @@ def api_admin_epic_links():
         }
         for r in rows
     ]})
+
+
+@app.route("/api/admin/client-status")
+@admin_required
+def api_admin_client_status():
+    """SP-Client eines Spielers ({"username"}): verbunden, Version, zuletzt aktiv, Streamer?"""
+    name = (request.args.get("username") or "").strip()
+    conn = get_db()
+    try:
+        u = conn.execute("SELECT id, username, is_streamer FROM users WHERE username = ? COLLATE NOCASE", (name,)).fetchone()
+        if not u:
+            return jsonify({"error": "Spieler nicht gefunden."}), 404
+        tokens = [{"version": r["client_version"], "lastUsed": r["last_used_at"], "created": r["created_at"]}
+                  for r in conn.execute("SELECT client_version, last_used_at, created_at FROM client_tokens WHERE user_id = ?",
+                                        (u["id"],)).fetchall()]
+        return jsonify({"username": u["username"], "streamer": bool(u["is_streamer"]), "tokens": tokens,
+                        "now": now_iso()})
+    finally:
+        conn.close()
 
 
 @app.route("/api/admin/users/<user_id>/code-plain", methods=["POST"])
