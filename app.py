@@ -14939,6 +14939,50 @@ def api_admin_balance():
         conn.close()
 
 
+@app.route("/api/admin/balance/holders")
+@admin_required
+def api_admin_balance_holders():
+    """Bilanz: wer hat genau N auszahlbare Tokens (?credits=N, "> 20" = over) und woher kommen sie."""
+    raw = (request.args.get("credits") or "").strip()
+    conn = get_db()
+    try:
+        if raw.startswith(">"):
+            users = conn.execute("SELECT id, username, credits FROM users WHERE credits > 20 ORDER BY credits DESC").fetchall()
+        else:
+            users = conn.execute("SELECT id, username, credits FROM users WHERE credits = ? ORDER BY username",
+                                 (int(raw or 0),)).fetchall()
+        out = []
+        for u in users[:200]:
+            srcs = []
+            for t in conn.execute("SELECT amount, reason, meta, created_at FROM credit_transactions "
+                                  "WHERE user_id = ? AND credit_type = 'paid' AND amount != 0 ORDER BY id DESC LIMIT 30",
+                                  (u["id"],)).fetchall():
+                meta = t["meta"] or ""
+                title = GAIN_REASONS.get(t["reason"]) or BALANCE_REASON_LABEL.get(t["reason"], t["reason"])
+                try:
+                    if meta.startswith("tg") and meta[2:].isdigit():
+                        g = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (int(meta[2:]),)).fetchone()
+                        title = (round_display_name(g) + " · Spielsieg") if g else title
+                    elif meta.startswith("t") and meta[1:].isdigit():
+                        tr = conn.execute("SELECT title FROM tournaments WHERE id = ?", (int(meta[1:]),)).fetchone()
+                        title = (tr["title"] if tr else None) or title
+                    elif meta.isdigit() and t["reason"] in ("match_reward", "entry_fee", "entry_refund", "qualifier_bonus"):
+                        g = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (int(meta),)).fetchone()
+                        if g:
+                            title = f"{title}: {round_display_name(g)} (#{g['id']})"
+                except Exception:
+                    pass
+                srcs.append({"amount": t["amount"], "title": title, "at": t["created_at"]})
+            out.append({"userId": u["id"], "username": u["username"], "credits": u["credits"], "sources": srcs})
+        return jsonify({"players": out})
+    finally:
+        conn.close()
+
+
+BALANCE_REASON_LABEL = {"entry_fee": "Startgebühr", "entry_refund": "Startgebühr erstattet", "convert": "In Guthaben umgewandelt",
+                        "admin_cleanup": "Admin-Korrektur", "admin_adjust": "Admin-Korrektur"}
+
+
 @app.route("/api/admin/guthaben", methods=["GET", "POST"])
 @admin_required
 def api_admin_guthaben():

@@ -10035,3 +10035,15 @@ def test_cancelled_round_with_players_stays_24h_then_moves_to_finished(app_modul
     conn.close()
     assert rid not in [x["id"] for x in client.get("/api/matches").get_json()["matches"]]
     assert rid in [x["id"] for x in client.get("/api/matches?status=completed").get_json()["matches"]]
+
+
+def test_admin_balance_holders_lists_players_and_sources(app_module, client):
+    make_user(app_module, "h1")
+    conn = app_module.get_db()
+    app_module.add_credits(conn, "h1", 3, "match_reward", "999")
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    d = client.get("/api/admin/balance/holders?credits=3").get_json()
+    p = next(x for x in d["players"] if x["userId"] == "h1")
+    assert p["credits"] == 3 and p["sources"][0]["amount"] == 3
