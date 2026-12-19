@@ -8125,17 +8125,25 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? new Date(m.matchCodeStart.replace(' ', 'T') + 'Z').toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : '';
     card.classList.toggle('qualified', !!m.matchCodeQualified);
     document.getElementById('matchdetail-code-icon').textContent = m.matchCode ? '🔑' : m.matchCodeQualified ? '🏆' : '🔒';
-    const consolePlayer = ['playstation', 'xbox', 'switch'].includes(myPlatform);
+    // Klartext für Konsole (Profil) und alle, die nicht am Windows-PC sind (Handy, Tablet, Mac):
+    // dort wird der Code ohnehin abgetippt. Am Windows-PC bleibt er verdeckt (Stream-Snipes),
+    // lässt sich aber per Antippen aufdecken.
+    const consolePlayer = ['playstation', 'xbox', 'switch'].includes(myPlatform)
+      || (typeof IS_WINDOWS !== 'undefined' && !IS_WINDOWS);
     value.classList.toggle('plain', !!(m.matchCode && consolePlayer));
     if(m.matchCode && consolePlayer){
       // Konsole: kein Kopieren in Fortnite möglich -- Code direkt zum Abschreiben zeigen
       state.textContent = '● ' + t('Freigegeben');
       value.textContent = m.matchCode;
+      value.onclick = null; value.style.cursor = ''; value.title = '';
       copy.textContent = '📋 Code kopieren';
       copy.classList.remove('done');
     } else if(m.matchCode){
       state.textContent = '● Freigegeben';
       value.textContent = '•'.repeat(Math.min(14, Math.max(8, m.matchCode.length)));
+      value.title = t('Antippen zum Anzeigen');
+      value.style.cursor = 'pointer';
+      value.onclick = () => { value.textContent = m.matchCode; value.classList.add('plain'); value.onclick = null; };
       copy.textContent = '📋 Code kopieren';
       copy.classList.remove('done');
     } else if(m.matchCodeQualified){
