@@ -1753,6 +1753,8 @@
   .mc-fee .val{color:var(--green); font-weight:700; font-size:15px; display:flex; align-items:center; gap:5px;}
   .mc-fee .val.cost{color:var(--gold);}
   .mc-pool{align-items:flex-end;}
+  .payout-hint{display:inline-block; margin:6px 0 10px; padding:6px 12px; border-radius:10px; font-size:12.5px; color:#bff3d2; background:rgba(70,224,138,0.1); border:1px solid rgba(70,224,138,0.3);}
+  .mc-payout-note{font-size:10.5px; font-weight:700; color:#46e08a; letter-spacing:.2px;}
   .mc-pool .val{color:var(--gold); font-weight:700; font-size:15px; display:flex; align-items:center; gap:5px;}
 
   .mc-breakdown{margin-bottom:16px;}
@@ -3661,7 +3663,7 @@
 
     <div class="nav-label">SPIELEN</div>
     <div class="nav-group">
-      <button class="nav-item nav-item-lg nav-glow" data-view="matches">
+      <button class="nav-item nav-item-lg" data-view="matches">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 6l7 7-8.5 8.5a2 2 0 0 1-2.8 0L4 15.8a2 2 0 0 1 0-2.8L12.5 4a2 2 0 0 1 2.8 0z"/></svg>
         Gratisrunden
       </button>
@@ -4044,7 +4046,8 @@
       <div class="page-head" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
         <div>
           <h1 class="display">Gratisrunden</h1>
-          <p>Spiel kostenlose Scrims – ungefähr die besten 20 % jeder Runde gewinnen Tokens.</p>
+          <p>Spiel kostenlose Runden – ungefähr die besten 20 % jeder Runde gewinnen Tokens.</p>
+          <p class="payout-hint">💶 Die Gewinne sind auszahlbare Credits (1 Credit = 1 €) – du kannst sie dir auszahlen lassen.</p>
           <div class="open-pill"><span class="live-dot" id="open-rounds-dot"></span> <span id="open-rounds-count">0</span> <span id="open-rounds-label">offene Runden</span></div>
         </div>
         <button class="ghost-btn danger-ghost" id="report-cheat-btn" style="flex-shrink:0;">🚩 Cheater melden</button>
@@ -6213,7 +6216,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
   // Kapazität ("100"), ab PLAYER_COUNT_REVEAL_AT Anmeldungen "30/100" (bei
   // kleineren Runden erst, wenn sie voll sind). Beendete Runden zeigen immer
   // die echte Zahl.
-  const PLAYER_COUNT_REVEAL_AT = 30;
+  const PLAYER_COUNT_REVEAL_AT = 0;          // immer "5/100" zeigen (keine Verwirrung mit "100" oder "50 Teams")
   function playerCountRevealed(m){
     return m.status !== 'open' || m.playerCount >= Math.min(PLAYER_COUNT_REVEAL_AT, m.maxPlayers);
   }
@@ -6448,7 +6451,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div class="mc-stat-value">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span data-player-count="${m.id}">${playerCountLabel(m)}</span>
-              ${isOpenLobby(m) ? `<span class="mc-teams">${t('unbegrenzt')}</span>` : m.maxTeams ? `<span class="mc-teams">${m.maxTeams} Teams</span>` : ''}
+              ${isOpenLobby(m) ? `<span class="mc-teams">${t('unbegrenzt')}</span>` : ''}
             </div>
           </div>
         </div>
@@ -6467,6 +6470,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
           <div class="mc-pool">
             <span class="lbl">PREISPOOL</span>
             <span class="val">🏆 ${m.prizePool} Tokens</span>
+            ${m.tournament ? '' : `<span class="mc-payout-note">💶 ${t('auszahlbare Credits')}</span>`}
           </div>`}
         </div>
 
