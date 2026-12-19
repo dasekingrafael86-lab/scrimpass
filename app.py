@@ -864,6 +864,17 @@ def tournament_standings(conn, trow):
         r["shares"] = {uid: base + (1 if k < rest else 0) + win_each for k, uid in enumerate(ids)}
         r["winShares"] = {uid: win_each for uid in ids}
         r["members"] = [{"userId": uid, "username": r["members"][uid]} for uid in ids]
+    # Epic-Namen für die Team-Ansicht (Tageswertung/Combined antippen)
+    epic_names = {}
+    all_ids = [m["userId"] for r in rows for m in r["members"]]
+    for i in range(0, len(all_ids), 500):
+        chunk = all_ids[i:i + 500]
+        for e in conn.execute(f"SELECT user_id, display_name FROM epic_connections WHERE user_id IN ({','.join('?' * len(chunk))})",
+                              chunk).fetchall():
+            epic_names[e["user_id"]] = e["display_name"]
+    for r in rows:
+        for m in r["members"]:
+            m["epicName"] = epic_names.get(m["userId"])
     return games, rows
 
 

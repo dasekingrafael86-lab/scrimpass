@@ -1713,6 +1713,7 @@
   .mc-phase.live{color:#46e08a; background:rgba(70,224,138,0.12); border:1px solid rgba(70,224,138,0.45);}
   .mc-phase.live .dot{width:8px; height:8px; border-radius:50%; background:#46e08a; box-shadow:0 0 10px #46e08a; animation:mcPulse 1.4s ease-in-out infinite;}
   .mc-phase.done{color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
+  .tn-row-click{cursor:pointer;} .tn-row-click:hover td{background:rgba(255,255,255,0.04);}
   .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
     color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .mc-phase.cancelled-red small{font-size:10.5px; font-weight:600; letter-spacing:0; color:rgba(255,140,130,0.85); white-space:nowrap;}
@@ -7244,6 +7245,30 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ${r.killsKnown ? '' : `<div class="elim-drawer-empty">${t('Für dieses Spiel liegt keine Aufzeichnung vor – Kills sind nicht bekannt.')}</div>`}`;
     document.getElementById('lbd-overlay').classList.add('open');
   }
+  // Tageswertung/Combined: ein Team antippen -> alle Spiele im Überblick (Platz, Kills, Punkte je Spiel)
+  function openStandingDetail(r, games, label){
+    if(!r) return;
+    const gs = games.map(g => ({g, x: (r.games || {})[g.gameNo]}));
+    document.getElementById('lbd-body').innerHTML = `
+      <div class="elim-drawer-head">
+        <div class="md-lb-place">${placeBadgeContent(r.rank)}</div>
+        <div><div class="elim-drawer-name" id="lbd-name">${escapeHtml(r.username || '')}</div>
+          <div class="elim-drawer-sub">${escapeHtml(t('{n}. Platz', {n: r.rank}))} · ${escapeHtml(label)}</div></div>
+      </div>
+      <div class="elim-drawer-stats" style="grid-template-columns:repeat(3, 1fr);">
+        <div class="elim-drawer-stat"><div class="elim-drawer-stat-label">${t('Punkte')}</div><div class="elim-drawer-stat-value">${r.total}</div></div>
+        <div class="elim-drawer-stat"><div class="elim-drawer-stat-label">${t('Kills')}</div><div class="elim-drawer-stat-value">${r.kills || 0}</div></div>
+        <div class="elim-drawer-stat"><div class="elim-drawer-stat-label">${t('Siege')}</div><div class="elim-drawer-stat-value">${r.wins || 0}</div></div>
+      </div>
+      <div class="elim-drawer-label">${t('Spiele')}</div>
+      ${gs.map(({g, x}) => `<div class="lbd-member"><div class="lbd-member-head">
+          <b>${t('Spiel {n}', {n: g.gameNo})}</b>
+          <span>${x && x.placement ? (PLACE_MEDALS[x.placement] || '') + ' ' + t('{n}. Platz', {n: x.placement}) : x && x.kills ? t('Keine Platzierung') : '–'}${x ? ' · ' + (x.kills === 1 ? t('1 Kill') : t('{n} Kills', {n: x.kills || 0})) + ' · ' + t('{n} Punkte', {n: x.points || 0}) : ''}</span>
+        </div></div>`).join('')}
+      <div class="elim-drawer-label">${(r.members || []).length > 1 ? t('Spieler') : t('Details')}</div>
+      ${(r.members || []).map(m => `<div class="lbd-member"><div class="lbd-member-head"><b>${escapeHtml(m.username || '')}${m.epicName && m.epicName !== m.username ? ` <small style="opacity:.6; font-weight:500;">@${escapeHtml(m.epicName)}</small>` : ''}</b></div></div>`).join('')}`;
+    document.getElementById('lbd-overlay').classList.add('open');
+  }
   function closeBoardDetail(){ document.getElementById('lbd-overlay').classList.remove('open'); }
   document.getElementById('lbd-close').addEventListener('click', closeBoardDetail);
   document.getElementById('lbd-overlay').addEventListener('click', e => { if(e.target.id === 'lbd-overlay') closeBoardDetail(); });
@@ -7444,14 +7469,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const playedGames = games.filter(g => g.status === 'completed'
       || rows.some(r => { const x = (r.games || {})[g.gameNo]; return x && (x.placement || x.kills); }));
     const head = playedGames.map(g => `<th class="num">S${g.gameNo}</th>`).join('');
-    const body = rows.map(r => `
-      <tr class="${(r.userId ? r.userId === me : (r.members || []).some(x => x.userId === me)) ? 'me' : ''}">
+    const body = rows.map((r, ri) => `
+      <tr class="tn-row-click ${(r.userId ? r.userId === me : (r.members || []).some(x => x.userId === me)) ? 'me' : ''}" data-tn-row="${ri}" title="${window.t('Details ansehen')}">
         <td><span class="tn-rank ${r.rank <= 3 ? 'r' + r.rank : ''}">${r.rank}</span></td>
         <td>${escapeHtml(r.username || (isTeam ? 'Team' : 'Spieler'))}${isTeam ? `<small class="tn-members">${(r.members || []).map(x => escapeHtml(x.username || 'Spieler')).join(' · ')}</small>` : ''}</td>
         <td class="num tn-total">${r.total}</td>
         ${playedGames.map(g => {
           const x = (r.games || {})[g.gameNo];
-          return `<td class="num tn-gp">${x && (x.placement || x.kills) ? `${x.points}<small>${x.placement ? '#' + x.placement : '–'} · ${x.kills} K</small>` : '–'}</td>`;
+          return `<td class="num tn-gp">${x && (x.placement || x.kills) ? x.points : '–'}</td>`;
         }).join('')}
         <td class="num">${r.kills}</td>
         ${dayIdx === 'all' ? `<td class="num">${r.prize ? `<span class="tn-prize${t.settled ? '' : ' pending'}">${r.prize} €</span>` : ''}</td>` : ''}
@@ -7534,6 +7559,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       else gb.innerHTML = `<div class="qx-empty"><span>⏳</span><b>${window.t('Leaderboard wird geladen …')}</b></div>`;
       fetch(`/api/matches/${gid}`).then(r => r.ok ? r.json() : null).then(d => { if(d){ qGameCache[gid] = {at: Date.now(), data: d}; fill(d); } }).catch(() => {});
     }
+    document.querySelectorAll('[data-tn-row]').forEach(el => el.addEventListener('click', () =>
+      openStandingDetail(rows[parseInt(el.dataset.tnRow, 10)], playedGames, dayIdx === 'all' ? window.t('Combined') : window.t('Tageswertung'))));
     document.querySelectorAll('[data-tn-gameview]').forEach(el => el.addEventListener('click', () => {
       tnGameView = {tid: t.id, day: dayIdx, gameNo: el.dataset.tnGameview ? parseInt(el.dataset.tnGameview, 10) : null};
       drawTournament(data, m);

@@ -1891,7 +1891,8 @@ window.SP_I18N_EN = {
 "aufgrund zu wenig Spieler": "due to too few players",
 "Runde ungültig": "Round invalid",
 "Verbotenes Item benutzt (Karten)": "Used a banned item (cards)",
-"Combined: die Punkte aller bisher gespielten Finalspiele ({n} von {m}) zusammengezählt": "Combined: points of all final games played so far ({n} of {m}) added up"
+"Combined: die Punkte aller bisher gespielten Finalspiele ({n} von {m}) zusammengezählt": "Combined: points of all final games played so far ({n} of {m}) added up",
+"Spiele": "Games"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
