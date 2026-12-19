@@ -835,17 +835,26 @@ def tournament_standings(conn, trow):
     rows.sort(key=lambda r: (-r["total"], -r["wins"], -r["kills"], avg_place(r), r["best"] or 999, r["username"] or ""))
     prizes = tournament_prizes(trow)
     win_prize = game_win_prize(trow)
+    # Storm Split: mehrere Sieger in einem Spiel -> der Spielsieg-Preis wird auf sie aufgeteilt
+    winners_per_game = {}
+    for r in rows:
+        for gno, g in r["games"].items():
+            if g["placement"] == 1:
+                winners_per_game[gno] = winners_per_game.get(gno, 0) + 1
     for i, r in enumerate(rows, start=1):
         r["rank"] = i
-        # Gesamtwertung plus je gewonnenem Spiel der Spielsieg-Preis
         r["placePrize"] = prizes.get(i, 0)
-        r["winPrize"] = win_prize * r["wins"]
-        r["prize"] = r["placePrize"] + r["winPrize"]
         owner_id = owners.get(r["teamId"])
         ids = sorted(r["members"], key=lambda uid: (uid != owner_id, uid))
-        # Team-Preisgeld gleichmäßig auf die Mitglieder, ein Rest der Reihe nach ab dem Owner
-        base, rest = divmod(r["prize"], len(ids)) if ids else (0, 0)
-        r["shares"] = {uid: base + (1 if n < rest else 0) for n, uid in enumerate(ids)}
+        n = len(ids) or 1
+        # Spielsieg je Mitglied, abgerundet: 10 für ein Duo -> je 5; bei zwei Siegern 5 pro Duo -> je 2
+        won = [gno for gno, g in r["games"].items() if g["placement"] == 1]
+        win_each = sum((win_prize // max(1, winners_per_game.get(gno, 1))) // n for gno in won)
+        r["winPrize"] = win_each * n
+        r["prize"] = r["placePrize"] + r["winPrize"]
+        # Platz-Preisgeld gleichmäßig auf die Mitglieder, ein Rest der Reihe nach ab dem Owner
+        base, rest = divmod(r["placePrize"], len(ids)) if ids else (0, 0)
+        r["shares"] = {uid: base + (1 if k < rest else 0) + win_each for k, uid in enumerate(ids)}
         r["members"] = [{"userId": uid, "username": r["members"][uid]} for uid in ids]
     return games, rows
 

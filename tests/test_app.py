@@ -9961,3 +9961,19 @@ def test_admin_balance_exact_token_counts_and_guthaben_cleanup(app_module, clien
     client.post("/api/admin/guthaben", json={"userIds": ["bh3"]})
     assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='bh3'")["guthaben_cents"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='bh3'")["c"] == 0
+
+
+def test_game_win_prize_split_between_two_winners(app_module, client):
+    # Storm Split: zwei Sieger in Spiel 1 -> beide Platz 1, der Spielsieg-Preis (10) wird geteilt (je 5)
+    rid, t = _make_tournament(app_module, client)
+    ids = [r["id"] for r in t["rounds"]]
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/tournaments/{t['id']}", json={"gameWinPrize": 10, "prizeBreakdown": "0"})
+    client.post(f"/api/admin/matches/{ids[0]}/results",
+                json={"placements": [{"userId": "p1", "placement": 1}, {"userId": "p2", "placement": 1}, {"userId": "p3", "placement": 3}]})
+    conn = app_module.get_db()
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (t["id"],)).fetchone()
+    _, rows = app_module.tournament_standings(conn, trow)
+    conn.close()
+    win = {r["userId"]: r["winPrize"] for r in rows}
+    assert win["p1"] == 5 and win["p2"] == 5 and win.get("p3", 0) == 0
