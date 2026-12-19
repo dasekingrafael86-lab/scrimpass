@@ -10024,10 +10024,10 @@ def test_cancelled_round_with_players_stays_24h_then_moves_to_finished(app_modul
     link_epic(app_module, "c1", _epic("c1"))
     login_as(client, "c1")
     assert client.post(f"/api/matches/{rid}/join").status_code == 200, client.post(f"/api/matches/{rid}/join").get_json()
-    _admin_cancel(app_module, rid, "Beendet aufgrund zu wenig Spieler.")
+    _admin_cancel(app_module, rid, "aufgrund zu wenig Spieler")
     login_as(client, "c1")
     m = next(x for x in client.get("/api/matches").get_json()["matches"] if x["id"] == rid)
-    assert m["phase"] == "cancelled" and m["cancelReason"] == "Beendet aufgrund zu wenig Spieler." and m["playerCount"] == 1
+    assert m["phase"] == "cancelled" and m["cancelReason"] == "aufgrund zu wenig Spieler" and m["playerCount"] == 1
     assert rid not in [x["id"] for x in client.get("/api/matches?status=completed").get_json()["matches"]]
     conn = sqlite3.connect(app_module.DB_PATH)
     conn.execute("UPDATE scrim_rounds SET cancelled_at = ? WHERE id = ?", (iso(timedelta(hours=-25)), rid))

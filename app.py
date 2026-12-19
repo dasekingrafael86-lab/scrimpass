@@ -2503,6 +2503,8 @@ def init_db():
         # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
         "UPDATE scrim_rounds SET cancel_reason = 'Beendet aufgrund zu wenig Spieler.' "
         "WHERE id = 61 AND status = 'cancelled' AND cancel_reason IS NULL",
+        "UPDATE scrim_rounds SET cancel_reason = 'aufgrund zu wenig Spieler' "
+        "WHERE id = 61 AND cancel_reason = 'Beendet aufgrund zu wenig Spieler.'",
         # Womit die Teilnahmegebühr bezahlt wurde: 'plan' | 'credits' | 'welcome'
         # (NULL = Free-Join bzw. Altbestand).
         "ALTER TABLE scrim_participants ADD COLUMN entry_source TEXT",

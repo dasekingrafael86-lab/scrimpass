@@ -2027,3 +2027,4 @@ Die Gewinne sind auszahlbare Credits (1 Credit = 1 €) – du kannst sie dir au
 Platzierungspunkte ×{n} ||| Placement points ×{n}
 Beendet aufgrund zu wenig Spieler. ||| Ended due to too few players.
 Abgesagt ||| Cancelled
+aufgrund zu wenig Spieler ||| due to too few players

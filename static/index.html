@@ -1713,6 +1713,9 @@
   .mc-phase.live{color:#46e08a; background:rgba(70,224,138,0.12); border:1px solid rgba(70,224,138,0.45);}
   .mc-phase.live .dot{width:8px; height:8px; border-radius:50%; background:#46e08a; box-shadow:0 0 10px #46e08a; animation:mcPulse 1.4s ease-in-out infinite;}
   .mc-phase.done{color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
+  .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
+    color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
+  .mc-phase.cancelled-red small{font-size:10.5px; font-weight:600; letter-spacing:0; color:rgba(255,140,130,0.85); white-space:nowrap;}
   .mc-phase.cancelled{color:var(--text-dim); background:rgba(255,255,255,0.05); border:1px solid var(--border-strong);}
   .mc-phase.held{color:#f0b429; background:rgba(240,180,41,0.12); border:1px solid rgba(240,180,41,0.45);}
   .md-held-note{margin:10px 0 0; padding:10px 14px; border-radius:12px; font-size:13px; line-height:1.5; color:#f0b429; background:rgba(240,180,41,0.10); border:1px solid rgba(240,180,41,0.35);}
@@ -6422,7 +6425,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
 ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live</div>`
             : m.phase === 'held' ? `<div class="mc-phase held" title="${escapeHtml(m.heldReason || '')}">⏸ Beginn aufgeschoben</div>`
             : m.phase === 'finished' ? `<div class="mc-phase done">Beendet</div>`
-            : m.phase === 'cancelled' ? `<div class="mc-phase done">${t('Beendet')}</div>` : `<div class="mc-icon">
+            : m.phase === 'cancelled' ? `<div class="mc-phase cancelled-red">${t('Storniert')}${m.cancelReason ? `<small>${escapeHtml(t(m.cancelReason))}</small>` : ''}</div>` : `<div class="mc-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
           </div>`}
         </div>
@@ -6438,7 +6441,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div class="mc-stat-value">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
               ${m.phase === 'cancelled'
-                ? `<span>${escapeHtml(t(m.cancelReason || 'Abgesagt'))}</span>`
+                ? `<span style="color:#ff6b6b;">${t('Storniert')}</span>`
                 : isCompleted
                 ? `<span>${t('Beendet')}</span>`
                 : isCompleted
