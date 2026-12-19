@@ -10000,6 +10000,15 @@ def test_disqualify_team_for_one_game(app_module, client):
     d = client.get(f"/api/matches/{ids[0]}").get_json()
     mine = d.get("myLeaderboardEntry") or {}
     assert "Fahrzeug benutzt" in (mine.get("issueText") or "")
+    # Spielsieg aberkannt: Prämie zurück
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/tournaments/{t['id']}", json={"gameWinPrize": 10})
+    client.post(f"/api/admin/matches/{ids[0]}/disqualify", json={"usernames": ["p2"], "undo": True})
+    client.post(f"/api/admin/matches/{ids[0]}/results",
+                json={"placements": [{"userId": "p1", "placement": 1}, {"userId": "p2", "placement": 2}, {"userId": "p3", "placement": 3}]})
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p1'")["credits"] == 10
+    client.post(f"/api/admin/matches/{ids[0]}/disqualify", json={"usernames": ["p1"], "reason": "Verbotenes Item", "public": True})
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='p1'")["credits"] == 0
 
 
 def test_point_factors_double_placement_points_of_chosen_games(app_module, client):

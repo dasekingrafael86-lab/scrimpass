@@ -1888,7 +1888,9 @@ window.SP_I18N_EN = {
 "Platzierungspunkte ×{n}": "Placement points ×{n}",
 "Beendet aufgrund zu wenig Spieler.": "Ended due to too few players.",
 "Abgesagt": "Cancelled",
-"aufgrund zu wenig Spieler": "due to too few players"
+"aufgrund zu wenig Spieler": "due to too few players",
+"Runde ungültig": "Round invalid",
+"Verbotenes Item benutzt (Karten)": "Used a banned item (cards)"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

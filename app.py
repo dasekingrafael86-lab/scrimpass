@@ -2500,6 +2500,7 @@ def init_db():
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
+        "ALTER TABLE scrim_participants ADD COLUMN dq_public INTEGER NOT NULL DEFAULT 0",
         # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
         "UPDATE scrim_rounds SET cancel_reason = 'Beendet aufgrund zu wenig Spieler.' "
         "WHERE id = 61 AND status = 'cancelled' AND cancel_reason IS NULL",
@@ -4207,6 +4208,24 @@ def excluded_places(conn, round_row):
     taken = {r["placement"] for r in conn.execute(
         "SELECT placement FROM scrim_participants WHERE round_id = ? AND placement IS NOT NULL", (round_row["id"],))}
     return sorted(out - taken)
+
+
+def dq_places(conn, round_row):
+    """Öffentlich disqualifizierte Teams (z. B. verbotenes Item): [{place, reason}] mit dem Platz,
+    den sie im Spiel erreicht hätten -- im Leaderboard "❌ Runde ungültig: Grund"."""
+    if round_row["status"] != "completed" or not uses_ingame_places(conn, round_row):
+        return []
+    places = ingame_place_by_epic(conn, round_row)
+    if not places:
+        return []
+    out = {}
+    for r in conn.execute(
+            "SELECT sp.dq_reason, ec.epic_account_id FROM scrim_participants sp JOIN epic_connections ec ON ec.user_id = sp.user_id "
+            "WHERE sp.round_id = ? AND sp.dq_reason IS NOT NULL AND sp.dq_public = 1", (round_row["id"],)).fetchall():
+        pl = places.get((r["epic_account_id"] or "").lower())
+        if pl:
+            out[pl] = r["dq_reason"]
+    return [{"place": k, "reason": v} for k, v in sorted(out.items())]
 
 
 def ingame_places(conn, round_row, ranks):
@@ -8247,11 +8266,13 @@ def api_match_detail_player(round_id):
     unranked = unranked_lobby_teams(conn, row, leaderboard) if row["tournament_id"] else []
     real_places = uses_ingame_places(conn, row)
     excluded = excluded_places(conn, row) if real_places else []
+    dq_list = dq_places(conn, row) if real_places else []
     conn.close()
     return jsonify({
         "match": match, "participants": participants, "leaderboard": leaderboard,
         "myLeaderboardEntry": my_leaderboard_entry, "unranked": unranked,
         "realPlaces": real_places, "excludedPlaces": excluded,
+        "dqPlaces": dq_list,
     })
 
 
@@ -14680,6 +14701,7 @@ def api_admin_disqualify(round_id):
     data = request.get_json(silent=True) or {}
     reason = (data.get("reason") or "Regelverstoß").strip()[:200]
     undo = bool(data.get("undo"))
+    public = 1 if data.get("public") else 0      # ❌ mit Grund auch für alle anderen im Leaderboard
     with _write_lock:
         conn = get_db()
         try:
@@ -14696,13 +14718,17 @@ def api_admin_disqualify(round_id):
                     "SELECT user_id FROM scrim_participants WHERE round_id = ? AND team_id = ?", (round_id, p["team_id"]))]
                 for uid in members:
                     if undo:
-                        conn.execute("UPDATE scrim_participants SET dq_reason = NULL WHERE round_id = ? AND user_id = ?",
+                        conn.execute("UPDATE scrim_participants SET dq_reason = NULL, dq_public = 0 WHERE round_id = ? AND user_id = ?",
                                      (round_id, uid))
                     else:
-                        conn.execute("UPDATE scrim_participants SET dq_reason = ?, placement = NULL, replay_placement = NULL "
-                                     "WHERE round_id = ? AND user_id = ?", (reason, round_id, uid))
+                        conn.execute("UPDATE scrim_participants SET dq_reason = ?, dq_public = ?, placement = NULL, replay_placement = NULL "
+                                     "WHERE round_id = ? AND user_id = ?", (reason, public, round_id, uid))
                     hit.append(uid)
             _live_lb_cache.pop(round_id, None)
+            if undo and r["status"] == "completed":
+                rerank_completed_game(conn, r)
+            if r["tournament_id"]:
+                settle_tournament_if_done(conn, r["tournament_id"])   # z. B. Spielsieg-Prämie zurückbuchen
             conn.commit()
             names = [x["username"] for x in conn.execute(
                 f"SELECT username FROM users WHERE id IN ({','.join('?' * len(hit))})", hit)] if hit else []

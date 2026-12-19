@@ -2028,3 +2028,5 @@ Platzierungspunkte ×{n} ||| Placement points ×{n}
 Beendet aufgrund zu wenig Spieler. ||| Ended due to too few players.
 Abgesagt ||| Cancelled
 aufgrund zu wenig Spieler ||| due to too few players
+Runde ungültig ||| Round invalid
+Verbotenes Item benutzt (Karten) ||| Used a banned item (cards)
