@@ -2505,6 +2505,9 @@ def init_db():
         "WHERE id = 61 AND status = 'cancelled' AND cancel_reason IS NULL",
         "UPDATE scrim_rounds SET cancel_reason = 'aufgrund zu wenig Spieler' "
         "WHERE id = 61 AND cancel_reason = 'Beendet aufgrund zu wenig Spieler.'",
+        # Ausnahme: nur bis 20.12. 14:30 Uhr (MEZ) in der Liste -- 24 h nach diesem Zeitpunkt
+        "UPDATE scrim_rounds SET cancelled_at = '2026-12-19 13:30:00' "
+        "WHERE id = 61 AND status = 'cancelled' AND cancelled_at > '2026-12-19 16:00:00'",
         # Womit die Teilnahmegebühr bezahlt wurde: 'plan' | 'credits' | 'welcome'
         # (NULL = Free-Join bzw. Altbestand).
         "ALTER TABLE scrim_participants ADD COLUMN entry_source TEXT",
