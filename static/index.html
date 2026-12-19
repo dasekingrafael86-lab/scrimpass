@@ -8128,7 +8128,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     // Klartext für Konsole (Profil) und alle, die nicht am Windows-PC sind (Handy, Tablet, Mac):
     // dort wird der Code ohnehin abgetippt. Am Windows-PC bleibt er verdeckt (Stream-Snipes),
     // lässt sich aber per Antippen aufdecken.
-    const consolePlayer = ['playstation', 'xbox', 'switch'].includes(myPlatform)
+    const consolePlayer = ['playstation', 'xbox', 'switch'].includes(myPlatform) || !!m.codePlain
       || (typeof IS_WINDOWS !== 'undefined' && !IS_WINDOWS);
     value.classList.toggle('plain', !!(m.matchCode && consolePlayer));
     if(m.matchCode && consolePlayer){

@@ -1393,6 +1393,10 @@ def match_code_view(conn, row, accepted, now=None, user_id=None):
     now = now or datetime.now(timezone.utc)
     out = {"matchCode": None, "matchCodePending": False, "matchCodeWaiting": False, "matchCodeExpired": False,
            "matchCodeAt": None, "matchCodeGame": None, "matchCodeStart": None, "matchCodePostponed": False}
+    if user_id:
+        # Vom Support eingestellt: Code immer offen zeigen (zum Abtippen), nie als Punkte
+        u = conn.execute("SELECT code_plain FROM users WHERE id = ?", (user_id,)).fetchone()
+        out["codePlain"] = bool(u and u["code_plain"])
     if not accepted:
         return out
     if user_id and row["tournament_id"] and round_open_lobby(conn, row) \
@@ -2419,6 +2423,7 @@ def init_db():
         # Anteil der auszahlungsfähigen credits, der aus einem Masterclass-Plan-
         # Kauf stammt und noch nicht ausgegeben wurde (immer <= credits).
         "ALTER TABLE users ADD COLUMN plan_credits INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
         # Womit die Teilnahmegebühr bezahlt wurde: 'plan' | 'credits' | 'welcome'
         # (NULL = Free-Join bzw. Altbestand).
         "ALTER TABLE scrim_participants ADD COLUMN entry_source TEXT",
@@ -14262,6 +14267,109 @@ def api_admin_fill_epic_ids(tid):
             conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/team-activity")
+@admin_required
+def api_admin_team_activity(tid):
+    """Je Team (Spiel 1): Lebenszeichen der Mitglieder seit heute 00:00 deutscher Zeit --
+    Seite offen (Pop-ups abgeholt), SP-Client aktiv, gerade online, in einer Lobby dieses
+    Turniers (Replay) gesehen. Teams ganz ohne Lebenszeichen stehen oben."""
+    conn = get_db()
+    try:
+        games = tournament_games(conn, tid)
+        if not games:
+            return jsonify({"error": "Turnier nicht gefunden."}), 404
+        now = datetime.now(timezone.utc)
+        local = berlin_time(now)
+        day_start = (now - timedelta(hours=local.hour, minutes=local.minute, seconds=local.second)) \
+            .strftime("%Y-%m-%d %H:%M:%S")
+        gids = [g["id"] for g in games]
+        marks = ",".join("?" * len(gids))
+        lobby = {r["e"] for r in conn.execute(
+            f"SELECT lower(epic_id) AS e FROM round_lobby_players WHERE round_id IN ({marks}) UNION "
+            f"SELECT lower(eliminated_epic_id) FROM round_eliminations WHERE round_id IN ({marks}) UNION "
+            f"SELECT lower(eliminator_epic_id) FROM round_eliminations WHERE round_id IN ({marks})",
+            (*gids, *gids, *gids)).fetchall() if r["e"]}
+        live = {u for u, t in list(_last_seen_users.items()) if time.time() - t <= 6 * 3600}
+        teams = {}
+        for r in conn.execute(
+                "SELECT sp.user_id, sp.team_id, u.username, t.name AS team_name, ec.epic_account_id FROM scrim_participants sp "
+                "JOIN users u ON u.id = sp.user_id LEFT JOIN teams t ON t.id = sp.team_id "
+                "LEFT JOIN epic_connections ec ON ec.user_id = sp.user_id WHERE sp.round_id = ? AND sp.status = 'accepted'",
+                (gids[0],)).fetchall():
+            seen_page = conn.execute("SELECT MAX(COALESCE(popped_at, read_at)) AS t FROM notifications WHERE user_id = ? "
+                                     "AND COALESCE(popped_at, read_at) >= ?", (r["user_id"], day_start)).fetchone()["t"]
+            client = conn.execute("SELECT MAX(last_used_at) AS t FROM client_tokens WHERE user_id = ? AND last_used_at >= ?",
+                                  (r["user_id"], day_start)).fetchone()["t"]
+            m = {"user": r["username"], "page": seen_page, "client": client, "online": r["user_id"] in live,
+                 "inLobby": (r["epic_account_id"] or "").lower() in lobby}
+            m["active"] = bool(m["page"] or m["client"] or m["online"] or m["inLobby"])
+            t = teams.setdefault(r["team_id"], {"teamId": r["team_id"], "name": r["team_name"], "members": []})
+            t["members"].append(m)
+        out = sorted(teams.values(), key=lambda t: sum(1 for m in t["members"] if m["active"]))
+        return jsonify({"since": day_start, "teams": out})
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/tournaments/<int:tid>/swap-team", methods=["POST"])
+@admin_required
+def api_admin_swap_team(tid):
+    """Finale: ein Team ersetzen ({"removeTeamId", "addUsernames": [..], "addTeamId"}): das alte
+    Team fliegt aus allen noch offenen Spielen, das neue wird bestätigt und ohne Gebühr für alle
+    eingetragen und bekommt eine Meldung, die es wegklicken muss."""
+    data = request.get_json(silent=True) or {}
+    with _write_lock:
+        conn = get_db()
+        try:
+            games = tournament_games(conn, tid)
+            if not games:
+                return jsonify({"error": "Turnier nicht gefunden."}), 404
+            g1 = games[0]
+            add = []
+            for name in data.get("addUsernames") or []:
+                u = conn.execute("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE", (name,)).fetchone()
+                if not u:
+                    return jsonify({"error": f"Spieler {name} nicht gefunden."}), 404
+                add.append(u)
+            rem = data.get("removeTeamId")
+            removed = [r["username"] for r in conn.execute(
+                "SELECT u.username FROM scrim_participants sp JOIN users u ON u.id = sp.user_id "
+                "WHERE sp.round_id = ? AND sp.team_id = ?", (g1["id"], rem)).fetchall()]
+            if not removed or not add:
+                return jsonify({"error": "Altes Team oder neue Spieler fehlen."}), 400
+            for g in games:
+                if g["status"] == "open":
+                    conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND team_id = ? AND placement IS NULL",
+                                 (g["id"], rem))
+            team_id = data.get("addTeamId")
+            for u in add:
+                conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (g1["id"], u["id"]))
+                conn.execute(
+                    "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
+                    "VALUES (?, ?, 1, ?, 'accepted', 'qualified', 0)", (g1["id"], u["id"], team_id))
+                if team_id:
+                    conn.execute("INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)", (team_id, u["id"]))
+            sync_tournament_entries(conn, tid)
+            for g in games[1:]:
+                if g["status"] != "open":
+                    continue
+                for u in add:
+                    if not conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                                        (g["id"], u["id"])).fetchone():
+                        conn.execute(
+                            "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, "
+                            "via_invite) VALUES (?, ?, 1, ?, 'accepted', 'qualified', 0)", (g["id"], u["id"], team_id))
+            title = data.get("noticeTitle") or "🏆 Du bist im Finale!"
+            body = data.get("noticeBody") or "Ihr wurdet nachträglich ins Finale aufgenommen und spielt ab dem nächsten Spiel mit."
+            nxt = next((g for g in games if g["status"] == "open" and not g["match_code"]), g1)
+            for u in add:
+                create_notification(conn, u["id"], "sticky_notice", title, body, link=f"round:{nxt['id']}")
+            conn.commit()
+            return jsonify({"ok": True, "removed": removed, "added": [u["username"] for u in add]})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/tournaments/<int:tid>/keep-double", methods=["POST"])
 @admin_required
 def api_admin_keep_double(tid):
@@ -17178,6 +17286,18 @@ def api_admin_epic_links():
         }
         for r in rows
     ]})
+
+
+@app.route("/api/admin/users/<user_id>/code-plain", methods=["POST"])
+@admin_required
+def api_admin_code_plain(user_id):
+    """Support: diesem Spieler den Match-Code immer im Klartext zeigen ({"on": true/false})."""
+    on = bool((request.get_json(silent=True) or {}).get("on", True))
+    conn = get_db()
+    n = conn.execute("UPDATE users SET code_plain = ? WHERE id = ?", (1 if on else 0, user_id)).rowcount
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": bool(n), "on": on})
 
 
 @app.route("/api/admin/users/<user_id>/epic/unlink", methods=["POST"])
