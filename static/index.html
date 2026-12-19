@@ -7496,6 +7496,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // auf Spiel 1) führt zum Spiel, um das es gerade geht.
   async function openMatchDetail(matchId, followTournament){
     currentMatchDetailId = matchId;
+    // Neu geöffnet: Leaderboards starten wieder auf der ersten Seite (Platz 1–50);
+    // nur innerhalb der offenen Runde merkt sich die Seite den gewählten Bereich.
+    Object.keys(boardPages).forEach(k => delete boardPages[k]);
     showView('matchdetail');
     document.querySelectorAll('#matchdetail-tabs .md-tab').forEach(t => t.classList.remove('active'));
     document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]').classList.add('active');
