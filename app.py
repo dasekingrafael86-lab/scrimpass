@@ -13385,6 +13385,10 @@ def api_shop_convert():
 
     add_credits(conn, user_id, -amount, "manual_conversion", None)
     add_guthaben_cents(conn, user_id, amount * 100, "manual_conversion", None)
+    who = get_or_create_username(conn, user_id) or "Ein Spieler"
+    notify_admins(conn, "guthaben_exchange", f"💶 {who} hat {amount} Tokens in Guthaben umgetauscht",
+                  f"Neues Guthaben: {format_euro_cents(get_guthaben_cents(conn, user_id))} – noch nicht ausgezahlt.",
+                  link="admin:balance")
     conn.commit()
     credits = get_credits(conn, user_id)
     free_credits = get_free_credits(conn, user_id)
@@ -14590,18 +14594,16 @@ def api_admin_balance():
                      "SUM(CASE WHEN amount > 0 AND created_at >= ? THEN amount ELSE 0 END) AS in7, "
                      "SUM(CASE WHEN amount < 0 AND created_at >= ? THEN -amount ELSE 0 END) AS out7 "
                      "FROM credit_transactions GROUP BY reason, credit_type ORDER BY pin + pout DESC", (week, week))]
-        # Wer hat wie viele auszahlbare Tokens? In 2er-Schritten aufgerundet (5 -> 6), über 20 zusammengefasst.
-        buckets = {b: 0 for b in range(2, 21, 2)}
-        over = 0
-        # Auszahlbarer Wert je Spieler: Tokens + schon umgetauschtes Guthaben (1 Token = 1 €)
-        for r in conn.execute("SELECT credits + guthaben_cents / 100 AS v FROM users "
-                              "WHERE credits + guthaben_cents / 100 > 0"):
-            c = r["v"]
-            if c > 20:
-                over += 1
+        # Wer hat wie viele auszahlbare Tokens? Genaue Anzahl (nicht gerundet), über 20 zusammengefasst.
+        # Nur Tokens -- umgetauschtes Guthaben steht extra (guthabenCents).
+        exact, over = {}, 0
+        for r in conn.execute("SELECT credits AS v, COUNT(*) AS n FROM users WHERE credits > 0 GROUP BY credits"):
+            if r["v"] > 20:
+                over += r["n"]
             else:
-                buckets[min(20, ((c + 1) // 2) * 2)] += 1
-        holders = [{"label": f"{b}", "count": n} for b, n in buckets.items()] + [{"label": "> 20", "count": over}]
+                exact[r["v"]] = r["n"]
+        holders = [{"label": f"{v}", "count": n} for v, n in sorted(exact.items())] + \
+            ([{"label": "> 20", "count": over}] if over else [])
         return jsonify({
             "holders": holders,
             "tokens": {"paid": u["paid"], "free": u["free"], "welcome": u["welcome"], "frozen": u["frozen"],
@@ -14609,6 +14611,28 @@ def api_admin_balance():
             "guthabenCents": u["guthaben"], "payouts": payouts, "plans": plans, "revenueCents": revenue,
             "flows": flows,
         })
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/guthaben", methods=["GET", "POST"])
+@admin_required
+def api_admin_guthaben():
+    """GET: wer hat umgetauschtes, noch nicht ausgezahltes Guthaben. POST {"userIds": [...]}:
+    dieses Guthaben still auf 0 setzen (gebucht als 'admin_cleanup', keine Benachrichtigung)."""
+    conn = get_db()
+    try:
+        rows = conn.execute("SELECT id, username, guthaben_cents FROM users WHERE guthaben_cents != 0 "
+                            "ORDER BY guthaben_cents DESC").fetchall()
+        if request.method == "POST":
+            ids = set((request.get_json(silent=True) or {}).get("userIds") or [])
+            for r in rows:
+                if r["id"] in ids:
+                    add_guthaben_cents(conn, r["id"], -r["guthaben_cents"], "admin_cleanup", None)
+            conn.commit()
+            rows = conn.execute("SELECT id, username, guthaben_cents FROM users WHERE guthaben_cents != 0").fetchall()
+        return jsonify({"holders": [{"userId": r["id"], "username": r["username"], "cents": r["guthaben_cents"]}
+                                    for r in rows]})
     finally:
         conn.close()
 

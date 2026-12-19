@@ -9944,3 +9944,20 @@ def test_admin_stuck_invites_joins_solo_registered_invitees(app_module, client):
     assert len(res["joined"]) == 1 and res["failed"] == []
     assert db_one(app_module, "SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id=?", rid)["c"] == 1
     assert client.get("/api/admin/stuck-invites").get_json()["invites"] == []
+
+
+def test_admin_balance_exact_token_counts_and_guthaben_cleanup(app_module, client):
+    make_user(app_module, "bh1", credits=1)
+    make_user(app_module, "bh2", credits=2)
+    make_user(app_module, "bh3", credits=3)
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE users SET guthaben_cents = 4400 WHERE id = 'bh3'")
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    hold = {h["label"]: h["count"] for h in client.get("/api/admin/balance").get_json()["holders"]}
+    assert hold.get("1", 0) >= 1 and hold.get("2", 0) >= 1 and hold.get("3", 0) >= 1    # nicht mehr aufgerundet
+    lst = client.get("/api/admin/guthaben").get_json()["holders"]
+    assert any(h["userId"] == "bh3" and h["cents"] == 4400 for h in lst)
+    client.post("/api/admin/guthaben", json={"userIds": ["bh3"]})
+    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='bh3'")["guthaben_cents"] == 0
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='bh3'")["c"] == 0
