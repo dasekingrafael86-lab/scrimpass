@@ -1894,7 +1894,10 @@ window.SP_I18N_EN = {
 "Combined: die Punkte aller bisher gespielten Finalspiele ({n} von {m}) zusammengezählt": "Combined: points of all final games played so far ({n} of {m}) added up",
 "Spiele": "Games",
 "Punkte": "Points",
-"Fahrzeug benutzt (Regelverstoß)": "Used a vehicle (rule violation)"
+"Fahrzeug benutzt (Regelverstoß)": "Used a vehicle (rule violation)",
+"Wirklich {n} Tokens umtauschen?": "Really exchange {n} tokens?",
+"Danach hast du keine Tokens mehr": "You'll have no tokens left afterwards",
+"Trotzdem umtauschen": "Exchange anyway"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

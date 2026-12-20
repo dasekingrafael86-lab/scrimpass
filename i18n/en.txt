@@ -2034,3 +2034,6 @@ Combined: die Punkte aller bisher gespielten Finalspiele ({n} von {m}) zusammeng
 Spiele ||| Games
 Punkte ||| Points
 Fahrzeug benutzt (Regelverstoß) ||| Used a vehicle (rule violation)
+Wirklich {n} Tokens umtauschen? ||| Really exchange {n} tokens?
+Danach hast du keine Tokens mehr ||| You'll have no tokens left afterwards
+Trotzdem umtauschen ||| Exchange anyway

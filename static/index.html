@@ -9618,6 +9618,27 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     el.addEventListener('click', e => { if(e.target === el) close(); });
   }
   const KEEP_TOKENS_HINT = 4;          // darunter: "Behalte ein paar Tokens für Scrims"
+  function confirmConvert(amount, left){
+    return new Promise(resolve => {
+      const el = document.createElement('div');
+      el.className = 'modal-overlay open';
+      el.style.zIndex = 140;
+      el.innerHTML = `<div class="wl-modal" role="dialog" aria-modal="true" style="max-width:420px; text-align:left;">
+        <div class="modal-title" style="font-size:19px; font-weight:800; margin-bottom:12px;">${t('Wirklich {n} Tokens umtauschen?', {n: amount})}</div>
+        <div class="pf-warn" style="padding:12px 14px; border-radius:12px; background:rgba(240,180,41,0.12); border:1px solid rgba(240,180,41,0.45); font-size:13.5px; line-height:1.5;">
+          <b style="color:#f6c453;">⚠️ ${left === 0 ? t('Danach hast du keine Tokens mehr') : t('Danach bleiben dir nur noch {n} Tokens', {n: left})}</b><br>
+          ${t('Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei – die haben deutlich höhere Preispools als die Gratis-Runden.')}</div>
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button type="button" class="btn-secondary" data-cv="no" style="flex:1;">${t('Tokens behalten')}</button>
+          <button type="button" class="btn-primary" data-cv="yes" style="flex:1;">${t('Trotzdem umtauschen')}</button>
+        </div></div>`;
+      document.body.appendChild(el);
+      const done = ok => { el.remove(); resolve(ok); };
+      el.querySelector('[data-cv="no"]').addEventListener('click', () => done(false));
+      el.querySelector('[data-cv="yes"]').addEventListener('click', () => done(true));
+      el.addEventListener('click', e => { if(e.target === el) done(false); });
+    });
+  }
   function confirmPayout(amountCents, method){
     return new Promise(resolve => {
       const fee = payoutFeeCents(method, amountCents);
@@ -11982,6 +12003,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       toast(t('Umtauschen geht ab 10 Tokens.'));
       return;
     }
+    // Fast alles umtauschen? Erst nachfragen -- mit Tokens tritt man den Scrims mit Einsatz bei
+    const leftAfter = (myCredits || 0) - amount;
+    if(leftAfter < KEEP_TOKENS_HINT && !(await confirmConvert(amount, Math.max(0, leftAfter)))) return;
     try {
       const res = await fetch('/api/shop/convert', {
         method: 'POST',
