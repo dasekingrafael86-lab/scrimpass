@@ -17050,6 +17050,33 @@ def api_admin_match_detail(round_id):
     })
 
 
+@app.route("/api/admin/matches/<int:round_id>/prize-table", methods=["POST"])
+@admin_required
+def api_admin_prize_table(round_id):
+    """Preisverteilung einer Runde ändern -- auch nach dem Abschluss (danach die Ergebnisse neu
+    speichern, dann wird die Differenz gebucht). Optional {"noticeTitle", "noticeBody"}: Meldung an
+    alle Teilnehmer, die man wegklicken muss (ohne Rundenbezug, damit sie stehen bleibt)."""
+    data = request.get_json(silent=True) or {}
+    table = parse_prize_input(data.get("prizeBreakdown"))
+    if not table:
+        return jsonify({"error": "Ungültige Preisverteilung."}), 400
+    conn = get_db()
+    try:
+        conn.execute("UPDATE scrim_rounds SET prize_json = ? WHERE id = ?",
+                     (json.dumps({str(k): v for k, v in table.items()}), round_id))
+        sent = 0
+        if data.get("noticeTitle"):
+            for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                  (round_id,)).fetchall():
+                create_notification(conn, p["user_id"], "sticky_notice", data["noticeTitle"][:120],
+                                    (data.get("noticeBody") or "")[:600] or None)
+                sent += 1
+        conn.commit()
+        return jsonify({"ok": True, "pool": sum(table.values()), "notified": sent})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/results", methods=["POST"])
 @admin_required
 def api_admin_match_results(round_id):
