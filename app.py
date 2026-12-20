@@ -14503,6 +14503,10 @@ def api_admin_swap_team(tid):
                     conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND team_id = ? AND placement IS NULL",
                                  (g["id"], rem))
             team_id = data.get("addTeamId")
+            if not team_id and data.get("createTeam"):
+                # Neues Team (z. B. ein Spieler, der seinen Mate selbst noch einlädt)
+                team_id = conn.execute("INSERT INTO teams (name, size, owner_id) VALUES (?, ?, ?)",
+                                       (" & ".join(u["username"] for u in add), g1["team_size"] or 2, add[0]["id"])).lastrowid
             for u in add:
                 conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (g1["id"], u["id"]))
                 conn.execute(
