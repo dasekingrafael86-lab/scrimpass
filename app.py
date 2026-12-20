@@ -574,6 +574,20 @@ PRIZE_BREAKDOWN_DUO = {1: 16, 2: 10, 3: 8, 4: 4, **{p: 2 for p in range(5, 11)}}
 # Trio: 50 ist nicht durch 3 teilbar -> 48, damit jeder ganze Tokens bekommt.
 PRIZE_BREAKDOWN_TRIO = {1: 18, 2: 12, 3: 9, 4: 3, 5: 3, 6: 3}                       # Summe 48 (je Spieler 6/4/3/1)
 PRIZE_TABLES = {1: PRIZE_BREAKDOWN, 2: PRIZE_BREAKDOWN_DUO, 3: PRIZE_BREAKDOWN_TRIO}
+# Standard ab 20.12.: Gratis-Runde (0 Tokens Einsatz) 25 Tokens, breit verteilt --
+# Runde mit Einsatz (2 Tokens) 75 Tokens, die vorderen Plätze bekommen spürbar mehr.
+FREE_PRIZE_TABLES = {
+    1: {1: 4, 2: 3, 3: 2, 4: 2, **{p: 1 for p in range(5, 19)}},          # 25, Top 18
+    2: {1: 6, 2: 4, 3: 4, **{p: 2 for p in range(4, 9)}},                   # 24 je Team (3/2/2/1)
+    3: {1: 6, 2: 6, 3: 3, 4: 3, 5: 3, 6: 3},                                # 24 je Team (2/2/1)
+}
+NEW_PRIZE_DEFAULTS_FROM = "2026-12-20 17:25:00"   # ältere Runden behalten ihre bisherige Standardtabelle
+PAID_PRIZE_TABLES = {
+    1: {1: 7, 2: 6, 3: 5, 4: 4, **{p: 3 for p in range(5, 11)}, **{p: 2 for p in range(11, 26)},
+        **{p: 1 for p in range(26, 31)}},                                                           # 75, Top 30
+    2: PRIZE_BREAKDOWN_DUO,
+    3: PRIZE_BREAKDOWN_TRIO,
+}
 
 
 FORTNITE_LOBBY_MAX = 100
@@ -633,6 +647,12 @@ def round_prize_table(row):
             return {int(k): int(v) for k, v in json.loads(raw).items()}
         except (ValueError, TypeError):
             pass
+    if row is not None and "entry_fee" in row.keys() and not row["tournament_id"] \
+            and (row["created_at"] or "") >= NEW_PRIZE_DEFAULTS_FROM:
+        size = row["team_size"] or 1
+        tables = PAID_PRIZE_TABLES if (row["entry_fee"] or 0) > 0 else FREE_PRIZE_TABLES
+        if size in tables:
+            return dict(tables[size])
     return prize_table(row["team_size"] if row is not None else 1)
 
 
