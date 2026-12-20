@@ -4465,47 +4465,7 @@
         </div>
 
         <div class="profile-panel" data-panel="payout">
-
-          <!-- STAGE 1: Sicherheitshinweis -->
-          <div class="bank-gate" id="bank-gate">
-            <div class="bank-gate-icon">🛡️</div>
-            <h2 class="display">Sensible Informationen</h2>
-            <p class="bank-gate-sub">Der nächste Bildschirm zeigt deine Bankverbindung und weitere sensible Zahlungsinformationen.</p>
-            <div class="bank-gate-warn">
-              <div class="bank-gate-warn-icon">📹</div>
-              <div>
-                <div class="bank-gate-warn-title">Streamst oder nimmst du gerade auf?</div>
-                <div class="bank-gate-warn-sub">Stelle sicher, dass du nicht streamst, deinen Bildschirm teilst oder aufnimmst, bevor du fortfährst.</div>
-              </div>
-            </div>
-            <button class="btn-primary bank-gate-btn" id="bank-gate-confirm">Ich verstehe, Details anzeigen</button>
-          </div>
-
-          <!-- STAGE 2: Formular -->
-          <div class="bank-form" id="bank-form" hidden>
-            <div class="shop-eyebrow">AUSZAHLUNGSDATEN</div>
-            <h2 class="display bank-form-title">Aktualisiere deine Bankdaten für Auszahlungen</h2>
-
-            <div class="bank-notice"><b>Deine Verantwortung:</b> Stelle sicher, dass die Zahlungsdaten korrekt sind. Wir überweisen Zahlungen genau wie angegeben und können nicht für Fehler haftbar gemacht werden.</div>
-
-            <div class="bank-section">
-              <div class="bank-section-title">BANKKONTO</div>
-              <div class="bank-section-body">
-                <div class="bank-field">
-                  <label class="field-label">KONTOINHABER</label>
-                  <input class="field-input" type="text" id="bank-holder" placeholder="Max Mustermann" autocomplete="name">
-                  <span class="field-hint">Vor- und Nachname, genau wie bei deiner Bank. Das Konto muss auf dich laufen.</span>
-                </div>
-                <div class="bank-field">
-                  <label class="field-label">IBAN <span class="field-help">?</span></label>
-                  <input class="field-input" type="text" id="bank-iban" placeholder="DE89370400440532013000">
-                  <span class="field-hint">Zu finden in deiner Banking-App oder auf deiner Bankkarte. Mehr brauchen wir nicht – kein BIC, keine Adresse.</span>
-                </div>
-              </div>
-            </div>
-
-            <button class="save-btn bank-save-btn" id="bank-save-btn">Bankdaten speichern</button>
-
+          <div class="po-top">
             <div class="bank-section" id="payout-request-section">
               <div class="bank-section-title">AUSZAHLUNG BEANTRAGEN</div>
               <div class="bank-section-body">
@@ -4548,6 +4508,50 @@
                 <p style="color:var(--text-faint); font-size:13.5px;">Noch keine Anfragen.</p>
               </div>
             </div>
+          </div>
+          <div id="po-bank-area">
+
+          <!-- STAGE 1: Sicherheitshinweis -->
+          <div class="bank-gate" id="bank-gate">
+            <div class="bank-gate-icon">🛡️</div>
+            <h2 class="display">Sensible Informationen</h2>
+            <p class="bank-gate-sub">Der nächste Bildschirm zeigt deine Bankverbindung und weitere sensible Zahlungsinformationen.</p>
+            <div class="bank-gate-warn">
+              <div class="bank-gate-warn-icon">📹</div>
+              <div>
+                <div class="bank-gate-warn-title">Streamst oder nimmst du gerade auf?</div>
+                <div class="bank-gate-warn-sub">Stelle sicher, dass du nicht streamst, deinen Bildschirm teilst oder aufnimmst, bevor du fortfährst.</div>
+              </div>
+            </div>
+            <button class="btn-primary bank-gate-btn" id="bank-gate-confirm">Ich verstehe, Details anzeigen</button>
+          </div>
+
+          <!-- STAGE 2: Formular -->
+          <div class="bank-form" id="bank-form" hidden>
+            <div class="shop-eyebrow">AUSZAHLUNGSDATEN</div>
+            <h2 class="display bank-form-title">Aktualisiere deine Bankdaten für Auszahlungen</h2>
+
+            <div class="bank-notice"><b>Deine Verantwortung:</b> Stelle sicher, dass die Zahlungsdaten korrekt sind. Wir überweisen Zahlungen genau wie angegeben und können nicht für Fehler haftbar gemacht werden.</div>
+
+            <div class="bank-section">
+              <div class="bank-section-title">BANKKONTO</div>
+              <div class="bank-section-body">
+                <div class="bank-field">
+                  <label class="field-label">KONTOINHABER</label>
+                  <input class="field-input" type="text" id="bank-holder" placeholder="Max Mustermann" autocomplete="name">
+                  <span class="field-hint">Vor- und Nachname, genau wie bei deiner Bank. Das Konto muss auf dich laufen.</span>
+                </div>
+                <div class="bank-field">
+                  <label class="field-label">IBAN <span class="field-help">?</span></label>
+                  <input class="field-input" type="text" id="bank-iban" placeholder="DE89370400440532013000">
+                  <span class="field-hint">Zu finden in deiner Banking-App oder auf deiner Bankkarte. Mehr brauchen wir nicht – kein BIC, keine Adresse.</span>
+                </div>
+              </div>
+            </div>
+
+            <button class="save-btn bank-save-btn" id="bank-save-btn">Bankdaten speichern</button>
+
+          </div>
           </div>
 
         </div>
@@ -10384,6 +10388,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.querySelectorAll('[data-po-method]').forEach(b => b.classList.toggle('active', b.dataset.poMethod === po.method));
     const gift = po.method === 'giftcard';
     document.getElementById('po-gift').hidden = !gift;
+    // Guthabenkarte: keine Bankdaten nötig -- den Bank-Bereich gar nicht zeigen
+    document.getElementById('po-bank-area').hidden = gift;
     const card = poCard();
     // Feste Kartenwerte: Betrag kommt aus der Auswahl; freier Betrag (Amazon) oder Bank: Eingabefeld.
     const fixed = gift && card && !card.free;
