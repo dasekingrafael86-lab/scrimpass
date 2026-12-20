@@ -6814,8 +6814,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const tm = m.myTeam;
     const ti = m.teamInvites || {};
     const incoming = ti.incoming || [];
-    if((!tm && !incoming.length) || m.status !== 'open'){ el.hidden = true; el.innerHTML = ''; return; }
-    const started = m.hasStarted || (m.tournament && m.tournament.started);
+    // Eigenes Team immer zeigen -- vor, während und nach dem Spiel (danach nur zum Ansehen)
+    if((!tm && !incoming.length) || m.status === 'cancelled' || (m.status !== 'open' && !tm)){ el.hidden = true; el.innerHTML = ''; return; }
+    const started = m.hasStarted || (m.tournament && m.tournament.started) || m.status !== 'open';
     // Offener Qualifier: den Mate kann man auch während des Turniers noch hinzufügen
     const late = !!(m.tournament && m.tournament.lateEntry);
     // Finale: Teams stehen durch die Qualifikation fest -- kein Einladen, Wechseln oder Verlassen
@@ -8113,6 +8114,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let lastCodeRefresh = 0;
   // Signal, wenn ein NEUER Code erscheint (Ton + Hinweis) -- nicht beim bloßen Neuzeichnen.
   let lastSignalledCode = null;
+  let codeJumpPending = false;     // Code kam auf einer anderen Seite: nach dem Öffnen direkt zur Code-Karte
   let codeBellMutedUntil = 0;           // globaler Code-Hinweis hat schon geklingelt -> Karte nicht nochmal
   // "Mate einladen" von überall: zur Übersicht, Team-Karte zeigen, Einladungs-Suche öffnen
   function openMateInvite(){
@@ -8167,6 +8169,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
     lastSignalledCode = codeKey || (m.matchCodeIdle ? '' : lastSignalledCode);
     const card = document.getElementById('matchdetail-code-card');
+    if(codeJumpPending && m.matchCode){
+      codeJumpPending = false;
+      // Übersicht zeigen (dort steht die Code-Karte) und genau dorthin scrollen
+      const ov = document.querySelector('#matchdetail-tabs .md-tab[data-detail-tab="overview"]');
+      if(ov && !ov.classList.contains('active')) ov.click();
+      setTimeout(() => { if(!card.hidden) card.scrollIntoView({block: 'center', behavior: 'smooth'}); }, 150);
+      setTimeout(() => { if(!card.hidden) card.scrollIntoView({block: 'center', behavior: 'smooth'}); }, 900);
+    }
     const value = document.getElementById('matchdetail-code-value');
     const copy = document.getElementById('matchdetail-code-copy');
     const state = document.getElementById('matchdetail-code-state');
@@ -9497,6 +9507,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         codeBellMutedUntil = Date.now() + 15000;       // die Code-Karte klingelt nicht ein zweites Mal
         playBellSound();
         blinkTitle();
+        codeJumpPending = true;
         if(d.roundId && !(onRound && currentMatchDetailId === d.roundId)){
           // Rundenseite öffnen -- dort erscheint die Code-Karte (mit Klang beim ersten Anzeigen)
           lastSignalledCode = null;
