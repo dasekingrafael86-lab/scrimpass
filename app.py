@@ -5050,6 +5050,17 @@ def team_entry_view(conn, round_row, user_id):
     first = first_game(conn, round_row)
     me = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
                       (first["id"], user_id)).fetchone()
+    if (not me or me["team_id"] is None) and round_row["status"] == "open" and first["id"] != round_row["id"]:
+        # Laufendes Finale mit Ersatzspieler: das Team steht nur in den offenen Spielen
+        first = round_row
+        me = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                          (first["id"], user_id)).fetchone()
+    elif me and first["status"] != "open" and round_row["status"] == "open" and first["id"] != round_row["id"]:
+        # Aktuelle Aufstellung aus dem offenen Spiel (nicht aus dem schon gespielten Spiel 1)
+        cur = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                           (round_row["id"], user_id)).fetchone()
+        if cur and cur["team_id"] is not None:
+            first, me = round_row, cur
     if not me or me["team_id"] is None:
         return None
     team = conn.execute("SELECT id, name, owner_id FROM teams WHERE id = ?", (me["team_id"],)).fetchone()
