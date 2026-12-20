@@ -1287,6 +1287,10 @@ def pay_game_wins(conn, trow, games, rows):
                                     f"+{target[uid]} Tokens (auszahlbar).", link=f"round:{g['id']}")
 
 
+def trow_force_settle(trow):
+    return "force_settle" in trow.keys() and bool(trow["force_settle"])
+
+
 def settle_tournament_if_done(conn, tid):
     """Sind alle Spiele abgeschlossen, bekommt die Gesamtwertung ihr Preisgeld
     (Tokens = Euro, auszahlbar; bei Teams aufgeteilt auf die Mitglieder).
@@ -1306,6 +1310,10 @@ def settle_tournament_if_done(conn, tid):
     # Spielsieg-Prämie gleich nach jedem Spiel (nicht erst am Ende)
     pay_game_wins(conn, trow, games, rows)
     if not games or any(g["status"] != "completed" for g in games):
+        return
+    if not trow["settled_at"] and tournament_format(trow) == "final" \
+            and any(not g["replay_complete"] for g in games) and not trow_force_settle(trow):
+        # Finale: Preisgeld erst, wenn jedes Spiel vollständig ausgewertet ist (alle Plätze da)
         return
     target, rank_of = {}, {}
     for r in rows:
@@ -2519,6 +2527,7 @@ def init_db():
         "ALTER TABLE users ADD COLUMN plan_credits INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
+        "ALTER TABLE tournaments ADD COLUMN force_settle INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
         "ALTER TABLE scrim_participants ADD COLUMN dq_public INTEGER NOT NULL DEFAULT 0",
         # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
@@ -14607,6 +14616,21 @@ def api_admin_replace_member(tid):
                     conn.execute("UPDATE teams SET name = ? WHERE id = ?", (" & ".join(names), team_id))
             conn.commit()
             return jsonify({"ok": True, "games": moved, "teamId": team_id})
+        finally:
+            conn.close()
+
+
+@app.route("/api/admin/tournaments/<int:tid>/force-settle", methods=["POST"])
+@admin_required
+def api_admin_force_settle(tid):
+    """Finale trotz fehlender Replay-Plätze jetzt abrechnen."""
+    with _write_lock:
+        conn = get_db()
+        try:
+            conn.execute("UPDATE tournaments SET force_settle = 1 WHERE id = ?", (tid,))
+            settle_tournament_if_done(conn, tid)
+            conn.commit()
+            return jsonify({"ok": True})
         finally:
             conn.close()
 
