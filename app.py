@@ -14522,6 +14522,50 @@ def api_admin_swap_team(tid):
             conn.close()
 
 
+@app.route("/api/admin/tournaments/<int:tid>/replace-member", methods=["POST"])
+@admin_required
+def api_admin_replace_member(tid):
+    """Ersatzspieler: in allen noch offenen Spielen ersetzt {"newUsername"} den Spieler {"oldUsername"}
+    im selben Team. Gespielte Spiele bleiben unverändert (dort zählt weiter der alte Spieler)."""
+    data = request.get_json(silent=True) or {}
+    with _write_lock:
+        conn = get_db()
+        try:
+            old = conn.execute("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE OR id = ?",
+                               (data.get("oldUsername") or "", data.get("oldUsername") or "")).fetchone()
+            new = conn.execute("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE OR id = ?",
+                               (data.get("newUsername") or "", data.get("newUsername") or "")).fetchone()
+            if not old or not new:
+                return jsonify({"error": "Spieler nicht gefunden."}), 404
+            moved, team_id = [], None
+            for g in tournament_games(conn, tid):
+                if g["status"] != "open":
+                    continue
+                p = conn.execute("SELECT * FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                                 (g["id"], old["id"])).fetchone()
+                if not p:
+                    continue
+                team_id = p["team_id"]
+                conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (g["id"], new["id"]))
+                conn.execute("UPDATE scrim_participants SET user_id = ?, placement = NULL, replay_placement = NULL "
+                             "WHERE round_id = ? AND user_id = ?", (new["id"], g["id"], old["id"]))
+                moved.append(g["game_no"])
+            if not moved:
+                return jsonify({"error": f"{old['username']} ist in keinem offenen Spiel."}), 400
+            if team_id:
+                conn.execute("DELETE FROM team_members WHERE team_id = ? AND user_id = ?", (team_id, old["id"]))
+                conn.execute("INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)", (team_id, new["id"]))
+                names = [r["username"] for r in conn.execute(
+                    "SELECT u.username FROM team_members tm JOIN users u ON u.id = tm.user_id WHERE tm.team_id = ? "
+                    "ORDER BY u.username", (team_id,)).fetchall()]
+                if data.get("rename", True) and names:
+                    conn.execute("UPDATE teams SET name = ? WHERE id = ?", (" & ".join(names), team_id))
+            conn.commit()
+            return jsonify({"ok": True, "games": moved, "teamId": team_id})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/tournaments/<int:tid>/point-factors", methods=["POST"])
 @admin_required
 def api_admin_point_factors(tid):

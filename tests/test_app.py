@@ -10056,3 +10056,17 @@ def test_admin_balance_holders_lists_players_and_sources(app_module, client):
     d = client.get("/api/admin/balance/holders?credits=3").get_json()
     p = next(x for x in d["players"] if x["userId"] == "h1")
     assert p["credits"] == 3 and p["sources"][0]["amount"] == 3
+
+
+def test_replace_member_only_in_open_games(app_module, client):
+    rid, t = _make_tournament(app_module, client)
+    ids = [r["id"] for r in t["rounds"]]
+    make_user(app_module, "sub1")
+    login_as(client, "admin_test_user")
+    client.post(f"/api/admin/matches/{ids[0]}/results", json={"placements": [{"userId": "p1", "placement": 1}]})
+    res = client.post(f"/api/admin/tournaments/{t['id']}/replace-member", json={"oldUsername": "p1", "newUsername": "sub1"})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["games"] == [2, 3, 4]
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='p1'", ids[0])["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='sub1'", ids[1])["c"] == 1
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='p1'", ids[1])["c"] == 0
