@@ -17872,6 +17872,9 @@ def api_reports_create():
             "INSERT INTO cheat_report_photos (report_id, file_path) VALUES (?, ?)",
             (report_id, path),
         )
+    reporter = conn.execute("SELECT username FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    notify_admins(conn, "announcement", "🚩 Neue Cheater/Teamer-Meldung",
+                  f"{(reporter['username'] if reporter else None) or 'Ein Spieler'} meldet {reported_name}: {description[:120]}")
     conn.commit()
     conn.close()
     return jsonify({"ok": True, "id": report_id})
