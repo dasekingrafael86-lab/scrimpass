@@ -1611,7 +1611,12 @@ def shown_player_count(conn, round_row):
         # abgesagt: die Anmeldungen stehen nur noch in cancelled_entries
         return conn.execute("SELECT COUNT(*) AS c FROM cancelled_entries WHERE round_id = ?",
                             (round_row["id"],)).fetchone()["c"]
-    if (round_row["team_size"] or 1) > 1 and not (round_row["tournament_id"] and is_final_round(conn, round_row)):
+    if (round_row["team_size"] or 1) > 1 and round_row["tournament_id"] and is_final_round(conn, round_row):
+        # Finale: jedes Team zählt voll (auch ein nachgerücktes, das seinen Mate noch einlädt)
+        teams = conn.execute("SELECT COUNT(DISTINCT team_id) AS c FROM scrim_participants WHERE round_id = ? "
+                             "AND team_id IS NOT NULL", (round_row["id"],)).fetchone()["c"]
+        return teams * round_row["team_size"]
+    if (round_row["team_size"] or 1) > 1:
         return team_completeness(conn, round_row["id"], round_row["team_size"])[1]
     return conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?",
                         (round_row["id"],)).fetchone()["c"]
