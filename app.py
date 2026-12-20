@@ -8181,8 +8181,9 @@ def api_match_detail_player(round_id):
     # Turnierspiel läuft noch: vorläufiges Leaderboard aus dem aktuellen Stand (Client-Meldungen,
     # Replays) -- nicht, solange bei mehreren möglichen Lobbys die Hauptlobby unbestätigt ist.
     live = False
-    if (row["status"] == "open" and row["tournament_id"] and parse_iso(row["starts_at"]) <= datetime.now(timezone.utc)
-            and not lobby_confirm_needed(conn, row)):
+    # Gilt auch für Einzelrunden (Gratisrunden): Plätze erscheinen, sobald das erste Replay da ist.
+    if (row["status"] == "open" and parse_iso(row["starts_at"]) <= datetime.now(timezone.utc)
+            and not (row["tournament_id"] and lobby_confirm_needed(conn, row))):
         cached = _live_lb_cache.get(round_id)
         if cached and time.monotonic() - cached[0] < LIVE_LB_CACHE_SECONDS:
             resolved = cached[1]

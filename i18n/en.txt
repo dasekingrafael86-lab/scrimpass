@@ -2041,3 +2041,7 @@ Trotzdem umtauschen ||| Exchange anyway
 Cheater/Teamer melden ||| Report cheater/teamer
 „Cheater/Teamer melden" ||| "Report cheater/teamer"
 Beschreibe kurz, was du beobachtet hast (z. B. Cheats oder Teaming) ||| Briefly describe what you saw (e.g. cheats or teaming)
+Vorläufiges Leaderboard ||| Provisional leaderboard
+Die Plätze erscheinen, sobald Replays da sind – weitere kommen laufend dazu. ||| Places appear as soon as replays arrive – more are added continuously.
+Credits werden nach dem Abschluss der Runde ausgezahlt (ca. {s}). ||| Credits are paid out once the round is finished (around {s}).
+Credits werden nach dem Abschluss der Runde ausgezahlt. ||| Credits are paid out once the round is finished.

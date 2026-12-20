@@ -1901,7 +1901,11 @@ window.SP_I18N_EN = {
 "🚩 Cheater/Teamer melden": "🚩 Report cheater/teamer",
 "Cheater/Teamer melden": "Report cheater/teamer",
 "„Cheater/Teamer melden\"": "\"Report cheater/teamer\"",
-"Beschreibe kurz, was du beobachtet hast (z. B. Cheats oder Teaming)": "Briefly describe what you saw (e.g. cheats or teaming)"
+"Beschreibe kurz, was du beobachtet hast (z. B. Cheats oder Teaming)": "Briefly describe what you saw (e.g. cheats or teaming)",
+"Vorläufiges Leaderboard": "Provisional leaderboard",
+"Die Plätze erscheinen, sobald Replays da sind – weitere kommen laufend dazu.": "Places appear as soon as replays arrive – more are added continuously.",
+"Credits werden nach dem Abschluss der Runde ausgezahlt (ca. {s}).": "Credits are paid out once the round is finished (around {s}).",
+"Credits werden nach dem Abschluss der Runde ausgezahlt.": "Credits are paid out once the round is finished."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

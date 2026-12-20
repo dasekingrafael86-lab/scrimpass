@@ -7980,7 +7980,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     }
 
     const lbWrap = document.getElementById('matchdetail-leaderboard-wrap');
-    if(m.status !== 'completed'){
+    const liveBoard = m.status === 'open' && m.leaderboardLive && leaderboard.length > 0;
+    if(m.status !== 'completed' && !liveBoard){
       // Ungefähr 30 Min. nach dem Start (bzw. nach dem Code, falls der später kam) stehen die Platzierungen da
       const base = [m.startsAt, m.matchCodeAt].filter(Boolean).map(x => new Date(x.replace(' ', 'T') + 'Z')).sort((a, b) => b - a)[0];
       const etaLabel = base ? new Date(base.getTime() + 30 * 60000).toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : null;
@@ -8003,6 +8004,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
                  {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
                   noPlaceLabel: noPlaceLabel(m)});
+      if(liveBoard){
+        // Vorläufig: Plätze kommen mit jedem Replay dazu, die Credits gibt es nach dem Abschluss
+        const acLabel = m.autoCompleteAt ? new Date(m.autoCompleteAt.replace(' ', 'T') + 'Z')
+          .toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : null;
+        lbWrap.insertAdjacentHTML('afterbegin', `<div class="qx-pending"><span>⏳</span><div><b>${t('Vorläufiges Leaderboard')}</b>
+          <small>${t('Die Plätze erscheinen, sobald Replays da sind – weitere kommen laufend dazu.')} ${acLabel
+            ? t('Credits werden nach dem Abschluss der Runde ausgezahlt (ca. {s}).', {s: acLabel})
+            : t('Credits werden nach dem Abschluss der Runde ausgezahlt.')}</small></div></div>`);
+      }
     }
 
     const btn = document.getElementById('matchdetail-join-btn');
