@@ -8849,6 +8849,13 @@ def accept_round_invite(conn, inv, user_id, auto=False):
     conn.execute(
         "INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, via_invite) "
         "VALUES (?, ?, 1, ?, 'accepted', ?, 0)", (first["id"], user_id, inv["team_id"], entry_source))
+    if is_final_round(conn, first) and first["status"] != "open":
+        # Laufendes Finale: der Mate kommt direkt in alle noch offenen Spiele
+        for g in tournament_games(conn, first["tournament_id"]):
+            if g["status"] == "open" and not conn.execute(
+                    "SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ?", (g["id"], user_id)).fetchone():
+                conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, team_id, status, entry_source, "
+                             "via_invite) VALUES (?, ?, 1, ?, 'accepted', 'qualified', 0)", (g["id"], user_id, inv["team_id"]))
     conn.execute("INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES (?, ?)", (inv["team_id"], user_id))
     conn.execute("UPDATE round_team_invites SET status = 'accepted', decided_at = ? WHERE id = ?",
                  (now_iso(), inv["id"]))
@@ -9023,6 +9030,15 @@ def sync_tournament_entries(conn, tournament_id):
     if not games:
         return
     first = games[0]
+    trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tournament_id,)).fetchone()
+    if trow is not None and tournament_format(trow) == "final" and first["status"] != "open":
+        # Laufendes Finale: Wechsel (Ersatzspieler, nachgerückte Teams) stehen nur in den offenen
+        # Spielen -- die gespielten Spiele sind keine Vorlage mehr.
+        first = next((g for g in games if g["status"] == "open"), None)
+        if first is None:
+            return
+        games = [g for g in games if g["id"] != first["id"] and (g["game_no"] or 1) > (first["game_no"] or 1)]
+        games = [first] + games
     source = {r["user_id"]: r for r in conn.execute(
         "SELECT * FROM scrim_participants WHERE round_id = ?", (first["id"],)).fetchall()}
     # Qualifier: wer schon fürs Finale qualifiziert ist, spielt die übrigen Spiele nicht mehr.
