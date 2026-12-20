@@ -10092,3 +10092,16 @@ def test_admin_add_player_late(app_module, client):
     res = client.post(f"/api/admin/matches/{rid}/add-player", json={"username": "late1"})
     assert res.status_code == 200, res.get_json()
     assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='late1'", rid)["status"] == "accepted"
+
+
+def test_cheat_report_with_video_viewable_by_admin(app_module, client):
+    import io
+    make_user(app_module, "rep1")
+    login_as(client, "rep1")
+    res = client.post("/api/reports", data={"reportedName": "x", "description": "teaming",
+                                            "video": (io.BytesIO(b"\x00\x00\x00\x18ftypmp42"), "clip.mp4")},
+                      content_type="multipart/form-data")
+    assert res.status_code == 200, res.get_json()
+    login_as(client, "admin_test_user")
+    r = client.get("/api/admin/reports").get_json()["reports"][0]
+    assert r["videoUrl"] and client.get(r["videoUrl"]).status_code == 200

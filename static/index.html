@@ -5395,6 +5395,8 @@
 
       <label class="ctm-label">Screenshots/Fotos (optional, max. 5)</label>
       <input class="field-input" type="file" id="report-photos-input" accept="image/png,image/jpeg,image/webp,image/gif" multiple style="width:100%; margin-bottom:6px;">
+      <label class="ctm-label" style="margin-top:10px;">Video hochladen (optional, MP4/MOV/WEBM)</label>
+      <input class="field-input" type="file" id="report-video-input" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mkv" style="width:100%; margin-bottom:6px;">
       <div class="field-hint" id="report-photos-hint" style="margin-bottom:10px;"></div>
     </div>
 
@@ -8827,6 +8829,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('report-desc-input').value = '';
     document.getElementById('report-clip-input').value = '';
     document.getElementById('report-photos-input').value = '';
+    document.getElementById('report-video-input').value = '';
     document.getElementById('report-photos-hint').textContent = '';
     reportOverlay.classList.add('open');
   }
@@ -8863,6 +8866,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     formData.append('description', description);
     formData.append('clipLink', clipLink);
     Array.from(photos).slice(0, 5).forEach(file => formData.append('photos', file));
+    const video = document.getElementById('report-video-input').files[0];
+    if(video) formData.append('video', video);
 
     const btn = document.getElementById('report-submit-btn');
     btn.disabled = true;

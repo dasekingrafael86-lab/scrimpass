@@ -1907,7 +1907,8 @@ window.SP_I18N_EN = {
 "Credits werden nach dem Abschluss der Runde ausgezahlt (ca. {s}).": "Credits are paid out once the round is finished (around {s}).",
 "Credits werden nach dem Abschluss der Runde ausgezahlt.": "Credits are paid out once the round is finished.",
 "Es fehlen noch Platzierungen": "Some placements are still missing",
-"Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.": "They'll be added – please upload your replays (or keep the SP Client running). Credits for added places are paid automatically."
+"Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.": "They'll be added – please upload your replays (or keep the SP Client running). Credits for added places are paid automatically.",
+"Video hochladen (optional, MP4/MOV/WEBM)": "Upload video (optional, MP4/MOV/WEBM)"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

@@ -2530,6 +2530,7 @@ def init_db():
         "ALTER TABLE tournaments ADD COLUMN force_settle INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
         "ALTER TABLE scrim_participants ADD COLUMN dq_public INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE cheat_reports ADD COLUMN video_file TEXT",
         # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
         "UPDATE scrim_rounds SET cancel_reason = 'Beendet aufgrund zu wenig Spieler.' "
         "WHERE id = 61 AND status = 'cancelled' AND cancel_reason IS NULL",
@@ -17860,11 +17861,22 @@ def api_reports_create():
         safe_name = f"{secrets.token_hex(16)}.{ext}"
         photo.save(UPLOADS_DIR / safe_name)
         saved_paths.append(safe_name)
+    # Video direkt hochladen (wie bei der Epic-Bestätigung) -- im Admin-Center abspielbar
+    video_name = None
+    video = request.files.get("video")
+    if video and video.filename:
+        vext = video.filename.rsplit(".", 1)[-1].lower() if "." in video.filename else ""
+        if vext not in ALLOWED_VIDEO_EXTENSIONS:
+            return jsonify({"error": "Erlaubt sind Videos als MP4, MOV, WEBM oder MKV."}), 400
+        video_name = f"{secrets.token_hex(16)}.{vext}"
+        video.save(UPLOADS_DIR / video_name)
+    if clip_link and not clip_link.lower().startswith(("http://", "https://")):
+        clip_link = "https://" + clip_link if "." in clip_link and " " not in clip_link else ""
 
     conn = get_db()
     cur = conn.execute(
-        "INSERT INTO cheat_reports (reporter_user_id, reported_name, description, clip_link) VALUES (?, ?, ?, ?)",
-        (user_id, reported_name, description, clip_link or None),
+        "INSERT INTO cheat_reports (reporter_user_id, reported_name, description, clip_link, video_file) VALUES (?, ?, ?, ?, ?)",
+        (user_id, reported_name, description, clip_link or None, video_name),
     )
     report_id = cur.lastrowid
     for path in saved_paths:
@@ -17906,9 +17918,21 @@ def api_admin_reports_list():
             "status": r["status"],
             "createdAt": r["created_at"],
             "photos": [{"id": p["id"], "url": f"/api/admin/reports/photo/{p['id']}"} for p in photos],
+            "videoUrl": f"/api/admin/reports/{r['id']}/video" if ("video_file" in r.keys() and r["video_file"]) else None,
         })
     conn.close()
     return jsonify({"reports": reports})
+
+
+@app.route("/api/admin/reports/<int:report_id>/video")
+@admin_required
+def api_admin_report_video(report_id):
+    conn = get_db()
+    row = conn.execute("SELECT video_file FROM cheat_reports WHERE id = ?", (report_id,)).fetchone()
+    conn.close()
+    if not row or not row["video_file"]:
+        return jsonify({"error": "Video nicht gefunden."}), 404
+    return send_from_directory(UPLOADS_DIR, row["video_file"], conditional=True)
 
 
 @app.route("/api/admin/reports/photo/<int:photo_id>")

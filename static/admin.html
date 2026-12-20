@@ -2185,7 +2185,9 @@
           <span class="status-pill ${r.status !== 'open' ? 'completed' : ''}">${REPORT_STATUS_LABEL[r.status] || r.status}</span>
         </div>
         <div class="report-desc">${escapeHtml(r.description || '')}</div>
-        ${r.clipLink ? `<a class="report-clip" href="${escapeHtml(r.clipLink)}" target="_blank" rel="noopener">🔗 Clip ansehen</a>` : ''}
+        ${r.videoUrl ? `<video class="report-video" src="${escapeHtml(r.videoUrl)}" controls preload="metadata" style="width:100%; max-width:520px; border-radius:10px; margin-bottom:10px; background:#000;"></video>` : ''}
+        ${r.clipLink && /^https?:\/\//i.test(r.clipLink) ? `<a class="report-clip" href="${escapeHtml(r.clipLink)}" target="_blank" rel="noopener">🔗 Clip ansehen (${escapeHtml(r.clipLink.replace(/^https?:\/\//i, '').slice(0, 40))})</a>`
+          : r.clipLink ? `<div class="report-clip" style="color:var(--text-faint);">Angegebener Link ist ungültig: „${escapeHtml(r.clipLink)}“</div>` : ''}
         ${r.photos.length > 0 ? `<div class="report-photos">${r.photos.map(p => `<img src="${p.url}" alt="Beweisfoto" data-full="${p.url}">`).join('')}</div>` : ''}
         <div class="report-actions">
           <input type="text" placeholder="ScrimPass-Nutzer-ID zum Bannen (aus Runden-Teilnehmerliste)" data-ban-id-input style="flex:1; min-width:200px; background:#000; border:1px solid var(--border-strong); border-radius:7px; padding:7px 9px; color:var(--text); font-size:12.5px;">
