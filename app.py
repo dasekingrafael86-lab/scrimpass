@@ -5491,15 +5491,27 @@ def _finish_work(conn, now):
     ).fetchall() if parse_iso(r["finished_at"]) + (
         # Offener Namensvorschlag ("Ist das dein Account?"): etwas länger warten.
         EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting
+        # Alle Plätze schon da (Replay bis zum Matchende): gleich abschließen und auszahlen
+        else ROUND_COMPLETE_WHEN_FULL if r["replay_complete"] and not r["tournament_id"]
         # Hauptlobby vom Admin bestätigt: kurz nach dem Matchende veröffentlichen
         else LOBBY_CONFIRM_PUBLISH_AFTER if r["lobby_session_id"]
         else ROUND_AUTO_COMPLETE_DELAY) <= now]
     # Offener Qualifier mit mehreren Lobbys: erst abschließen, wenn der Admin die
     # Hauptlobby bestätigt hat -- eine falsch gewählte Lobby wäre nicht mehr gutzumachen.
     due = [r for r in due if not lobby_confirm_needed(conn, r)]
+    # Spätestens ROUND_LIVE_LIMIT nach dem Start (bzw. nach dem Code) gilt ein Spiel als beendet --
+    # fehlende Plätze kommen mit späteren Replays nach (das Leaderboard sagt das dazu).
+    have = {r["id"] for r in due}
+    for r in conn.execute(
+            "SELECT * FROM scrim_rounds WHERE status = 'open' AND tournament_id IS NULL AND held_reason IS NULL "
+            "AND match_code IS NOT NULL AND match_code != '' AND starts_at <= ? ORDER BY starts_at ASC, id ASC",
+            ((now - ROUND_LIVE_LIMIT).strftime("%Y-%m-%d %H:%M:%S"),)).fetchall():
+        begun = max(parse_iso(r["starts_at"]), parse_iso(r["match_code_set_at"]) if r["match_code_set_at"] else parse_iso(r["starts_at"]))
+        if r["id"] not in have and begun <= now - ROUND_LIVE_LIMIT and not lobby_confirm_needed(conn, r):
+            due.append(r)
+            have.add(r["id"])
     # Hartes Limit: ein begonnenes Spiel (Code eingetragen, nicht aufgeschoben) ist
     # ROUND_MAX_DURATION nach dem Start in jedem Fall vorbei.
-    have = {r["id"] for r in due}
     due += [r for r in conn.execute(
         "SELECT * FROM scrim_rounds WHERE status = 'open' AND starts_at <= ? AND held_reason IS NULL "
         "AND match_code IS NOT NULL AND match_code != '' ORDER BY starts_at ASC, id ASC",
@@ -5525,7 +5537,7 @@ def settle_finished_rounds_if_needed(conn):
         for round_id in stale:
             conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ? AND finished_at IS NULL", (now_iso(), round_id))
         for round_row in due:
-            overdue = parse_iso(round_row["starts_at"]) <= now - ROUND_MAX_DURATION
+            overdue = parse_iso(round_row["starts_at"]) <= now - (ROUND_MAX_DURATION if round_row["tournament_id"] else ROUND_LIVE_LIMIT)
             if overdue and not round_row["finished_at"]:
                 conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (now_iso(), round_row["id"]))
             # nach dem Zeitlimit ohne "Platz fehlt"-Glocke: die Replays kommen oft erst noch
@@ -9591,6 +9603,10 @@ _live_lb_cache = {}
 # Offener Qualifier: nach der Hauptlobby-Bestätigung so schnell wird das Spiel gewertet.
 LOBBY_CONFIRM_PUBLISH_AFTER = timedelta(minutes=3)
 ROUND_STALE_FINISH = timedelta(minutes=90)
+# Alle Plätze da: so kurz nach dem Matchende wird abgeschlossen und ausgezahlt
+ROUND_COMPLETE_WHEN_FULL = timedelta(minutes=1)
+# Spätestens so lange nach Start/Code gilt ein Spiel als beendet (fehlende Plätze kommen nach)
+ROUND_LIVE_LIMIT = timedelta(minutes=30)
 # Spätestens so lange nach dem Start gilt ein begonnenes Spiel als beendet und wird mit dem
 # aktuellen Stand gewertet -- fehlende Platzierungen kommen mit späteren Replays nach.
 ROUND_MAX_DURATION = timedelta(hours=3)
@@ -12314,8 +12330,10 @@ def results_pending(conn, g):
     """Turnierspiel abgeschlossen, aber die Platzierungen sind noch nicht vollständig
     (kein Replay bis zum Matchende) -- im Leaderboard steht dann ein Hinweis, dass sie
     nachgetragen werden. Der Admin kann ein Spiel trotzdem als endgültig markieren."""
-    if not g["tournament_id"] or g["status"] != "completed":
+    if g["status"] != "completed":
         return False
+    if not g["tournament_id"]:
+        return not g["replay_complete"]
     if "results_final_at" in g.keys() and g["results_final_at"]:
         return False
     return replay_state(conn, g) != "complete"

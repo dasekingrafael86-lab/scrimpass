@@ -7166,7 +7166,7 @@ def test_admin_restart_game_discards_results_of_the_aborted_match(app_module, cl
                  "VALUES (?, 'rs1', 'accepted', 1, 3, 3, 1)", (rid,))
     conn.execute("INSERT INTO round_eliminations (round_id, eliminated_epic_id, time_ms) VALUES (?, ?, 100)", (rid, _ep(9)))
     conn.execute("UPDATE scrim_rounds SET match_code = 'OLD', match_code_set_at = ?, finished_at = ?, replay_complete = 1 WHERE id = ?",
-                 (iso(-timedelta(minutes=25)), iso(-timedelta(minutes=2)), rid))
+                 (iso(-timedelta(minutes=25)), iso(-timedelta(seconds=20)), rid))
     conn.commit(); conn.close()
     login_as(client, "admin_test_user")
     assert client.post(f"/api/admin/matches/{rid}/restart-game", json={"code": "NEW"}).status_code == 200

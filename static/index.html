@@ -7999,11 +7999,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
       let boardRows = buildBoardRows(leaderboard, {isTeam: (m.teamSize || 1) > 1, me: currentUserId});
+      const missingNote = m.status === 'completed' && m.resultsPending && !m.tournament
+        ? `<div class="qx-pending"><span>⏳</span><div><b>${t('Es fehlen noch Platzierungen')}</b>
+            <small>${t('Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.')}</small></div></div>` : '';
       if(data && data.realPlaces && m.status === 'completed')
         boardRows = withOpenPlaces(boardRows, data.excludedPlaces, data.dqPlaces);
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
                  {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
                   noPlaceLabel: noPlaceLabel(m)});
+      if(missingNote) lbWrap.insertAdjacentHTML('afterbegin', missingNote);
       if(liveBoard){
         // Vorläufig: Plätze kommen mit jedem Replay dazu, die Credits gibt es nach dem Abschluss
         const acLabel = m.autoCompleteAt ? new Date(m.autoCompleteAt.replace(' ', 'T') + 'Z')

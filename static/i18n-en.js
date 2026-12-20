@@ -1905,7 +1905,9 @@ window.SP_I18N_EN = {
 "Vorläufiges Leaderboard": "Provisional leaderboard",
 "Die Plätze erscheinen, sobald Replays da sind – weitere kommen laufend dazu.": "Places appear as soon as replays arrive – more are added continuously.",
 "Credits werden nach dem Abschluss der Runde ausgezahlt (ca. {s}).": "Credits are paid out once the round is finished (around {s}).",
-"Credits werden nach dem Abschluss der Runde ausgezahlt.": "Credits are paid out once the round is finished."
+"Credits werden nach dem Abschluss der Runde ausgezahlt.": "Credits are paid out once the round is finished.",
+"Es fehlen noch Platzierungen": "Some placements are still missing",
+"Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.": "They'll be added – please upload your replays (or keep the SP Client running). Credits for added places are paid automatically."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
