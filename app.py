@@ -14837,6 +14837,36 @@ def api_admin_elimination_places(round_id):
         conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/add-player", methods=["POST"])
+@admin_required
+def api_admin_add_player(round_id):
+    """Nachträglich eintragen (hat mitgespielt, aber die Anmeldung vergessen): wie die übrigen
+    Teilnehmer dieser Runde (gleiche Art der Teilnahme), danach neu werten."""
+    name = ((request.get_json(silent=True) or {}).get("username") or "").strip()
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            u = conn.execute("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE OR id = ?", (name, name)).fetchone()
+            if not r or not u:
+                return jsonify({"error": "Runde oder Spieler nicht gefunden."}), 404
+            if conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, u["id"])).fetchone():
+                return jsonify({"error": f"{u['username']} ist schon angemeldet."}), 400
+            like = conn.execute("SELECT entry_paid, entry_source, COUNT(*) AS c FROM scrim_participants WHERE round_id = ? "
+                                "AND status = 'accepted' GROUP BY entry_paid, entry_source ORDER BY c DESC LIMIT 1",
+                                (round_id,)).fetchone()
+            conn.execute("INSERT INTO scrim_participants (round_id, user_id, entry_paid, status, entry_source, via_invite) "
+                         "VALUES (?, ?, ?, 'accepted', ?, 0)",
+                         (round_id, u["id"], like["entry_paid"] if like else 1, like["entry_source"] if like else None))
+            _live_lb_cache.pop(round_id, None)
+            if r["status"] == "completed":
+                rerank_completed_game(conn, r)
+            conn.commit()
+            return jsonify({"ok": True, "player": u["username"], "entrySource": like["entry_source"] if like else None})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/disqualify", methods=["POST"])
 @admin_required
 def api_admin_disqualify(round_id):

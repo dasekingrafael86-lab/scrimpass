@@ -10083,3 +10083,12 @@ def test_admin_guthaben_back_to_tokens(app_module, client):
     assert client.post("/api/admin/guthaben", json={"userIds": ["g1"], "toTokens": True}).status_code == 200
     row = db_one(app_module, "SELECT credits, guthaben_cents FROM users WHERE id='g1'")
     assert row["credits"] == 2 and row["guthaben_cents"] == 0
+
+
+def test_admin_add_player_late(app_module, client):
+    rid = make_round(app_module, entry_fee=0)
+    make_user(app_module, "late1")
+    login_as(client, "admin_test_user")
+    res = client.post(f"/api/admin/matches/{rid}/add-player", json={"username": "late1"})
+    assert res.status_code == 200, res.get_json()
+    assert db_one(app_module, "SELECT status FROM scrim_participants WHERE round_id=? AND user_id='late1'", rid)["status"] == "accepted"
