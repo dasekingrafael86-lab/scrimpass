@@ -1611,7 +1611,7 @@ def shown_player_count(conn, round_row):
         # abgesagt: die Anmeldungen stehen nur noch in cancelled_entries
         return conn.execute("SELECT COUNT(*) AS c FROM cancelled_entries WHERE round_id = ?",
                             (round_row["id"],)).fetchone()["c"]
-    if (round_row["team_size"] or 1) > 1:
+    if (round_row["team_size"] or 1) > 1 and not (round_row["tournament_id"] and is_final_round(conn, round_row)):
         return team_completeness(conn, round_row["id"], round_row["team_size"])[1]
     return conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?",
                         (round_row["id"],)).fetchone()["c"]
@@ -8711,11 +8711,18 @@ def is_final_round(conn, round_row):
     return trow is not None and tournament_format(trow) == "final"
 
 
-def round_team_change_error(conn, round_row, adding=False):
+def round_team_change_error(conn, round_row, adding=False, team_id=None):
     """Fehlertext, wenn sich an Team-Anmeldungen dieser Runde nichts mehr ändern darf.
     adding: jemand kommt dazu (einladen, annehmen) -- im offenen Qualifier auch noch
     während des Turniers erlaubt. Finale: nie (Teams stehen durch die Qualifikation fest)."""
     if is_final_round(conn, round_row):
+        # Ausnahme: ein vom Admin nachgetragenes Team mit freiem Platz darf seinen Mate noch dazuholen
+        if adding and team_id is not None and round_row:
+            first = first_game(conn, round_row)
+            n = conn.execute("SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ? AND team_id = ?",
+                             (first["id"], team_id)).fetchone()["c"]
+            if 0 < n < (first["team_size"] or 2):
+                return None
         return FINAL_TEAM_LOCKED
     if adding and late_entry_open(conn, round_row):
         return None
@@ -8738,7 +8745,9 @@ def api_round_team_invite(round_id):
         conn = get_db()
         try:
             round_row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-            err = round_team_change_error(conn, round_row, adding=True)
+            own = conn.execute("SELECT team_id FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                               (first_game(conn, round_row)["id"], user_id)).fetchone() if round_row else None
+            err = round_team_change_error(conn, round_row, adding=True, team_id=own["team_id"] if own else None)
             if err:
                 return jsonify({"error": err}), 400
             first = first_game(conn, round_row)
@@ -8798,7 +8807,7 @@ def accept_round_invite(conn, inv, user_id, auto=False):
     Liefert (antwort_dict, http_status). Committet bei Erfolg, rollt bei Fehler nicht zurück
     (der Aufrufer entscheidet)."""
     first = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (inv["round_id"],)).fetchone()
-    err = round_team_change_error(conn, first, adding=True)
+    err = round_team_change_error(conn, first, adding=True, team_id=inv["team_id"])
     if err:
         return {"error": err, "code": "round_started"}, 400
     if not has_epic_linked(conn, user_id):
