@@ -3041,9 +3041,26 @@ def add_round_winnings(conn, user_id, amount, entry_paid, reason, meta=None, ent
         )
         return
     if entry_paid:
-        add_credits(conn, user_id, amount, reason, meta)
+        if amount < 0:
+            clawback_paid(conn, user_id, -amount, reason, meta)
+        else:
+            add_credits(conn, user_id, amount, reason, meta)
     else:
         add_free_credits(conn, user_id, amount, reason, meta)
+
+
+def clawback_paid(conn, user_id, amount, reason, meta=None):
+    """Gewinn zurückbuchen, ohne dass Tokens ins Minus gehen: zuerst aus den Tokens, was fehlt aus
+    schon umgetauschtem Guthaben (1 Token = 1 €); was dann noch fehlt, entfällt."""
+    u = conn.execute("SELECT credits, guthaben_cents FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not u:
+        return
+    from_tokens = min(amount, max(u["credits"] or 0, 0))
+    if from_tokens:
+        add_credits(conn, user_id, -from_tokens, reason, meta)
+    rest_cents = min((amount - from_tokens) * 100, max(u["guthaben_cents"] or 0, 0))
+    if rest_cents:
+        add_guthaben_cents(conn, user_id, -rest_cents, reason, meta)
 
 
 def welcome_unlocked(conn, user_id):
@@ -15137,6 +15154,8 @@ def api_admin_balance_holders():
 
 
 BALANCE_REASON_LABEL = {"entry_fee": "Startgebühr", "entry_refund": "Startgebühr erstattet", "convert": "In Guthaben umgewandelt",
+                        "manual_conversion": "In Guthaben umgewandelt", "guthaben_back": "Guthaben zurück in Tokens",
+                        "qualifier_bonus_undo": "Quali-Prämie zurückgezogen", "plan_purchase": "Angebot gekauft",
                         "admin_cleanup": "Admin-Korrektur", "admin_adjust": "Admin-Korrektur"}
 
 
@@ -15150,15 +15169,66 @@ def api_admin_guthaben():
         rows = conn.execute("SELECT id, username, guthaben_cents, credits FROM users WHERE guthaben_cents != 0 OR credits < 0 "
                             "ORDER BY guthaben_cents DESC").fetchall()
         if request.method == "POST":
-            ids = set((request.get_json(silent=True) or {}).get("userIds") or [])
+            body = request.get_json(silent=True) or {}
+            ids = set(body.get("userIds") or [])
+            to_tokens = bool(body.get("toTokens"))
             for r in rows:
-                if r["id"] in ids:
-                    add_guthaben_cents(conn, r["id"], -r["guthaben_cents"], "admin_cleanup", None)
+                if r["id"] in ids and r["guthaben_cents"] > 0:
+                    if to_tokens:
+                        # Zurück in auszahlbare Tokens (1 € = 1 Token, Cent-Rest entfällt)
+                        add_credits(conn, r["id"], r["guthaben_cents"] // 100, "guthaben_back", None)
+                    add_guthaben_cents(conn, r["id"], -r["guthaben_cents"],
+                                       "guthaben_back" if to_tokens else "admin_cleanup", None)
             conn.commit()
             rows = conn.execute("SELECT id, username, guthaben_cents, credits FROM users WHERE guthaben_cents != 0 "
                                 "OR credits < 0").fetchall()
         return jsonify({"holders": [{"userId": r["id"], "username": r["username"], "cents": r["guthaben_cents"],
                                      "credits": r["credits"]} for r in rows]})
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/money-audit", methods=["GET", "POST"])
+@admin_required
+def api_admin_money_audit():
+    """Geld-Prüfung: Stimmen Tokens/Guthaben jedes Spielers mit seinen Buchungen überein? Wer steht im
+    Minus? Wie viel ist insgesamt auszahlbar? POST {"fixNegatives": true}: negative Tokens mit Guthaben
+    verrechnen, ein danach verbleibendes Minus auf 0 setzen (gebucht als 'admin_cleanup')."""
+    conn = get_db()
+    try:
+        if request.method == "POST" and (request.get_json(silent=True) or {}).get("fixNegatives"):
+            with _write_lock:
+                for u in conn.execute("SELECT id, credits, guthaben_cents FROM users WHERE credits < 0").fetchall():
+                    need = -u["credits"]
+                    take = min(need * 100, max(u["guthaben_cents"], 0)) // 100
+                    if take:
+                        add_guthaben_cents(conn, u["id"], -take * 100, "guthaben_back", "minus")
+                        add_credits(conn, u["id"], take, "guthaben_back", "minus")
+                    left = need - take
+                    if left:
+                        add_credits(conn, u["id"], left, "admin_cleanup", "minus")
+                conn.commit()
+        tok_mis = [dict(r) for r in conn.execute(
+            "SELECT u.id, u.username, u.credits, COALESCE(SUM(t.amount),0) AS ledger FROM users u "
+            "LEFT JOIN credit_transactions t ON t.user_id = u.id AND t.credit_type = 'paid' "
+            "GROUP BY u.id HAVING u.credits != COALESCE(SUM(t.amount),0)").fetchall()]
+        gut_mis = [dict(r) for r in conn.execute(
+            "SELECT u.id, u.username, u.guthaben_cents, COALESCE(SUM(g.amount_cents),0) AS ledger FROM users u "
+            "LEFT JOIN guthaben_transactions g ON g.user_id = u.id "
+            "GROUP BY u.id HAVING u.guthaben_cents != COALESCE(SUM(g.amount_cents),0)").fetchall()]
+        neg = [dict(r) for r in conn.execute(
+            "SELECT id, username, credits, guthaben_cents FROM users WHERE credits < 0 OR guthaben_cents < 0").fetchall()]
+        tot = conn.execute("SELECT COALESCE(SUM(CASE WHEN credits > 0 THEN credits ELSE 0 END),0) AS tokens, "
+                           "COALESCE(SUM(guthaben_cents),0) AS guthaben FROM users").fetchone()
+        pay = {r["status"]: {"count": r["c"], "cents": r["s"], "fees": r["f"]} for r in conn.execute(
+            "SELECT status, COUNT(*) AS c, COALESCE(SUM(amount_cents),0) AS s, COALESCE(SUM(fee_cents),0) AS f "
+            "FROM payout_requests GROUP BY status")}
+        small_conv = [dict(r) for r in conn.execute(
+            "SELECT u.username, t.amount, t.created_at FROM credit_transactions t JOIN users u ON u.id = t.user_id "
+            "WHERE t.reason = 'manual_conversion' AND t.amount > -10 ORDER BY t.id").fetchall()]
+        return jsonify({"tokenMismatch": tok_mis, "guthabenMismatch": gut_mis, "negative": neg,
+                        "tokensPositive": tot["tokens"], "guthabenCents": tot["guthaben"], "payouts": pay,
+                        "smallConversions": small_conv})
     finally:
         conn.close()
 

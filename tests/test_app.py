@@ -10070,3 +10070,16 @@ def test_replace_member_only_in_open_games(app_module, client):
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='p1'", ids[0])["c"] == 1
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='sub1'", ids[1])["c"] == 1
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id=? AND user_id='p1'", ids[1])["c"] == 0
+
+
+def test_admin_guthaben_back_to_tokens(app_module, client):
+    make_user(app_module, "g1")
+    conn = app_module.get_db()
+    app_module.add_guthaben_cents(conn, "g1", 801, "manual_conversion", None)
+    app_module.add_credits(conn, "g1", -6, "match_reward", "4")
+    conn.commit()
+    conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post("/api/admin/guthaben", json={"userIds": ["g1"], "toTokens": True}).status_code == 200
+    row = db_one(app_module, "SELECT credits, guthaben_cents FROM users WHERE id='g1'")
+    assert row["credits"] == 2 and row["guthaben_cents"] == 0
