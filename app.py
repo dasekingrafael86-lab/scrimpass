@@ -577,7 +577,7 @@ PRIZE_TABLES = {1: PRIZE_BREAKDOWN, 2: PRIZE_BREAKDOWN_DUO, 3: PRIZE_BREAKDOWN_T
 # Standard ab 20.12.: Gratis-Runde (0 Tokens Einsatz) 25 Tokens, breit verteilt --
 # Runde mit Einsatz (2 Tokens) 75 Tokens, die vorderen Plätze bekommen spürbar mehr.
 FREE_PRIZE_TABLES = {
-    1: {1: 4, 2: 3, 3: 2, 4: 2, **{p: 1 for p in range(5, 19)}},          # 25, Top 18
+    1: {1: 5, 2: 4, 3: 3, 4: 3, **{p: 2 for p in range(5, 10)}},          # 25, Top 9 (min. 2, max. 5)
     2: {1: 6, 2: 4, 3: 4, **{p: 2 for p in range(4, 9)}},                   # 24 je Team (3/2/2/1)
     3: {1: 6, 2: 6, 3: 3, 4: 3, 5: 3, 6: 3},                                # 24 je Team (2/2/1)
 }
