@@ -6509,7 +6509,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         ${opts.series ? seriesCardDetails(m) : `        <div class="mc-breakdown">
           <div class="mc-breakdown-title">Preisverteilung <span class="mc-breakdown-mode">${m.teamSize > 1 ? 'pro Team' : 'pro Spieler'}</span></div>
           <div class="breakdown-table">
-            ${cardPrizeTiers(m.breakdown).map(t => `<div class="row ${t.startP === 1 ? 'top1' : ''} ${t.endP <= 3 ? 'podium' : ''} ${t.fullRow ? 'full' : ''}"><span class="place">${t.startP === t.endP ? `Platz ${t.startP}` : `Platz ${t.startP}–${t.endP}`}</span><span class="credits">${t.credits}<span class="credit-icon"></span></span></div>`).join('')}
+            ${cardPrizeTiers(m.breakdown).map(t => `<div class="row ${t.startP === 1 ? 'top1' : ''} ${t.endP <= 3 && !t.half ? 'podium' : ''} ${t.fullRow ? 'full' : ''}"><span class="place">${t.startP === t.endP ? `Platz ${t.startP}` : `Platz ${t.startP}–${t.endP}`}</span><span class="credits">${t.credits}<span class="credit-icon"></span></span></div>`).join('')}
           </div>
           <div class="mc-split-note">${escapeHtml(prizeSplitNote(m.teamSize, (m.breakdown || {})[1] || 0))}</div>
         </div>
@@ -6574,6 +6574,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // am Ende eine einzelne Kachel übrig, geht sie über die volle Breite (keine Lücke).
   function cardPrizeTiers(breakdown){
     const tiers = groupPrizeTiers(breakdown);
+    // Weniger als 3 Einzelplätze oben (z. B. Platz 1, Platz 2, dann "Platz 3–4"): die oberen Kacheln
+    // füllen die Reihe trotzdem ganz aus -- 2 Kacheln je halbe Breite, 1 Kachel volle Breite.
+    const podium = tiers.filter(t => t.endP <= 3);
+    if(podium.length === 2) podium.forEach(t => { t.half = true; });
+    if(podium.length === 1) podium[0].fullRow = true;
     const rest = tiers.filter(t => t.endP > 3);
     if(rest.length % 2 === 1) rest[rest.length - 1].fullRow = true;
     return tiers;
