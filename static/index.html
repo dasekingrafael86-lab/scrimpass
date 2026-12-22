@@ -1714,6 +1714,9 @@
   .mc-phase.live .dot{width:8px; height:8px; border-radius:50%; background:#46e08a; box-shadow:0 0 10px #46e08a; animation:mcPulse 1.4s ease-in-out infinite;}
   .mc-phase.done{color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .tn-row-click{cursor:pointer;} .tn-row-click:hover td{background:rgba(255,255,255,0.04);}
+  .mc-day-sep{grid-column:1 / -1; display:flex; align-items:center; gap:12px; margin:6px 0 -4px; font-size:12px; font-weight:800;
+    letter-spacing:.6px; text-transform:uppercase; color:var(--text-dim);}
+  .mc-day-sep::after{content:''; flex:1; height:1px; background:var(--border-strong, rgba(255,255,255,.12));}
   .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
     color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .mc-phase.cancelled-red small{font-size:10.5px; font-weight:600; letter-spacing:0; color:rgba(255,140,130,0.85); white-space:nowrap;}
@@ -6397,7 +6400,22 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
           <div class="profile-empty-sub">Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet.</div>
         </div>`;
     } else {
-      grid.innerHTML = banner + list.map(m => matchCardHtml(m)).join('');
+      // Nach Tagen gegliedert: kleine Überschrift "Dienstag, 22.12." mit Strich, darunter die Runden des Tages
+      let lastDay = null;
+      const todayKey = new Date().toDateString();
+      grid.innerHTML = banner + list.map(m => {
+        const d = m.startsAt ? new Date(m.startsAt.replace(' ', 'T') + 'Z') : null;
+        const key = d ? d.toDateString() : '';
+        let head = '';
+        if(d && key !== lastDay){
+          lastDay = key;
+          const tomorrow = new Date(Date.now() + 86400000).toDateString();
+          const rel = key === todayKey ? t('Heute') : key === tomorrow ? t('Morgen') : '';
+          const label = d.toLocaleDateString(UI_LOCALE, {weekday: 'long', day: '2-digit', month: '2-digit'});
+          head = `<div class="mc-day-sep"><span>${escapeHtml(rel ? rel + ' · ' + label : label)}</span></div>`;
+        }
+        return head + matchCardHtml(m);
+      }).join('');
     }
     bindMatchCards(grid);
   }
