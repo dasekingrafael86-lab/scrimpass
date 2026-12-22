@@ -235,7 +235,9 @@ def test_free_join_can_leave_before_start_but_paid_cannot(app_module, client):
     link_epic(app_module, "lv2", "6" * 32)
     login_as(client, "lv2")
     client.post(f"/api/matches/{round_id}/join")
-    assert client.post(f"/api/matches/{round_id}/leave").status_code == 400
+    # Mit Tokens beigetreten: Abmelden geht jetzt auch -- die Tokens kommen zurück
+    assert client.post(f"/api/matches/{round_id}/leave").status_code == 200
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='lv2'")["credits"] == 10
 
 
 def test_zero_fee_entry_can_leave_without_refund_but_not_upgrade(app_module, client):
@@ -10105,3 +10107,29 @@ def test_cheat_report_with_video_viewable_by_admin(app_module, client):
     login_as(client, "admin_test_user")
     r = client.get("/api/admin/reports").get_json()["reports"][0]
     assert r["videoUrl"] and client.get(r["videoUrl"]).status_code == 200
+
+
+def test_guthaben_back_to_tokens_by_player(app_module, client):
+    make_user(app_module, "gb1")
+    conn = app_module.get_db()
+    app_module.add_guthaben_cents(conn, "gb1", 1250, "manual_conversion", None)
+    conn.commit(); conn.close()
+    login_as(client, "gb1")
+    assert client.post("/api/shop/guthaben-to-tokens", json={"amount": 13}).status_code == 400
+    d = client.post("/api/shop/guthaben-to-tokens", json={"amount": 12}).get_json()
+    assert d["credits"] == 12 and d["guthabenCents"] == 50
+
+
+def test_leave_paid_solo_round_refunds_tokens(app_module, client):
+    rid = make_round(app_module, entry_fee=2)
+    make_user(app_module, "lv1")
+    link_epic(app_module, "lv1", _epic("lv1"))
+    conn = app_module.get_db()
+    app_module.add_credits(conn, "lv1", 5, "test", None)
+    conn.commit(); conn.close()
+    login_as(client, "lv1")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='lv1'")["credits"] == 3
+    d = client.post(f"/api/matches/{rid}/leave").get_json()
+    assert d["ok"] and d["refunded"] == 2
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='lv1'")["credits"] == 5

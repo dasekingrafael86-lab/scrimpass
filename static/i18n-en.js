@@ -1909,7 +1909,19 @@ window.SP_I18N_EN = {
 "Es fehlen noch Platzierungen": "Some placements are still missing",
 "Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.": "They'll be added – please upload your replays (or keep the SP Client running). Credits for added places are paid automatically.",
 "Video hochladen (optional, MP4/MOV/WEBM)": "Upload video (optional, MP4/MOV/WEBM)",
-"Morgen": "Tomorrow"
+"Morgen": "Tomorrow",
+"In Tokens umwandeln": "Convert to tokens",
+"Mit Tokens trittst du Runden mit Einsatz bei. Du kannst sie später jederzeit wieder in Guthaben tauschen. 1 € = 1 Token.": "With tokens you can join rounds with an entry fee. You can exchange them back into balance at any time. €1 = 1 token.",
+"Umwandeln": "Convert",
+"Du bekommst": "You get",
+"Danach": "Afterwards",
+"{n} Tokens gutgeschrieben": "{n} tokens credited",
+"Du spielst mit Tokens": "You're playing with tokens",
+"Gewinne aus dieser Runde sind auszahlbar.": "Winnings from this round are withdrawable.",
+"Deine {n} Tokens bekommst du zurück": "You'll get your {n} tokens back",
+"Abgemeldet — deine {n} Tokens sind zurück": "Left — your {n} tokens are back",
+"Tokens": "tokens",
+"Token": "token"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

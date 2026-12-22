@@ -3818,6 +3818,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
                 Auszahlen
               </button>
+              <button class="guthaben-dropdown-item" id="guthaben-item-back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                In Tokens umwandeln
+              </button>
             </div>
           </div>
         </div>
@@ -5694,6 +5698,33 @@
       <div class="wd-done-title" id="wd-done-title"></div>
       <p class="wd-done-text" id="wd-done-text">Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.</p>
       <button class="btn-primary wd-wide" id="wd-done-btn">Fertig</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="gb-overlay">
+  <div class="join-modal wd-modal" role="dialog" aria-modal="true" aria-labelledby="gb-title">
+    <button class="modal-close-x" id="gb-close" aria-label="Schließen">✕</button>
+    <div class="wd-head">
+      <div class="join-modal-icon">🔄</div>
+      <h3 class="display" id="gb-title">In Tokens umwandeln</h3>
+      <div class="wd-balance" id="gb-balance"></div>
+    </div>
+    <div id="gb-step">
+      <p class="join-modal-text" style="margin:0 0 12px;">Mit Tokens trittst du Runden mit Einsatz bei. Du kannst sie später jederzeit wieder in Guthaben tauschen. 1 € = 1 Token.</p>
+      <div class="wd-amount-box">
+        <input type="number" id="gb-amount" min="1" step="1" inputmode="numeric" placeholder="0">
+        <span>€</span>
+      </div>
+      <div class="wd-quick" id="gb-quick"></div>
+      <div class="wd-summary" id="gb-summary"></div>
+      <div class="elm-error" id="gb-error" hidden></div>
+      <button class="btn-primary wd-wide" id="gb-submit" disabled>Umwandeln</button>
+    </div>
+    <div id="gb-done" hidden>
+      <div class="wd-done-icon">✓</div>
+      <div class="wd-done-title" id="gb-done-title"></div>
+      <button class="btn-primary wd-wide" id="gb-done-btn">Fertig</button>
     </div>
   </div>
 </div>
@@ -8483,7 +8514,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   }
   function canChangeFreeEntry(m){
     return m.status === 'open' && m.joined && m.myStatus === 'accepted'
-      && (m.myEntryPaid === false || m.myEntrySource === 'welcome' || isZeroFeeEntry(m))
+      && (m.myEntryPaid === false || m.myEntrySource === 'welcome' || isZeroFeeEntry(m) || m.myEntryPaid === true)
       && m.teamSize <= 1 && !m.hasStarted && !(m.tournament && m.tournament.started);
   }
   function closeEntryMenu(){
@@ -8522,7 +8553,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       ? 'Willkommens-Tokens gehen zurück' : 'Dein Platz wird wieder frei';
     // 0-Token-Runde: nichts zum Aufwerten, beim Abmelden gibt es nichts zurück.
     const zeroFee = isZeroFeeEntry(m);
-    up.hidden = zeroFee;
+    // Mit eigenen Tokens bezahlt: nur Abmelden, die Tokens kommen zurück
+    const paidTokens = m.myEntryPaid === true && m.myEntrySource !== 'welcome' && !zeroFee;
+    up.hidden = zeroFee || paidTokens;
+    if(paidTokens){
+      document.getElementById('matchdetail-entry-head-text').textContent = t('Du spielst mit Tokens');
+      document.getElementById('matchdetail-entry-badge').textContent = `${m.entryFee} TOKENS`;
+      document.getElementById('matchdetail-entry-sub').textContent = t('Gewinne aus dieser Runde sind auszahlbar.');
+      document.getElementById('matchdetail-entry-leave-sub').textContent = t('Deine {n} Tokens bekommst du zurück', {n: m.entryFee});
+    }
     if(zeroFee){
       document.getElementById('matchdetail-entry-head-text').textContent = 'Kostenlose Runde';
       document.getElementById('matchdetail-entry-badge').textContent = '0 TOKENS';
@@ -8572,7 +8611,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       closeEntryMenu();
       const refunded = entryMenuMatch.myEntrySource === 'welcome';
       if(typeof data.welcomeCredits === 'number') applyWelcome(data.welcomeCredits);
-      toast(refunded ? 'Abgemeldet — deine Willkommens-Tokens sind zurück 🎁' : 'Du bist von der Runde abgemeldet.');
+      if(typeof data.credits === 'number') applyCredits(data.credits);
+      toast(data.refunded ? t('Abgemeldet — deine {n} Tokens sind zurück', {n: data.refunded})
+        : refunded ? 'Abgemeldet — deine Willkommens-Tokens sind zurück 🎁' : 'Du bist von der Runde abgemeldet.');
       refreshMatchDetail();
       loadMatches();
     } catch(e){
@@ -12825,6 +12866,57 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('guthaben-item-payout').addEventListener('click', () => {
     closeGuthabenDropdown();
     openWithdrawModal();
+  });
+  // ---------- Guthaben zurück in Tokens ----------
+  const gbOverlay = document.getElementById('gb-overlay');
+  const gbMax = () => Math.floor((myGuthabenCents || 0) / 100);
+  function gbRender(){
+    const max = gbMax();
+    const v = parseInt(document.getElementById('gb-amount').value, 10) || 0;
+    document.getElementById('gb-balance').innerHTML = `<div class="wd-bal-tiles">
+        <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(myGuthabenCents || 0)}</b><small>${t('Guthaben')}</small></span></div>
+        <div class="wd-bal-plus">→</div>
+        <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${myCredits || 0}</b><small>${t('Tokens')}</small></span></div></div>`;
+    document.getElementById('gb-quick').innerHTML = [2, 5, 10].filter(x => x <= max).map(x => `<button type="button" data-gb-quick="${x}">${x} €</button>`).join('')
+      + (max > 0 ? `<button type="button" data-gb-quick="${max}">${t('Alles')} (${max} €)</button>` : '');
+    document.querySelectorAll('[data-gb-quick]').forEach(b => b.addEventListener('click', () => {
+      document.getElementById('gb-amount').value = b.dataset.gbQuick; gbRender(); }));
+    const ok = v >= 1 && v <= max;
+    document.getElementById('gb-summary').innerHTML = v >= 1
+      ? `${t('Du bekommst')} <b>${v} ${v === 1 ? t('Token') : t('Tokens')}</b> · ${t('Danach')} ${formatEuro((myGuthabenCents || 0) - v * 100)} ${t('Guthaben')}` : '';
+    document.getElementById('gb-submit').disabled = !ok;
+  }
+  function openGuthabenBack(){
+    if(!isLoggedIn){ requireLogin(); return; }
+    document.getElementById('gb-amount').value = gbMax() || '';
+    document.getElementById('gb-error').hidden = true;
+    document.getElementById('gb-step').hidden = false;
+    document.getElementById('gb-done').hidden = true;
+    gbRender();
+    gbOverlay.classList.add('open');
+  }
+  document.getElementById('gb-amount').addEventListener('input', gbRender);
+  document.getElementById('gb-close').addEventListener('click', () => gbOverlay.classList.remove('open'));
+  document.getElementById('gb-done-btn').addEventListener('click', () => gbOverlay.classList.remove('open'));
+  gbOverlay.addEventListener('click', e => { if(e.target === gbOverlay) gbOverlay.classList.remove('open'); });
+  document.getElementById('gb-submit').addEventListener('click', async () => {
+    const amount = parseInt(document.getElementById('gb-amount').value, 10) || 0;
+    const btn = document.getElementById('gb-submit');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/shop/guthaben-to-tokens', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount})});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok){ const e = document.getElementById('gb-error'); e.textContent = data.error || t('Das hat nicht geklappt.'); e.hidden = false; btn.disabled = false; return; }
+      applyCredits(data.credits);
+      applyGuthaben(data.guthabenCents);
+      document.getElementById('gb-done-title').textContent = t('{n} Tokens gutgeschrieben', {n: amount});
+      document.getElementById('gb-step').hidden = true;
+      document.getElementById('gb-done').hidden = false;
+    } catch(e){ btn.disabled = false; }
+  });
+  document.getElementById('guthaben-item-back').addEventListener('click', () => {
+    closeGuthabenDropdown();
+    openGuthabenBack();
   });
 
   // ---------- Tokens-Aufschlüsselung-Dropdown (nur Anzeige, keine Aktionen) ----------

@@ -9148,7 +9148,7 @@ def mirror_tournament_entry(conn, round_row, user_id=None, remove=False):
         sync_tournament_entries(conn, round_row["tournament_id"])
 
 
-def free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=False):
+def free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=False, allow_paid=False):
     """Gemeinsame Prüfung für Upgrade/Abmelden: offene Solo-Runde, die noch nicht
     begonnen hat, und ein bestätigter Gratis-Beitritt (Free-Join) dieses Spielers.
     Mit allow_zero_fee zählt auch ein Beitritt zu einer Runde ohne Gebühr (0 Tokens).
@@ -9180,7 +9180,7 @@ def free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=False):
         return None, ("Bei Team-Runden ist das leider nicht möglich.", 400)
     # Änderbar: Gratis-Beitritt oder Beitritt mit Willkommens-Tokens.
     zero_fee = allow_zero_fee and round_row["entry_fee"] <= 0
-    if part["entry_paid"] and part["entry_source"] != "welcome" and not zero_fee:
+    if part["entry_paid"] and part["entry_source"] != "welcome" and not zero_fee and not allow_paid:
         return None, ("Du spielst bereits mit Tokens.", 400)
     return round_row, None
 
@@ -9241,18 +9241,28 @@ def api_matches_leave(round_id):
     Rundenstart). Es wurde nichts bezahlt, also gibt es auch nichts zu erstatten."""
     user_id = session["user_id"]
     conn = get_db()
-    round_row, err = free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=True)
+    round_row, err = free_solo_entry_for_change(conn, round_id, user_id, allow_zero_fee=True, allow_paid=True)
     if err:
         conn.close()
         return jsonify({"error": err[0]}), err[1]
     round_id = round_row["id"]          # bei Turnieren: Spiel 1 (dort liegt die Anmeldung)
-    refund_welcome_entry(conn, round_id, user_id)   # nur bei Willkommens-Beitritt etwas zu tun
+    part = conn.execute("SELECT entry_paid, entry_source FROM scrim_participants WHERE round_id = ? AND user_id = ?",
+                        (round_id, user_id)).fetchone()
+    refunded = 0
+    if part and part["entry_source"] == "welcome":
+        refund_welcome_entry(conn, round_id, user_id)
+    elif part and part["entry_paid"]:
+        # Mit Tokens beigetreten: Teilnahmegebühr komplett zurück (vor dem Start)
+        before = get_credits(conn, user_id)
+        refund_round_entries(conn, round_id, [user_id])
+        refunded = get_credits(conn, user_id) - before
     conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, user_id))
     mirror_tournament_entry(conn, round_row, user_id, remove=True)
     conn.commit()
     welcome_credits = get_welcome_credits(conn, user_id)
+    credits = get_credits(conn, user_id)
     conn.close()
-    return jsonify({"ok": True, "welcomeCredits": welcome_credits})
+    return jsonify({"ok": True, "welcomeCredits": welcome_credits, "credits": credits, "refunded": refunded})
 
 
 @app.route("/api/matches/requests")
@@ -13627,6 +13637,29 @@ def api_shop_free_exchange():
         conn.close()
 
 
+@app.route("/api/shop/guthaben-to-tokens", methods=["POST"])
+@login_required
+def api_guthaben_to_tokens():
+    """Guthaben zurück in auszahlbare Tokens tauschen (1 € = 1 Token, nur ganze Euro)."""
+    user_id = session["user_id"]
+    amount = (request.get_json(silent=True) or {}).get("amount")
+    if not isinstance(amount, int) or amount <= 0:
+        return jsonify({"error": "Bitte eine gültige Anzahl Euro wählen."}), 400
+    with _write_lock:
+        conn = get_db()
+        try:
+            cents = get_guthaben_cents(conn, user_id)
+            if amount * 100 > cents:
+                return jsonify({"error": "So viel Guthaben hast du nicht."}), 400
+            add_guthaben_cents(conn, user_id, -amount * 100, "guthaben_back", None)
+            add_credits(conn, user_id, amount, "guthaben_back", None)
+            conn.commit()
+            return jsonify({"ok": True, "credits": get_credits(conn, user_id),
+                            "guthabenCents": get_guthaben_cents(conn, user_id)})
+        finally:
+            conn.close()
+
+
 @app.route("/api/shop/convert", methods=["POST"])
 @login_required
 def api_shop_convert():
@@ -15149,7 +15182,7 @@ def api_admin_balance():
         revenue = 0
         admins = tuple(ADMIN_USER_IDS) or ("",)
         for r in conn.execute(f"SELECT plan_key, COUNT(*) AS c FROM user_plans WHERE stripe_session_id IS NOT NULL "
-                              f"AND refunded_at IS NULL "
+                              f"AND stripe_session_id NOT LIKE 'guthaben\\_%' ESCAPE '\\' AND refunded_at IS NULL "
                               f"AND user_id NOT IN ({','.join('?' * len(admins))}) GROUP BY plan_key", admins):
             price = (PLANS.get(r["plan_key"]) or {}).get("price_cents", 0)
             revenue += price * r["c"]
