@@ -14940,6 +14940,40 @@ def api_admin_add_player(round_id):
             conn.close()
 
 
+@app.route("/api/admin/matches/<int:round_id>/remove-player", methods=["POST"])
+@admin_required
+def api_admin_remove_player(round_id):
+    """Spieler auf Wunsch abmelden (vor dem Start) und die Teilnahmegebühr erstatten."""
+    name = ((request.get_json(silent=True) or {}).get("username") or "").strip()
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            u = conn.execute("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE OR id = ?", (name, name)).fetchone()
+            if not r or not u:
+                return jsonify({"error": "Runde oder Spieler nicht gefunden."}), 404
+            if r["status"] != "open":
+                return jsonify({"error": "Die Runde ist nicht mehr offen."}), 400
+            p = conn.execute("SELECT * FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, u["id"])).fetchone()
+            if not p:
+                return jsonify({"error": f"{u['username']} ist nicht angemeldet."}), 400
+            before = get_credits(conn, u["id"])
+            if p["entry_source"] == "welcome":
+                refund_welcome_entry(conn, round_id, u["id"])
+            else:
+                refund_round_entries(conn, round_id, [u["id"]])
+            conn.execute("DELETE FROM scrim_participants WHERE round_id = ? AND user_id = ?", (round_id, u["id"]))
+            mirror_tournament_entry(conn, r, u["id"], remove=True)
+            refunded = get_credits(conn, u["id"]) - before
+            create_notification(conn, u["id"], "match_left", f"{round_display_name(r)}: abgemeldet",
+                                f"Du wurdest wie gewünscht abgemeldet." + (f" Deine {refunded} Tokens sind zurück." if refunded else ""),
+                                link=f"round:{round_id}")
+            conn.commit()
+            return jsonify({"ok": True, "refunded": refunded})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/disqualify", methods=["POST"])
 @admin_required
 def api_admin_disqualify(round_id):
