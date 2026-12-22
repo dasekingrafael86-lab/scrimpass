@@ -6267,7 +6267,7 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
     return m.status !== 'open' || m.playerCount >= Math.min(PLAYER_COUNT_REVEAL_AT, m.maxPlayers);
   }
   // Offener Qualifier: unbegrenzt viele Anmeldungen, gewertet wird die Hauptlobby (die ersten 100 im Code).
-  function isOpenLobby(m){ return !!(m && m.tournament && m.tournament.openLobby); }
+  function isOpenLobby(m){ return !!(m && ((m.tournament && m.tournament.openLobby) || m.unlimited)); }
   // Füllstand der Runde in Prozent (16 von 100 Spielern -> 16).
   function playerFillPct(m){
     return m.maxPlayers > 0 ? Math.min(100, Math.round(m.playerCount / m.maxPlayers * 100)) : 0;

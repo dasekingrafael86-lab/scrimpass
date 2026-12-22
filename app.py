@@ -1676,13 +1676,17 @@ def close_full_team_round(conn, round_row):
     return True
 
 
+def round_unlimited(round_row):
+    return bool(round_row is not None and "unlimited_entry" in round_row.keys() and round_row["unlimited_entry"])
+
+
 def claim_round_slot(conn, round_row, n=1):
     """Entscheidet, ob n Spieler noch in die Runde passen und auf welchen
     Platz-Typ: 1 = reservierter Einladungsplatz (nur mit Link), 0 = öffentlich.
     Mit Link wird zuerst ein reservierter Platz genommen, sind die voll, ein
     öffentlicher. Rückgabe (via_invite, None) oder (None, fehlertext)."""
-    if round_open_lobby(conn, round_row):
-        # Offener Qualifier: keine Platzgrenze -- wer in der Hauptlobby landet, zählt.
+    if round_open_lobby(conn, round_row) or round_unlimited(round_row):
+        # Offener Qualifier / unbegrenzte Einzelrunde: keine Platzgrenze -- wer in der Lobby landet, zählt.
         return 0, None
     if (round_row["team_size"] or 1) > 1:
         # Duo/Trio: es zählen nur vollständige Teams (n == Teamgröße: ganzes Team auf einmal).
@@ -2546,6 +2550,8 @@ def init_db():
         # Kauf stammt und noch nicht ausgegeben wurde (immer <= credits).
         "ALTER TABLE users ADD COLUMN plan_credits INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
+        # Einzelrunde ohne Platzgrenze (z. B. Streamer-Runden): wer in die Lobby kommt, spielt
+        "ALTER TABLE scrim_rounds ADD COLUMN unlimited_entry INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
         "ALTER TABLE tournaments ADD COLUMN force_settle INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
@@ -3362,7 +3368,7 @@ def join_reminder_targets(conn, r):
     trow = tournament_row(conn, r) if r["tournament_id"] else None
     if trow is not None and tournament_format(trow) == "final":
         return []
-    if not (trow is not None and tournament_open_lobby(trow)):
+    if not (trow is not None and tournament_open_lobby(trow)) and not round_unlimited(r):
         taken = conn.execute("SELECT COUNT(*) FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                              (r["id"],)).fetchone()[0]
         if taken >= (r["max_players"] or 100):
@@ -7913,6 +7919,7 @@ def api_matches():
             "cancelReason": row["cancel_reason"] if "cancel_reason" in row.keys() else None,
             "status": row["status"],
             "maxPlayers": row["max_players"],
+            "unlimited": round_unlimited(row),
             "maxTeams": row["max_players"] // row["team_size"] if row["team_size"] > 1 else None,
             "playerCount": player_count,
             "entryFee": row["entry_fee"],
@@ -8118,6 +8125,7 @@ def api_match_detail_player(round_id):
     match = {
         "id": row["id"], "mode": row["mode"], "region": row["region"], "startsAt": row["starts_at"],
         "maxPlayers": row["max_players"], "minPlayers": row["min_players"], "playerCount": player_count,
+        "unlimited": round_unlimited(row),
         "maxTeams": row["max_players"] // row["team_size"] if row["team_size"] > 1 else None,
         "entryFee": row["entry_fee"], "teamSize": row["team_size"], "reload": is_reload(row), "status": row["status"],
         "prizePool": sum(round_prize_table(row).values()), "breakdown": round_prize_table(row),
@@ -14938,6 +14946,18 @@ def api_admin_add_player(round_id):
             return jsonify({"ok": True, "player": u["username"], "entrySource": like["entry_source"] if like else None})
         finally:
             conn.close()
+
+
+@app.route("/api/admin/matches/<int:round_id>/unlimited", methods=["POST"])
+@admin_required
+def api_admin_round_unlimited(round_id):
+    """Unbegrenzte Anmeldungen an/aus ({"on": true})."""
+    on = 1 if (request.get_json(silent=True) or {}).get("on", True) else 0
+    conn = get_db()
+    conn.execute("UPDATE scrim_rounds SET unlimited_entry = ? WHERE id = ?", (on, round_id))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "unlimited": bool(on)})
 
 
 @app.route("/api/admin/matches/<int:round_id>/remove-player", methods=["POST"])
