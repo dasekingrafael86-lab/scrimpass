@@ -18354,9 +18354,11 @@ def api_admin_matches_notice(round_id):
         # Ältere Meldungen dieser Runde verschwinden (gelten als weggeklickt) -- die neue ersetzt sie.
         conn.execute("UPDATE notifications SET popped_at = COALESCE(popped_at, ?), read_at = COALESCE(read_at, ?) "
                      "WHERE type = ? AND link = ?", (now_iso(), now_iso(), ntype, f"round:{round_id}"))
+    # Optional mehrere Runden auf einmal ({"alsoRounds": [..]}): jeder bekommt die Meldung nur einmal
+    rids = [round_id] + [int(x) for x in (data.get("alsoRounds") or []) if str(x).isdigit()]
     uids = [r["user_id"] for r in conn.execute(
-        "SELECT DISTINCT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
-        (round_id,)).fetchall()]
+        f"SELECT DISTINCT user_id FROM scrim_participants WHERE round_id IN ({','.join('?' * len(rids))}) AND status = 'accepted'",
+        rids).fetchall()]
     for uid in uids:
         create_notification(conn, uid, ntype, title, body, link=f"round:{round_id}")
     conn.commit()
