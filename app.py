@@ -15038,13 +15038,21 @@ def api_admin_replay_request(round_id):
     """Keine Aufzeichnung: die Runde wieder öffnen und offen halten, bis ein Replay da ist, und alle
     Angemeldeten per Fenster (Anleitung + Upload) darum bitten. {"on": false}: beenden -- die Runde
     wird dann normal abgeschlossen, die Fenster verschwinden von selbst."""
-    on = (request.get_json(silent=True) or {}).get("on", True)
+    data = request.get_json(silent=True) or {}
+    on = data.get("on", True)
     with _write_lock:
         conn = get_db()
         try:
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             if not r or r["tournament_id"]:
                 return jsonify({"error": "Nur für Einzelrunden."}), 400
+            if data.get("title") or data.get("body"):
+                # Text der schon verschickten Fenster ändern (wer es schon geschlossen hat, bekommt es nicht neu)
+                n = conn.execute("UPDATE notifications SET title = COALESCE(?, title), body = COALESCE(?, body) "
+                                 "WHERE type = 'replay_request' AND link = ?",
+                                 ((data.get("title") or None), (data.get("body") or None), f"round:{round_id}")).rowcount
+                conn.commit()
+                return jsonify({"ok": True, "updated": n})
             if on:
                 conn.execute("UPDATE scrim_rounds SET status = 'open', completed_at = NULL, finished_at = NULL, "
                              "held_reason = 'replay', held_at = ? WHERE id = ?", (now_iso(), round_id))

@@ -12685,8 +12685,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     el.className = 'rr-pop';
     el.dataset.notifId = n.id;
     el.innerHTML = `
-      <div class="rr-head">⚠️ ${escapeHtml(t('Warnung: Problem bei der Runde'))}</div>
-      <p>${escapeHtml(t('Es gab keine Aufzeichnung – deshalb können wir gerade kein Leaderboard erstellen. Bitte ladet euer Replay hoch:'))}</p>
+      <div class="rr-head">${escapeHtml(n.title || ('⚠️ ' + t('Warnung: Problem bei der Runde')))}</div>
+      <p>${escapeHtml(n.body || t('Es gab keine Aufzeichnung – deshalb können wir gerade kein Leaderboard erstellen. Bitte ladet euer Replay hoch:'))}</p>
       <ol>
         <li>${t('Drückt <b>Windows + R</b> und gebt ein:')}<code class="rr-path">%LOCALAPPDATA%\\FortniteGame\\Saved\\Demos</code></li>
         <li>${escapeHtml(t('Nehmt die neueste Datei (vom Rundenstart) und ladet sie hier hoch.'))}</li>
