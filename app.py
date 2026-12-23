@@ -11326,6 +11326,11 @@ def api_client_report(round_id):
             "code": "client_update_required",
         }), 400
 
+    wrong = foreign_match_reason(round_row, match_started, playlist)
+    if wrong:
+        # Einzelrunde: Match vor dem Code / anderer Modus -- zählt nicht
+        conn.close()
+        return jsonify({"ok": True, "placement": placement, "counted": False, "gameNo": None, "reason": wrong})
     if session_id:
         record_client_session(conn, round_row, user_id, session_id, playlist, placement,
                               match_started or datetime.now(timezone.utc))
@@ -11439,6 +11444,12 @@ def api_client_upload_replay(round_id):
     # Der Client schickt Matchbeginn und seine aktuelle Uhrzeit mit (siehe replay_start_hint).
     hint = replay_start_hint(parse_client_time(request.form.get("startedAt")),
                              parse_client_time(request.form.get("sentAt")), arrived_at)
+    # Einzelrunde: ein Match, das vor dem Code begann oder einen anderen Modus hatte (z. B. ein
+    # Duo-Pub-Match zweier Angemeldeter), gehört nicht zu dieser Runde -- nicht werten.
+    wrong = foreign_match_reason(round_row, hint, normalize_playlist(request.form.get("playlist")))
+    if wrong:
+        _cleanup_replay(dest_path)
+        return jsonify({"error": wrong, "code": "foreign_match"}), 409
     # Ab 1.0.6: Fortnite-Session des aufgezeichneten Matches (Mehrheitsabgleich) und
     # das angemeldete Konto (ID + Anzeigename, siehe reconcile_epic_identity).
     session_id = normalize_session_id(request.form.get("sessionId"))
@@ -11458,6 +11469,23 @@ def api_client_upload_replay(round_id):
         conn.close()
     enqueue_replay(round_id, dest_path, user_id, started_at=hint, epic_hint=epic_hint, session_id=session_id)
     return jsonify({"ok": True})
+
+
+# So lange vor dem eingetragenen Code darf ein Match einer Einzelrunde frühestens begonnen haben
+FOREIGN_MATCH_SLACK = timedelta(seconds=90)
+
+
+def foreign_match_reason(round_row, started, playlist):
+    """Grund, warum ein gemeldetes Match sicher NICHT das Match dieser Einzelrunde ist, sonst None."""
+    if round_row["tournament_id"]:
+        return None
+    size = playlist_team_size(playlist) if playlist else None
+    if size is not None and size != (round_row["team_size"] or 1):
+        return "Dieses Match hatte einen anderen Modus (z. B. Duo statt Solo) – es gehört nicht zu dieser Runde."
+    code_at = parse_iso(round_row["match_code_set_at"]) if round_row["match_code_set_at"] else None
+    if started and code_at and started < code_at - FOREIGN_MATCH_SLACK:
+        return "Dieses Match begann, bevor der Code für die Runde da war – es gehört nicht zu dieser Runde."
+    return None
 
 
 @app.route("/api/client/replay-recording", methods=["POST"])

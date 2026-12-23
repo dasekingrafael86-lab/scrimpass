@@ -10133,3 +10133,15 @@ def test_leave_paid_solo_round_refunds_tokens(app_module, client):
     d = client.post(f"/api/matches/{rid}/leave").get_json()
     assert d["ok"] and d["refunded"] == 2
     assert db_one(app_module, "SELECT credits FROM users WHERE id='lv1'")["credits"] == 5
+
+
+def test_foreign_match_reason_for_single_rounds(app_module):
+    row = {"tournament_id": None, "team_size": 1, "match_code_set_at": "2026-12-23 18:00:16"}
+    class R(dict):
+        def __getitem__(self, k): return dict.get(self, k)
+    r = R(row)
+    from datetime import datetime, timezone
+    early = datetime(2026, 12, 23, 17, 59, 52, tzinfo=timezone.utc).replace(minute=57)
+    assert app_module.foreign_match_reason(r, early, None)
+    assert app_module.foreign_match_reason(r, datetime(2026, 12, 23, 18, 9, tzinfo=timezone.utc), "Playlist_Habanero_Sunflower_Duos")
+    assert app_module.foreign_match_reason(r, datetime(2026, 12, 23, 18, 9, tzinfo=timezone.utc), "Playlist_Showdown_CTS_Solo") is None
