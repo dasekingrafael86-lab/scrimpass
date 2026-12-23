@@ -14960,6 +14960,43 @@ def api_admin_round_unlimited(round_id):
     return jsonify({"ok": True, "unlimited": bool(on)})
 
 
+@app.route("/api/admin/matches/<int:round_id>/client-sessions")
+@admin_required
+def api_admin_client_sessions(round_id):
+    """Fehlersuche: welche Matches (Sessions) haben die SP-Clients für diese Runde gemeldet, wer war in
+    welchem, und welche Replays liegen je Session vor (Spieler, Plätze, Eliminierungen)."""
+    conn = get_db()
+    try:
+        r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        if not r:
+            return jsonify({"error": "Runde nicht gefunden."}), 404
+        key = event_key_of(r)
+        sessions = {}
+        for s in conn.execute("SELECT c.*, u.username FROM client_match_sessions c LEFT JOIN users u ON u.id = c.user_id "
+                              "WHERE c.event_key = ? ORDER BY c.started_at", (key,)).fetchall():
+            d = sessions.setdefault(s["session_id"], {"sessionId": s["session_id"], "players": [], "replays": []})
+            d["players"].append({"user": s["username"], "place": s["placement"], "playlist": s["playlist"],
+                                 "startedAt": s["started_at"]})
+        for p in conn.execute("SELECT p.*, u.username FROM parked_replays p LEFT JOIN users u ON u.id = p.uploader_user_id "
+                              "WHERE p.event_key = ? ORDER BY p.id", (key,)).fetchall():
+            try:
+                d = json.loads(p["parsed_json"])
+            except ValueError:
+                d = {}
+            lp = d.get("lobbyPlayers") or []
+            el = d.get("eliminations") or []
+            sessions.setdefault(p["session_id"], {"sessionId": p["session_id"], "players": [], "replays": []})["replays"].append({
+                "by": p["username"], "at": p["received_at"], "startedAt": p["started_at"], "lobbyPlayers": len(lp),
+                "eliminations": len(el), "lengthMs": d.get("lengthMs"),
+                "places": sorted([{"name": x.get("name") or x.get("displayName"), "epicId": x.get("epicId") or x.get("id"),
+                                   "place": x.get("place")} for x in lp if isinstance(x, dict)],
+                                 key=lambda x: (x["place"] is None, x["place"] or 0))[:60]})
+        return jsonify({"eventKey": key, "matchCode": r["match_code"], "lockedSession": r["lobby_session_id"]
+                        if "lobby_session_id" in r.keys() else None, "sessions": list(sessions.values())})
+    finally:
+        conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/remove-player", methods=["POST"])
 @admin_required
 def api_admin_remove_player(round_id):
