@@ -1933,7 +1933,9 @@ window.SP_I18N_EN = {
 "Wird hochgeladen…": "Uploading…",
 "Hochladen fehlgeschlagen.": "Upload failed.",
 "Danke! Dein Replay wird jetzt ausgewertet.": "Thanks! Your replay is being evaluated.",
-"Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach.": "Received – we will check your replay and add the result."
+"Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach.": "Received – we will check your replay and add the result.",
+"Noch kein Leaderboard": "No leaderboard yet",
+"Für diese Runde wird noch ein Replay benötigt. Sobald es da ist, erscheinen hier die Platzierungen.": "A replay of this round is still needed. As soon as it arrives, the placements will appear here."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

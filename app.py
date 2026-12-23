@@ -1463,6 +1463,16 @@ def _neg_ts(value):
     return "".join(chr(0x10FFFF - ord(c)) for c in (value or ""))
 
 
+def awaiting_replay(row):
+    """Gespielte Runde ohne Aufzeichnung, die auf ein Replay wartet (Replay-Anfrage des Admins)."""
+    return bool(row is not None and "held_reason" in row.keys() and row["held_reason"] == "replay")
+
+
+def public_round_status(row):
+    """Für die Seite: eine Runde, die nur noch auf ein Replay wartet, gilt als beendet."""
+    return "completed" if awaiting_replay(row) else row["status"]
+
+
 def round_phase(conn, row, now=None):
     """('upcoming' | 'live' | 'finished' | 'cancelled', Endzeit oder None) einer
     Runde -- bei Mehrspiel-Turnieren für das ganze Turnier: live ab Start von
@@ -1475,6 +1485,8 @@ def round_phase(conn, row, now=None):
     if all(g["status"] in ("completed", "cancelled") for g in games):
         ends = [parse_iso(g["completed_at"]) for g in games if g["completed_at"]]
         return "finished", (max(ends) if ends else None)
+    if any(awaiting_replay(g) for g in games):
+        return "finished", (parse_iso(games[0]["held_at"]) if games[0]["held_at"] else None)
     if any(g["status"] == "open" and g["held_reason"] for g in games):
         return "held", None            # Beginn aufgeschoben -- der Veranstalter entscheidet
     if now >= parse_iso(games[0]["starts_at"]):
@@ -3564,7 +3576,7 @@ def held_reason_of(conn, row):
     """Grund, warum der Beginn einer Runde (bzw. eines Turniers) aufgeschoben ist, oder None."""
     games = tournament_games(conn, row["tournament_id"]) if row["tournament_id"] else [row]
     for g in games:
-        if g["status"] == "open" and g["held_reason"]:
+        if g["status"] == "open" and g["held_reason"] and g["held_reason"] != "replay":
             return HOLD_REASONS.get(g["held_reason"], g["held_reason"])
     return None
 
@@ -7925,7 +7937,8 @@ def api_matches():
             "completedAt": row["completed_at"],
             "cancelledAt": row["cancelled_at"],
             "cancelReason": row["cancel_reason"] if "cancel_reason" in row.keys() else None,
-            "status": row["status"],
+            "status": public_round_status(row),
+            "awaitingReplay": awaiting_replay(row),
             "maxPlayers": row["max_players"],
             "unlimited": round_unlimited(row),
             "maxTeams": row["max_players"] // row["team_size"] if row["team_size"] > 1 else None,
@@ -8135,7 +8148,8 @@ def api_match_detail_player(round_id):
         "maxPlayers": row["max_players"], "minPlayers": row["min_players"], "playerCount": player_count,
         "unlimited": round_unlimited(row),
         "maxTeams": row["max_players"] // row["team_size"] if row["team_size"] > 1 else None,
-        "entryFee": row["entry_fee"], "teamSize": row["team_size"], "reload": is_reload(row), "status": row["status"],
+        "entryFee": row["entry_fee"], "teamSize": row["team_size"], "reload": is_reload(row), "status": public_round_status(row),
+        "awaitingReplay": awaiting_replay(row),
         "prizePool": sum(round_prize_table(row).values()), "breakdown": round_prize_table(row),
         "title": row["title"], "reservedSlots": row["reserved_slots"],
         "registrationClosesAt": row["registration_closes_at"], "registrationClosed": registration_closed(row),
