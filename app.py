@@ -2552,6 +2552,8 @@ def init_db():
         "ALTER TABLE users ADD COLUMN code_plain INTEGER NOT NULL DEFAULT 0",
         # Einzelrunde ohne Platzgrenze (z. B. Streamer-Runden): wer in die Lobby kommt, spielt
         "ALTER TABLE scrim_rounds ADD COLUMN unlimited_entry INTEGER NOT NULL DEFAULT 0",
+        # Replay-Anfrage: woran das richtige Replay zu erkennen ist ({"players": 8, "epicIds": [...]})
+        "ALTER TABLE scrim_rounds ADD COLUMN replay_expect TEXT",
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
         "ALTER TABLE tournaments ADD COLUMN force_settle INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
@@ -12601,8 +12603,53 @@ def apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fal
     _apply_replay_placements) -- unter der Schreibsperre, damit das nie mitten
     in eine automatische Abrechnung derselben Runde fällt."""
     with _write_lock:
-        return _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual, received_at, started_at,
-                                        epic_hint, fixed_round=fixed_round)
+        row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+        expect = None
+        if row is not None and row["held_reason"] == "replay" and row["replay_expect"]:
+            try:
+                expect = json.loads(row["replay_expect"])
+            except ValueError:
+                expect = None
+        if expect:
+            ok, why = replay_matches_expectation(parsed, expect)
+            if not ok:
+                app.logger.info("Replay-Anfrage Runde #%s: Replay passt nicht (%s)", round_id, why)
+                return "no_match_found", f"Das ist nicht das gesuchte Match ({why})."
+        result = _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual, received_at, started_at,
+                                          epic_hint, fixed_round=fixed_round)
+        if expect:
+            # Das richtige Replay ist da: Anfrage beenden -- die Runde wird jetzt normal abgeschlossen und
+            # ausgezahlt, die Fenster verschwinden bei allen von selbst.
+            conn.execute("UPDATE scrim_rounds SET held_reason = NULL, held_at = NULL WHERE id = ?", (round_id,))
+            notify_admins(conn, "announcement", f"✅ Richtiges Replay eingegangen: {round_display_name(row)} (#{round_id})",
+                          "Das Replay passt (Spielerzahl und gesuchte Spieler) – die Runde wird jetzt ausgewertet und ausgezahlt.")
+            conn.commit()
+        return result
+
+
+def replay_matches_expectation(parsed, expect):
+    """(True, None) wenn das Replay das gesuchte Match ist: genau so viele Spieler und alle genannten
+    Epic-Konten darin -- sonst (False, Grund)."""
+    ids = set()
+    for e in (parsed.get("eliminations") or []):
+        for k in ("eliminated", "eliminator"):
+            if e.get(k):
+                ids.add(str(e[k]).lower())
+    for lp in (parsed.get("lobbyPlayers") or []):
+        if isinstance(lp, dict):
+            v = lp.get("epicId") or lp.get("id")
+            if v:
+                ids.add(str(v).lower())
+    want = {str(x).lower() for x in (expect.get("epicIds") or [])}
+    missing = want - ids
+    if missing:
+        return False, "gesuchte Spieler fehlen"
+    n = expect.get("players")
+    total = parsed.get("totalPlayers")
+    count = total if isinstance(total, int) and total > 0 else len(ids)
+    if n and count != n:
+        return False, f"{count} statt {n} Spieler"
+    return True, None
 
 
 def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=False, received_at=None, started_at=None,
@@ -15111,6 +15158,20 @@ def api_admin_replay_request(round_id):
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             if not r or r["tournament_id"]:
                 return jsonify({"error": "Nur für Einzelrunden."}), 400
+            if "expect" in data:
+                # Woran das richtige Replay zu erkennen ist: {"players": 8, "usernames": [...]} (deren Epic-Konten)
+                ex = data.get("expect") or {}
+                ids = []
+                for name in ex.get("usernames") or []:
+                    e = conn.execute("SELECT ec.epic_account_id FROM epic_connections ec JOIN users u ON u.id = ec.user_id "
+                                     "WHERE u.username = ? COLLATE NOCASE", (name,)).fetchone()
+                    if not e or not e["epic_account_id"] or e["epic_account_id"].startswith("pending"):
+                        return jsonify({"error": f"{name} hat keine Epic-Konto-ID."}), 400
+                    ids.append(e["epic_account_id"].lower())
+                conn.execute("UPDATE scrim_rounds SET replay_expect = ? WHERE id = ?",
+                             (json.dumps({"players": int(ex.get("players") or 0) or None, "epicIds": ids}), round_id))
+                conn.commit()
+                return jsonify({"ok": True, "epicIds": ids})
             if data.get("reshow"):
                 # Fenster bei allen, die es geschlossen haben, nochmal zeigen -- außer bei denen, die schon
                 # ein Replay hochgeladen haben

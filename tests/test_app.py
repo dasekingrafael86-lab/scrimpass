@@ -10176,3 +10176,12 @@ def test_replay_for_completed_round_is_held_for_admin(app_module, client, monkey
     assert res.status_code == 200, res.get_json()
     assert res.get_json()["held"] is True
     assert db_one(app_module, "SELECT status FROM manual_replay_uploads WHERE round_id=?", rid)["status"] == "held"
+
+
+def test_replay_matches_expectation(app_module):
+    exp = {"players": 3, "epicIds": ["aa", "bb"]}
+    good = {"eliminations": [{"eliminated": "cc", "eliminator": "aa"}, {"eliminated": "bb", "eliminator": "aa"}]}
+    assert app_module.replay_matches_expectation(good, exp)[0]
+    assert not app_module.replay_matches_expectation({"eliminations": [{"eliminated": "cc", "eliminator": "aa"}]}, exp)[0]
+    big = {"totalPlayers": 40, "eliminations": good["eliminations"]}
+    assert not app_module.replay_matches_expectation(big, exp)[0]
