@@ -1935,7 +1935,9 @@ window.SP_I18N_EN = {
 "Danke! Dein Replay wird jetzt ausgewertet.": "Thanks! Your replay is being evaluated.",
 "Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach.": "Received – we will check your replay and add the result.",
 "Noch kein Leaderboard": "No leaderboard yet",
-"Für diese Runde wird noch ein Replay benötigt. Sobald es da ist, erscheinen hier die Platzierungen.": "A replay of this round is still needed. As soon as it arrives, the placements will appear here."
+"Für diese Runde wird noch ein Replay benötigt. Sobald es da ist, erscheinen hier die Platzierungen.": "A replay of this round is still needed. As soon as it arrives, the placements will appear here.",
+"Du siehst deine Platzierung nicht?": "Can't see your placement?",
+"Aktiviere beim nächsten Mal den SP-Client. Um deine Platzierung jetzt zu erhalten, lade im Reiter „Übersicht“ deine Replay-Datei hoch.": "Activate the SP Client next time. To get your placement now, upload your replay file in the \"Overview\" tab."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt

@@ -8182,6 +8182,7 @@ def api_match_detail_player(round_id):
         "codeHint": row["code_hint"] if "code_hint" in row.keys() else None,
         "resultsPending": results_pending(conn, row),
         "replayComplete": bool(row["replay_complete"]),
+        "replayTotalPlayers": row["replay_total_players"],
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
         # nie an Gäste oder nur angefragte/wartende Spieler.
