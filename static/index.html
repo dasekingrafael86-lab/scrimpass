@@ -8424,7 +8424,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch(e){}
       if(xhr.status >= 200 && xhr.status < 300){
-        setReplayStatus('ok', '✓ Hochgeladen — wird im Hintergrund ausgewertet.');
+        setReplayStatus('ok', data.held ? '✓ ' + t('Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach.')
+                                        : '✓ Hochgeladen — wird im Hintergrund ausgewertet.');
         if(data.uploadId) followReplayUpload(currentMatchDetailId, data.uploadId);
       } else {
         setReplayStatus('err', `✕ ${data.error || 'Upload fehlgeschlagen.'}`);

@@ -2072,3 +2072,4 @@ Kein Replay ||| No replay
 Wird hochgeladen… ||| Uploading…
 Hochladen fehlgeschlagen. ||| Upload failed.
 Danke! Dein Replay wird jetzt ausgewertet. ||| Thanks! Your replay is being evaluated.
+Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach. ||| Received – we will check your replay and add the result.

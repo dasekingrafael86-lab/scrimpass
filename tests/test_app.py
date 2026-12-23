@@ -10159,3 +10159,20 @@ def test_replay_request_keeps_round_open_and_notifies(app_module, client):
     client.get("/api/matches")          # löst die automatischen Abschlüsse aus
     assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", rid)["status"] == "open"
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='rq1' AND type='replay_request'")["c"] == 1
+
+
+def test_replay_for_completed_round_is_held_for_admin(app_module, client, monkeypatch):
+    import io
+    rid = make_round(app_module, entry_fee=0, starts_at=iso(timedelta(days=-2)))
+    make_user(app_module, "hold1")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'hold1', 'accepted', 1)", (rid,))
+    conn.execute("UPDATE scrim_rounds SET status='completed' WHERE id=?", (rid,))
+    conn.commit(); conn.close()
+    monkeypatch.setattr(app_module, "replay_is_live", lambda p: False)
+    login_as(client, "hold1")
+    res = client.post(f"/api/matches/{rid}/replay", data={"replay": (io.BytesIO(b"x" * 100), "UnsavedReplay.replay")},
+                      content_type="multipart/form-data")
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["held"] is True
+    assert db_one(app_module, "SELECT status FROM manual_replay_uploads WHERE round_id=?", rid)["status"] == "held"

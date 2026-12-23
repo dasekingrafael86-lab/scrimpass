@@ -8148,7 +8148,9 @@ def api_match_detail_player(round_id):
         "teamInvites": round_team_view(conn, row, user_id),
         "hasStarted": parse_iso(row["starts_at"]) <= datetime.now(timezone.utc),
         # Schon gewertetes Turnierspiel, das noch Replays annimmt (verbessert das Leaderboard)
-        "lateUpload": bool(late_upload_round(conn, round_id)),
+        "lateUpload": bool(late_upload_round(conn, round_id)) or (
+            row["status"] == "completed"
+            and parse_iso(row["starts_at"]) >= datetime.now(timezone.utc) - timedelta(days=REPLAY_HOLD_DAYS)),
         "codeHint": row["code_hint"] if "code_hint" in row.keys() else None,
         "resultsPending": results_pending(conn, row),
         "replayComplete": bool(row["replay_complete"]),
@@ -11570,6 +11572,12 @@ def api_manual_upload_replay(round_id):
     late = late_upload_round(conn, round_id)
     round_row = late or open_entry_round(conn, round_id)
     if not round_row:
+        # Schon abgeschlossene Runde (bis REPLAY_HOLD_DAYS danach): Replay annehmen und für den
+        # Admin aufheben -- er prüft es und trägt das Ergebnis nach.
+        held = conn.execute("SELECT * FROM scrim_rounds WHERE id = ? AND status = 'completed'", (round_id,)).fetchone()
+        if held and parse_iso(held["starts_at"]) >= arrived_at - timedelta(days=REPLAY_HOLD_DAYS):
+            conn.close()
+            return hold_replay_for_admin(held, user_id)
         conn.close()
         return jsonify({"error": "Runde nicht gefunden oder bereits abgeschlossen."}), 404
     round_id = round_row["id"]
@@ -11641,9 +11649,52 @@ def api_manual_upload_replay(round_id):
     return jsonify({"ok": True, "uploadId": manual_upload_id})
 
 
+REPLAY_HOLD_DAYS = 7
+
+
+def hold_replay_for_admin(round_row, user_id):
+    """Replay zu einer schon abgeschlossenen Runde: speichern (Status 'held'), Admins Bescheid geben.
+    Ausgewertet wird es, sobald der Admin die Runde per Replay-Anfrage wieder öffnet."""
+    conn = get_db()
+    try:
+        if not conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND user_id = ? AND status = 'accepted'",
+                            (round_row["id"], user_id)).fetchone() and user_id not in ADMIN_USER_IDS:
+            return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
+        if not make_room_for_upload(request.content_length):
+            return storage_full_response()
+        replay_file = request.files.get("replay")
+        if not replay_file or not replay_file.filename:
+            return jsonify({"error": "Keine Replay-Datei übermittelt."}), 400
+        round_dir = MANUAL_REPLAYS_DIR / str(round_row["id"])
+        round_dir.mkdir(parents=True, exist_ok=True)
+        stored_name = f"{secrets.token_hex(8)}.replay"
+        dest = round_dir / stored_name
+        try:
+            replay_file.save(dest)
+        except OSError:
+            _cleanup_replay(dest)
+            return storage_full_response()
+        if replay_is_live(dest) is not False:
+            dest.unlink(missing_ok=True)
+            return jsonify({"error": "Das ist keine gültige, fertige Fortnite-Replay-Datei."}), 400
+        conn.execute("INSERT INTO manual_replay_uploads (round_id, user_id, original_filename, stored_path, status) "
+                     "VALUES (?, ?, ?, ?, 'held')",
+                     (round_row["id"], user_id, Path(replay_file.filename).name, f"{round_row['id']}/{stored_name}"))
+        who = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+        notify_admins(conn, "announcement", f"🎞️ Replay nachgereicht: {round_display_name(round_row)} (#{round_row['id']})",
+                      f"{(who['username'] if who else None) or 'Ein Spieler'} hat ein Replay für die schon abgeschlossene "
+                      f"Runde hochgeladen ({Path(replay_file.filename).name}).")
+        conn.commit()
+        return jsonify({"ok": True, "held": True,
+                        "message": "Danke! Dein Replay ist eingegangen – wir prüfen es und tragen das Ergebnis nach."})
+    finally:
+        conn.close()
+
+
 # Was der Spieler nach seinem Upload sieht (Status der Auswertung -> kurzer Text).
 MANUAL_UPLOAD_RESULT_TEXT = {
     "pending": "Wird ausgewertet …",
+    "held": "Eingegangen – wird vom Team geprüft und nachgetragen.",
     "applied": "Ausgewertet – deine Platzierung wurde übernommen.",
     "nothing_written": "Ausgewertet – das Replay brachte nichts Neues (die Platzierungen standen schon fest).",
     "round_not_open": "Nicht übernommen: Das Spiel ist schon abgeschlossen.",
@@ -15046,6 +15097,15 @@ def api_admin_replay_request(round_id):
             r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
             if not r or r["tournament_id"]:
                 return jsonify({"error": "Nur für Einzelrunden."}), 400
+            if data.get("reshow"):
+                # Fenster bei allen, die es geschlossen haben, nochmal zeigen -- außer bei denen, die schon
+                # ein Replay hochgeladen haben
+                n = conn.execute(
+                    "UPDATE notifications SET popped_at = NULL, read_at = NULL WHERE type = 'replay_request' AND link = ? "
+                    "AND user_id NOT IN (SELECT user_id FROM manual_replay_uploads WHERE round_id = ?)",
+                    (f"round:{round_id}", round_id)).rowcount
+                conn.commit()
+                return jsonify({"ok": True, "reshown": n})
             if data.get("title") or data.get("body"):
                 # Text der schon verschickten Fenster ändern (wer es schon geschlossen hat, bekommt es nicht neu)
                 n = conn.execute("UPDATE notifications SET title = COALESCE(?, title), body = COALESCE(?, body) "
@@ -15056,6 +15116,11 @@ def api_admin_replay_request(round_id):
             if on:
                 conn.execute("UPDATE scrim_rounds SET status = 'open', completed_at = NULL, finished_at = NULL, "
                              "held_reason = 'replay', held_at = ? WHERE id = ?", (now_iso(), round_id))
+                # Schon nachgereichte (aufgehobene) Replays: nach dem Speichern auswerten
+                held_uploads = conn.execute("SELECT * FROM manual_replay_uploads WHERE round_id = ? AND status = 'held'",
+                                            (round_id,)).fetchall()
+                for u in held_uploads:
+                    conn.execute("UPDATE manual_replay_uploads SET status = 'pending' WHERE id = ?", (u["id"],))
                 n = 0
                 for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
                                       (round_id,)).fetchall():
@@ -15065,7 +15130,9 @@ def api_admin_replay_request(round_id):
                                         "Leaderboard erstellen. Bitte ladet euer Replay hoch.", link=f"round:{round_id}")
                     n += 1
                 conn.commit()
-                return jsonify({"ok": True, "notified": n})
+                for u in held_uploads:
+                    enqueue_replay(round_id, MANUAL_REPLAYS_DIR / u["stored_path"], u["user_id"], manual_upload_id=u["id"])
+                return jsonify({"ok": True, "notified": n, "heldReplays": len(held_uploads)})
             conn.execute("UPDATE scrim_rounds SET held_reason = NULL, held_at = NULL WHERE id = ?", (round_id,))
             conn.execute("UPDATE notifications SET popped_at = COALESCE(popped_at, ?), read_at = COALESCE(read_at, ?) "
                          "WHERE type = 'replay_request' AND link = ?", (now_iso(), now_iso(), f"round:{round_id}"))

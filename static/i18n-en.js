@@ -1932,7 +1932,8 @@ window.SP_I18N_EN = {
 "Kein Replay": "No replay",
 "Wird hochgeladen…": "Uploading…",
 "Hochladen fehlgeschlagen.": "Upload failed.",
-"Danke! Dein Replay wird jetzt ausgewertet.": "Thanks! Your replay is being evaluated."
+"Danke! Dein Replay wird jetzt ausgewertet.": "Thanks! Your replay is being evaluated.",
+"Eingegangen – wir prüfen dein Replay und tragen das Ergebnis nach.": "Received – we will check your replay and add the result."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
