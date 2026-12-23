@@ -14960,6 +14960,41 @@ def api_admin_round_unlimited(round_id):
     return jsonify({"ok": True, "unlimited": bool(on)})
 
 
+@app.route("/api/admin/matches/<int:round_id>/drop-session", methods=["POST"])
+@admin_required
+def api_admin_drop_session(round_id):
+    """Ein falsch zugeordnetes Match (z. B. ein Duo-Pub-Match zweier Spieler) aus der Runde entfernen:
+    Client-Meldungen und Replays dieser Session weg, die Replay-Auswertung der Runde verwerfen
+    ({"sessionPrefix": "270109f2af", "clearReplay": true}). Danach die Ergebnisse neu eintragen."""
+    data = request.get_json(silent=True) or {}
+    prefix = (data.get("sessionPrefix") or "").strip()
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r or len(prefix) < 6:
+                return jsonify({"error": "Runde oder Session fehlt."}), 400
+            key = event_key_of(r)
+            sids = [x["session_id"] for x in conn.execute(
+                "SELECT DISTINCT session_id FROM client_match_sessions WHERE event_key = ? AND session_id LIKE ?",
+                (key, prefix + "%")).fetchall()]
+            for sid in sids:
+                users = [x["user_id"] for x in conn.execute(
+                    "SELECT user_id FROM client_match_sessions WHERE event_key = ? AND session_id = ?", (key, sid))]
+                conn.execute("DELETE FROM client_match_sessions WHERE event_key = ? AND session_id = ?", (key, sid))
+                conn.execute("DELETE FROM parked_replays WHERE event_key = ? AND session_id = ?", (key, sid))
+                for uid in users:
+                    conn.execute("UPDATE scrim_participants SET client_session_id = NULL, auto_reported = 0 "
+                                 "WHERE round_id = ? AND user_id = ? AND client_session_id = ?", (round_id, uid, sid))
+            if data.get("clearReplay"):
+                clear_round_replay(conn, round_id)
+            _live_lb_cache.pop(round_id, None)
+            conn.commit()
+            return jsonify({"ok": True, "dropped": sids})
+        finally:
+            conn.close()
+
+
 @app.route("/api/admin/matches/<int:round_id>/client-sessions")
 @admin_required
 def api_admin_client_sessions(round_id):
