@@ -1463,6 +1463,14 @@ def _neg_ts(value):
     return "".join(chr(0x10FFFF - ord(c)) for c in (value or ""))
 
 
+def single_round_begun(r):
+    """Beginn einer Einzelrunde: der spätere von Startzeit und Code."""
+    st = parse_iso(r["starts_at"])
+    if r["match_code_set_at"]:
+        st = max(st, parse_iso(r["match_code_set_at"]))
+    return st
+
+
 def awaiting_replay(row):
     """Gespielte Runde ohne Aufzeichnung, die auf ein Replay wartet (Replay-Anfrage des Admins)."""
     return bool(row is not None and "held_reason" in row.keys() and row["held_reason"] == "replay")
@@ -5220,7 +5228,9 @@ def prize_share(conn, round_id, user_id, placement):
         "WHERE sp.round_id = ? AND sp.user_id = ?",
         (round_id, user_id),
     ).fetchone()
-    total = round_prize_table(row).get(placement, 0) if placement else 0
+    # Preistabelle aus der vollständigen Runde (Standardtabelle hängt an Einsatz/Erstellungsdatum)
+    rrow = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+    total = round_prize_table(rrow).get(placement, 0) if placement and rrow is not None else 0
     if not total:
         return 0
     if not row or row["team_size"] <= 1 or row["team_id"] is None:
@@ -5539,13 +5549,15 @@ def _finish_work(conn, now):
         # Offener Namensvorschlag ("Ist das dein Account?"): etwas länger warten.
         EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting
         # Alle Plätze schon da (Replay bis zum Matchende): gleich abschließen und auszahlen
-        else ROUND_COMPLETE_WHEN_FULL if r["replay_complete"] and not r["tournament_id"]
+        else timedelta(0) if r["replay_complete"] and not r["tournament_id"]
         # Hauptlobby vom Admin bestätigt: kurz nach dem Matchende veröffentlichen
         else LOBBY_CONFIRM_PUBLISH_AFTER if r["lobby_session_id"]
         else ROUND_AUTO_COMPLETE_DELAY) <= now]
     # Offener Qualifier mit mehreren Lobbys: erst abschließen, wenn der Admin die
     # Hauptlobby bestätigt hat -- eine falsch gewählte Lobby wäre nicht mehr gutzumachen.
     due = [r for r in due if not lobby_confirm_needed(conn, r)]
+    # Einzelrunde: Credits erst ROUND_LIVE_LIMIT nach Beginn (Code) -- dann sind alle Matches sicher vorbei
+    due = [r for r in due if r["tournament_id"] or single_round_begun(r) <= now - ROUND_LIVE_LIMIT]
     # Spätestens ROUND_LIVE_LIMIT nach dem Start (bzw. nach dem Code) gilt ein Spiel als beendet --
     # fehlende Plätze kommen mit späteren Replays nach (das Leaderboard sagt das dazu).
     have = {r["id"] for r in due}
@@ -9669,7 +9681,7 @@ ROUND_STALE_FINISH = timedelta(minutes=90)
 # Alle Plätze da: so kurz nach dem Matchende wird abgeschlossen und ausgezahlt
 ROUND_COMPLETE_WHEN_FULL = timedelta(minutes=1)
 # Spätestens so lange nach Start/Code gilt ein Spiel als beendet (fehlende Plätze kommen nach)
-ROUND_LIVE_LIMIT = timedelta(minutes=30)
+ROUND_LIVE_LIMIT = timedelta(minutes=40)
 # Spätestens so lange nach dem Start gilt ein begonnenes Spiel als beendet und wird mit dem
 # aktuellen Stand gewertet -- fehlende Platzierungen kommen mit späteren Replays nach.
 ROUND_MAX_DURATION = timedelta(hours=3)
@@ -11432,6 +11444,12 @@ def api_client_upload_replay(round_id):
 
     conn = get_db()
     round_row = open_entry_round(conn, round_id)
+    # Schon abgeschlossene Gratisrunde: ein später eintreffendes Replay verbessert das Ergebnis noch
+    late_single = None
+    if not round_row:
+        late_single = late_upload_round(conn, round_id)
+        late_single = late_single if late_single is not None and not late_single["tournament_id"] else None
+        round_row = late_single
     if not round_row:
         conn.close()
         return jsonify({"error": "Runde nicht gefunden oder bereits abgeschlossen."}), 404
@@ -11445,7 +11463,7 @@ def api_client_upload_replay(round_id):
         return jsonify({"error": "Du bist für diese Runde nicht angemeldet."}), 403
 
     lo, hi = replay_upload_window(conn, round_row)
-    if arrived_at < lo or arrived_at > hi:
+    if not late_single and (arrived_at < lo or arrived_at > hi):
         conn.close()
         return jsonify({"error": "Außerhalb des Zeitfensters dieser Runde."}), 400
     conn.close()
@@ -11680,6 +11698,7 @@ def api_manual_upload_replay(round_id):
 
 
 REPLAY_HOLD_DAYS = 7
+LATE_SINGLE_DAYS = 2
 
 
 def hold_replay_for_admin(round_row, user_id):
@@ -12058,6 +12077,8 @@ def replay_still_needed(conn, round_id, started, uploader_user_id=None, length_m
     if row is None:
         return False
     if not row["tournament_id"]:
+        if row["status"] == "completed" and late_upload_round(conn, row["id"]):
+            return not _replay_adds_nothing(conn, row, uploader_user_id, length_ms)
         return row["status"] == "open" and not _replay_adds_nothing(conn, row, uploader_user_id, length_ms)
     live = [g for g in tournament_games(conn, row["tournament_id"])
             if g["status"] == "open" and game_live_at(g) <= started + REPLAY_START_SLACK]
@@ -12557,8 +12578,12 @@ def late_upload_round(conn, round_id):
     soll mit jedem besseren Replay besser werden): bis EPIC_NAME_CHECK_DAYS nach dem Spiel, ohne
     ausgezahltes Preisgeld und solange das zugehörige Finale nicht begonnen hat. Sonst None."""
     row = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-    if not row or row["status"] != "completed" or not row["tournament_id"]:
+    if not row or row["status"] != "completed":
         return None
+    if not row["tournament_id"]:
+        # Gratisrunde: bis LATE_SINGLE_DAYS nach dem Spiel verbessert jedes Replay das Ergebnis
+        # automatisch; die Credits werden dabei als Differenz nachgebucht bzw. zurückgeholt.
+        return row if parse_iso(row["starts_at"]) >= datetime.now(timezone.utc) - timedelta(days=LATE_SINGLE_DAYS) else None
     if parse_iso(row["starts_at"]) < datetime.now(timezone.utc) - timedelta(days=EPIC_NAME_CHECK_DAYS):
         return None
     if conn.execute("SELECT 1 FROM scrim_participants WHERE round_id = ? AND COALESCE(credits_won, 0) > 0 LIMIT 1",
@@ -13148,7 +13173,8 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
         adopt_similar_names(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone())
         fresh = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
         _finalize_round_automatically(conn, dict(fresh, status="open"))
-        trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (fresh["tournament_id"],)).fetchone()
+        trow = conn.execute("SELECT * FROM tournaments WHERE id = ?", (fresh["tournament_id"],)).fetchone() \
+            if fresh["tournament_id"] else None
         if trow and trow["format"] == "qualifier":
             process_qualifier(conn, trow)
         _live_lb_cache.pop(round_id, None)

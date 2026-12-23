@@ -40,6 +40,9 @@ def app_module(tmp_path, monkeypatch):
 
     appmod.app.config["TESTING"] = True
     appmod.app.config["RATELIMIT_ENABLED"] = False  # außer im eigenen Rate-Limit-Test
+    # Die älteren Tests rechnen mit den bisherigen Standard-Preistabellen; die neuen Gratisrunden-
+    # Tabellen (seit 20.12.) prüft ein eigener Test, der diesen Stichtag zurücksetzt.
+    appmod.NEW_PRIZE_DEFAULTS_FROM = "9999-12-31 00:00:00"
     yield appmod
     sys.modules.pop("app", None)
 

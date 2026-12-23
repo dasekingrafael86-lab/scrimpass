@@ -1465,7 +1465,8 @@ def test_apply_replay_placements_return_value_contract(app_module, client):
     assert status == "nothing_written"
 
     # Runde nicht (mehr) offen.
-    closed_round_id = make_round(app_module, starts_at=iso(timedelta(minutes=30)), entry_fee=0, status="completed")
+    # Abgeschlossen und älter als die Nachreich-Frist für Gratisrunden
+    closed_round_id = make_round(app_module, starts_at=iso(timedelta(days=-5)), entry_fee=0, status="completed")
     conn = app_module.get_db()
     status, detail = app_module.apply_replay_placements(conn, closed_round_id, "rv_winner", parsed)
     conn.close()
@@ -1834,7 +1835,8 @@ def test_settle_finished_rounds_auto_completes_after_delay(app_module, client):
     conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid, placement, auto_reported) VALUES (?, 'sf_second', 'accepted', 1, 2, 1)", (round_id,))
     # finished_at liegt schon lange genug in der Vergangenheit.
     long_ago = (datetime.now(timezone.utc) - app_module.ROUND_AUTO_COMPLETE_DELAY - timedelta(minutes=1)).strftime(FMT)
-    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (long_ago, round_id))
+    conn.execute("UPDATE scrim_rounds SET finished_at = ?, starts_at = ?, match_code = 'K', match_code_set_at = ? WHERE id = ?",
+                 (long_ago, iso(timedelta(hours=-1)), iso(timedelta(hours=-1)), round_id))   # Credits erst 40 Min. nach Beginn
     conn.commit()
     conn.close()
 
@@ -8526,7 +8528,7 @@ def test_duo_partial_replay_shows_the_real_placement_and_qualifies_nobody_above_
     assert (r["e"], r["f"]) == (20, 20)                 # Platz 20 -- nicht "Erster", nur weil sonst keiner bekannt ist
     assert all(r[u] is None for u in "abcd")
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), rid))
+    conn.execute("UPDATE scrim_rounds SET finished_at = ?, starts_at = ?, match_code = COALESCE(match_code, 'K'), match_code_set_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), iso(timedelta(hours=-2)), iso(timedelta(hours=-2)), rid))
     conn.commit(); conn.close()
     login_as(client, "e")
     client.get("/api/matches")
@@ -8705,7 +8707,7 @@ def test_kills_from_a_partial_replay_are_marked_as_minimum(app_module, client):
     parsed = {"ownPlacement": 3, "totalPlayers": 6, "eliminations": [_ev(5, 3, 50), _ev(6, 3, 60)]}
     assert _apply(app_module, rid, "e", parsed)[0] == "applied"
     conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE scrim_rounds SET finished_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), rid))
+    conn.execute("UPDATE scrim_rounds SET finished_at = ?, starts_at = ?, match_code = COALESCE(match_code, 'K'), match_code_set_at = ? WHERE id = ?", (iso(timedelta(hours=-1)), iso(timedelta(hours=-2)), iso(timedelta(hours=-2)), rid))
     conn.commit(); conn.close()
     login_as(client, "e")
     client.get("/api/matches")
@@ -10185,3 +10187,16 @@ def test_replay_matches_expectation(app_module):
     assert not app_module.replay_matches_expectation({"eliminations": [{"eliminated": "cc", "eliminator": "aa"}]}, exp)[0]
     big = {"totalPlayers": 40, "eliminations": good["eliminations"]}
     assert not app_module.replay_matches_expectation(big, exp)[0]
+
+
+def test_new_default_prize_tables_used_for_payout(app_module):
+    app_module.NEW_PRIZE_DEFAULTS_FROM = "2000-01-01 00:00:00"
+    free = make_round(app_module, entry_fee=0)
+    paid = make_round(app_module, entry_fee=2)
+    make_user(app_module, "np1")
+    conn = app_module.get_db()
+    for rid in (free, paid):
+        conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'np1', 'accepted', 1)", (rid,))
+    assert app_module.prize_share(conn, free, "np1", 1) == 5
+    assert app_module.prize_share(conn, paid, "np1", 1) == 7
+    conn.close()
