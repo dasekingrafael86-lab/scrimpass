@@ -8081,7 +8081,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         ? `<div class="qx-pending"><span>⏳</span><div><b>${t('Es fehlen noch Platzierungen')}</b>
             <small>${t('Diese werden nachgetragen – bitte ladet eure Replays hoch (oder lasst den SP-Client laufen). Credits für nachgetragene Plätze kommen automatisch.')}</small></div></div>` : '';
       if(singleBoard){
-        const total = Math.max(m.replayTotalPlayers || 0, m.playerCount || 0);
+        // Vollständiges Replay: so viele Plätze, wie wirklich im Match waren -- sonst alle Angemeldeten
+        const total = m.replayComplete && m.replayTotalPlayers ? m.replayTotalPlayers
+          : Math.max(m.replayTotalPlayers || 0, m.playerCount || 0);
         boardRows = withOpenPlaces(boardRows.filter(r => r.place != null || m.status === 'completed'), data && data.excludedPlaces,
                                    data && data.dqPlaces, total);
       } else if(data && data.realPlaces && m.status === 'completed')
