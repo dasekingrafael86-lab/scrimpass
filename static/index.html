@@ -1714,6 +1714,19 @@
   .mc-phase.live .dot{width:8px; height:8px; border-radius:50%; background:#46e08a; box-shadow:0 0 10px #46e08a; animation:mcPulse 1.4s ease-in-out infinite;}
   .mc-phase.done{color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .tn-row-click{cursor:pointer;} .tn-row-click:hover td{background:rgba(255,255,255,0.04);}
+  .rr-pop{position:fixed; top:84px; right:18px; z-index:160; width:min(440px, calc(100vw - 24px)); padding:16px 18px 14px;
+    border-radius:16px; background:#1a1320; border:2px solid #ff6b6b; box-shadow:0 18px 50px rgba(0,0,0,.55); color:var(--text);
+    font-size:13.5px; line-height:1.5;}
+  .rr-pop .rr-head{font-size:16px; font-weight:800; color:#ff8a80; margin-bottom:6px;}
+  .rr-pop p{margin:0 0 8px;} .rr-pop ol{margin:0 0 10px 18px; padding:0;} .rr-pop li{margin-bottom:6px;}
+  .rr-pop .rr-path{display:block; margin-top:4px; padding:6px 9px; border-radius:8px; background:#000; font-size:12.5px; user-select:all; word-break:break-all;}
+  .rr-pop .rr-file{display:block; padding:9px 12px; border:1px dashed var(--border-strong, rgba(255,255,255,.25)); border-radius:10px; cursor:pointer; text-align:center; font-weight:700;}
+  .rr-pop .rr-file input{display:none;}
+  .rr-pop .rr-msg{margin-top:8px; color:#ff8a80; font-weight:700;} .rr-pop .rr-msg.ok{color:#46e08a;}
+  .rr-pop .rr-btns{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  .rr-pop .rr-btns button{flex:1; min-width:110px; padding:9px 10px; border-radius:10px; border:1px solid var(--border-strong, rgba(255,255,255,.2));
+    background:rgba(255,255,255,.05); color:var(--text); font-weight:700; cursor:pointer; font-family:inherit;}
+  .rr-pop .rr-btns .rr-up{background:#ff6b6b; border-color:#ff6b6b; color:#1a0b0b;} .rr-pop .rr-btns .rr-up:disabled{opacity:.45; cursor:not-allowed;}
   .mc-day-sep{grid-column:1 / -1; display:flex; align-items:center; gap:12px; margin:6px 0 -4px; font-size:12px; font-weight:800;
     letter-spacing:.6px; text-transform:uppercase; color:var(--text-dim);}
   .mc-day-sep::after{content:''; flex:1; height:1px; background:var(--border-strong, rgba(255,255,255,.12));}
@@ -12663,7 +12676,57 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const set = () => { const tb = document.querySelector('.topbar'); if(tb) document.documentElement.style.setProperty('--topbar-h', tb.getBoundingClientRect().height + 'px'); };
     window.addEventListener('resize', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 500);
   })();
+  // Bitte um ein Replay (Runde ohne Aufzeichnung): eigenes, größeres Fenster mit Anleitung und Upload,
+  // ohne X -- nur "Hochladen", "Nicht mitgespielt" oder "Kein Replay".
+  function showReplayRequestPopup(n){
+    if(document.querySelector(`.rr-pop[data-notif-id="${n.id}"]`)) return;
+    const rid = parseInt(String(n.link || '').split(':')[1], 10);
+    const el = document.createElement('div');
+    el.className = 'rr-pop';
+    el.dataset.notifId = n.id;
+    el.innerHTML = `
+      <div class="rr-head">⚠️ ${escapeHtml(t('Warnung: Problem bei der Runde'))}</div>
+      <p>${escapeHtml(t('Es gab keine Aufzeichnung – deshalb können wir gerade kein Leaderboard erstellen. Bitte ladet euer Replay hoch:'))}</p>
+      <ol>
+        <li>${t('Drückt <b>Windows + R</b> und gebt ein:')}<code class="rr-path">%LOCALAPPDATA%\\FortniteGame\\Saved\\Demos</code></li>
+        <li>${escapeHtml(t('Nehmt die neueste Datei (vom Rundenstart) und ladet sie hier hoch.'))}</li>
+      </ol>
+      <label class="rr-file"><input type="file" accept=".replay"><span>${escapeHtml(t('Replay-Datei auswählen'))}</span></label>
+      <div class="rr-msg" hidden></div>
+      <div class="rr-btns">
+        <button type="button" class="rr-up" disabled>⬆️ ${escapeHtml(t('Replay hochladen'))}</button>
+        <button type="button" class="rr-skip" data-why="none">${escapeHtml(t('Nicht mitgespielt'))}</button>
+        <button type="button" class="rr-skip" data-why="norep">${escapeHtml(t('Kein Replay'))}</button>
+      </div>`;
+    const done = () => {
+      el.remove();
+      fetch('/api/notifications/popped', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: [n.id]})}).catch(() => {});
+    };
+    const input = el.querySelector('input[type=file]');
+    const up = el.querySelector('.rr-up');
+    const msg = el.querySelector('.rr-msg');
+    input.addEventListener('change', () => {
+      up.disabled = !input.files.length;
+      el.querySelector('.rr-file span').textContent = input.files.length ? input.files[0].name : t('Replay-Datei auswählen');
+    });
+    up.addEventListener('click', async () => {
+      if(!input.files.length || !rid) return;
+      up.disabled = true; up.textContent = t('Wird hochgeladen…');
+      const fd = new FormData(); fd.append('replay', input.files[0]);
+      try {
+        const res = await fetch(`/api/matches/${rid}/replay`, {method: 'POST', body: fd});
+        const data = await res.json().catch(() => ({}));
+        if(!res.ok){ msg.textContent = data.error || t('Hochladen fehlgeschlagen.'); msg.hidden = false; up.disabled = false; up.textContent = '⬆️ ' + t('Replay hochladen'); return; }
+        msg.textContent = t('Danke! Dein Replay wird jetzt ausgewertet.'); msg.hidden = false; msg.classList.add('ok');
+        setTimeout(done, 2500);
+      } catch(e){ msg.textContent = t('Hochladen fehlgeschlagen.'); msg.hidden = false; up.disabled = false; up.textContent = '⬆️ ' + t('Replay hochladen'); }
+    });
+    el.querySelectorAll('.rr-skip').forEach(b => b.addEventListener('click', done));
+    document.body.appendChild(el);
+    if(typeof playBellSound === 'function') try { playBellSound(); } catch(e){}
+  }
   function showNotifPopup(n){
+    if(n.type === 'replay_request'){ showReplayRequestPopup(n); return; }
     const stack = document.getElementById('notif-pop-stack');
     const el = document.createElement('div');
     el.className = 'notif-pop';
@@ -12725,7 +12788,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Bleiben stehen, bis X gedrückt wird (Server: STICKY_NOTIF_TYPES). Kommt die
   // nächste Erinnerung derselben Runde, ersetzt sie die alte; ist die Runde vorbei,
   // verschwinden sie von selbst.
-  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow', 'support_reply'];
+  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow', 'support_reply', 'replay_request'];
   let notifItems = [];
   const notifPoppedIds = new Set();
 
@@ -12808,7 +12871,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       // Wichtige Meldungen (sticky_notice) bleiben stehen, bis sie per X
       // geschlossen werden -- auch nach Neuladen der Seite.
       const liveSticky = new Set(notifItems.filter(n => STICKY_NOTIF_TYPES.includes(n.type) && !n.popped).map(n => String(n.id)));
-      document.querySelectorAll('#notif-pop-stack .notif-pop.sticky').forEach(el => {
+      document.querySelectorAll('#notif-pop-stack .notif-pop.sticky, .rr-pop').forEach(el => {
         if(!liveSticky.has(el.dataset.notifId)){ el.classList.add('out'); setTimeout(() => el.remove(), 230); }
       });
       notifItems.filter(n => STICKY_NOTIF_TYPES.includes(n.type) && !n.popped && !notifPoppedIds.has(n.id))

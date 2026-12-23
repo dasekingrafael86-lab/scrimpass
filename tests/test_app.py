@@ -10145,3 +10145,17 @@ def test_foreign_match_reason_for_single_rounds(app_module):
     assert app_module.foreign_match_reason(r, early, None)
     assert app_module.foreign_match_reason(r, datetime(2026, 12, 23, 18, 9, tzinfo=timezone.utc), "Playlist_Habanero_Sunflower_Duos")
     assert app_module.foreign_match_reason(r, datetime(2026, 12, 23, 18, 9, tzinfo=timezone.utc), "Playlist_Showdown_CTS_Solo") is None
+
+
+def test_replay_request_keeps_round_open_and_notifies(app_module, client):
+    rid = make_round(app_module, entry_fee=0, starts_at=iso(timedelta(hours=-1)))
+    make_user(app_module, "rq1")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO scrim_participants (round_id, user_id, status, entry_paid) VALUES (?, 'rq1', 'accepted', 1)", (rid,))
+    conn.execute("UPDATE scrim_rounds SET status='completed', match_code='X', match_code_set_at=? WHERE id=?", (iso(timedelta(hours=-1)), rid))
+    conn.commit(); conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/matches/{rid}/replay-request", json={"on": True}).get_json()["notified"] == 1
+    client.get("/api/matches")          # löst die automatischen Abschlüsse aus
+    assert db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", rid)["status"] == "open"
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='rq1' AND type='replay_request'")["c"] == 1

@@ -3337,7 +3337,7 @@ DAY_BEFORE = 1440                    # Stufe "morgen um ..." (nur am Vortag, nur
 JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt anmelden" (eigener Schlüssel)
 REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
 # Pop-ups, die oben rechts stehen bleiben, bis sie per X geschlossen werden (oder die Runde vorbei ist).
-STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply")
+STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply", "replay_request")
 
 
 def replace_reminder(conn, user_id, round_id, ntype, title, body):
@@ -3553,6 +3553,8 @@ def _send_round_reminders(conn):
 HOLD_REASONS = {
     "few": "Es haben sich noch nicht genug Spieler angemeldet.",
     "nokey": "Der Match-Schlüssel ist noch nicht da.",
+    # Runde gespielt, aber keine Aufzeichnung: bleibt offen, bis ein Replay da ist (Admin)
+    "replay": "Die Auswertung wartet auf ein Replay eines Mitspielers.",
 }
 
 
@@ -3586,6 +3588,8 @@ def _next_expired_round_action(conn, now):
         later_game = bool(round_row["tournament_id"]) and (round_row["game_no"] or 1) > 1
         enough = player_count >= round_row["min_players"] or (later_game and player_count > 0)
         key_ok = bool(round_row["match_code"]) or now < parse_iso(round_row["starts_at"]) + CODE_MISSING_GRACE
+        if round_row["held_reason"] == "replay":
+            continue                  # wartet auf ein Replay -- nur der Admin beendet das
         if round_row["held_reason"]:
             # Aufgeschoben -- erledigt sich von selbst, sobald der Grund weg ist
             # (Mindestteilnehmer gesenkt, Schlüssel eingetragen).
@@ -5503,7 +5507,8 @@ def _finish_work(conn, now):
     # ROUND_STALE_FINISH nach ihrem Start als beendet -- sonst bliebe sie (und
     # ein ganzes Turnier) für immer offen.
     for row in conn.execute(
-        "SELECT id, starts_at FROM scrim_rounds WHERE status = 'open' AND finished_at IS NULL AND starts_at <= ?",
+        "SELECT id, starts_at FROM scrim_rounds WHERE status = 'open' AND finished_at IS NULL AND starts_at <= ? "
+        "AND COALESCE(held_reason, '') != 'replay'",
         ((now - ROUND_STALE_FINISH).strftime("%Y-%m-%d %H:%M:%S"),),
     ).fetchall():
         has_data = conn.execute(
@@ -5514,7 +5519,8 @@ def _finish_work(conn, now):
     waiting = {r["round_id"] for r in conn.execute(
         "SELECT DISTINCT round_id FROM epic_name_suggestions WHERE status = 'open'").fetchall()}
     due = [r for r in conn.execute(
-        "SELECT * FROM scrim_rounds WHERE status = 'open' AND finished_at IS NOT NULL ORDER BY starts_at ASC, id ASC"
+        "SELECT * FROM scrim_rounds WHERE status = 'open' AND finished_at IS NOT NULL "
+        "AND COALESCE(held_reason, '') != 'replay' ORDER BY starts_at ASC, id ASC"
     ).fetchall() if parse_iso(r["finished_at"]) + (
         # Offener Namensvorschlag ("Ist das dein Account?"): etwas länger warten.
         EPIC_NAME_CONFIRM_GRACE if r["id"] in waiting
@@ -12507,7 +12513,10 @@ def replay_upload_window(conn, round_row):
     if round_row["tournament_id"]:
         starts = [parse_iso(g["starts_at"]) for g in tournament_games(conn, round_row["tournament_id"])
                   if g["status"] != "cancelled"] or starts
-    return min(starts) - CLIENT_MATCH_EARLIEST, max(starts) + CLIENT_REPORT_LATEST
+    hi = max(starts) + CLIENT_REPORT_LATEST
+    if "held_reason" in round_row.keys() and round_row["held_reason"] == "replay":
+        hi = datetime.now(timezone.utc) + timedelta(days=1)     # Admin wartet auf ein Replay
+    return min(starts) - CLIENT_MATCH_EARLIEST, hi
 
 
 def game_live_at(g):
@@ -15019,6 +15028,41 @@ def api_admin_drop_session(round_id):
             _live_lb_cache.pop(round_id, None)
             conn.commit()
             return jsonify({"ok": True, "dropped": sids})
+        finally:
+            conn.close()
+
+
+@app.route("/api/admin/matches/<int:round_id>/replay-request", methods=["POST"])
+@admin_required
+def api_admin_replay_request(round_id):
+    """Keine Aufzeichnung: die Runde wieder öffnen und offen halten, bis ein Replay da ist, und alle
+    Angemeldeten per Fenster (Anleitung + Upload) darum bitten. {"on": false}: beenden -- die Runde
+    wird dann normal abgeschlossen, die Fenster verschwinden von selbst."""
+    on = (request.get_json(silent=True) or {}).get("on", True)
+    with _write_lock:
+        conn = get_db()
+        try:
+            r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
+            if not r or r["tournament_id"]:
+                return jsonify({"error": "Nur für Einzelrunden."}), 400
+            if on:
+                conn.execute("UPDATE scrim_rounds SET status = 'open', completed_at = NULL, finished_at = NULL, "
+                             "held_reason = 'replay', held_at = ? WHERE id = ?", (now_iso(), round_id))
+                n = 0
+                for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ? AND status = 'accepted'",
+                                      (round_id,)).fetchall():
+                    create_notification(conn, p["user_id"], "replay_request",
+                                        "⚠️ Problem bei der Runde – bitte Replay hochladen",
+                                        "Bei dieser Runde gab es keine Aufzeichnung, deshalb können wir gerade kein "
+                                        "Leaderboard erstellen. Bitte ladet euer Replay hoch.", link=f"round:{round_id}")
+                    n += 1
+                conn.commit()
+                return jsonify({"ok": True, "notified": n})
+            conn.execute("UPDATE scrim_rounds SET held_reason = NULL, held_at = NULL WHERE id = ?", (round_id,))
+            conn.execute("UPDATE notifications SET popped_at = COALESCE(popped_at, ?), read_at = COALESCE(read_at, ?) "
+                         "WHERE type = 'replay_request' AND link = ?", (now_iso(), now_iso(), f"round:{round_id}"))
+            conn.commit()
+            return jsonify({"ok": True})
         finally:
             conn.close()
 

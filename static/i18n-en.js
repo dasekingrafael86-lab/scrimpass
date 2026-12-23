@@ -1921,7 +1921,18 @@ window.SP_I18N_EN = {
 "Deine {n} Tokens bekommst du zurück": "You'll get your {n} tokens back",
 "Abgemeldet — deine {n} Tokens sind zurück": "Left — your {n} tokens are back",
 "Tokens": "tokens",
-"Token": "token"
+"Token": "token",
+"Warnung: Problem bei der Runde": "Warning: problem with the round",
+"Es gab keine Aufzeichnung – deshalb können wir gerade kein Leaderboard erstellen. Bitte ladet euer Replay hoch:": "There was no recording – so we can't create a leaderboard right now. Please upload your replay:",
+"Drückt <b>Windows + R</b> und gebt ein:": "Press <b>Windows + R</b> and enter:",
+"Nehmt die neueste Datei (vom Rundenstart) und ladet sie hier hoch.": "Take the newest file (from the round start) and upload it here.",
+"Replay-Datei auswählen": "Choose replay file",
+"Replay hochladen": "Upload replay",
+"Nicht mitgespielt": "Didn't play",
+"Kein Replay": "No replay",
+"Wird hochgeladen…": "Uploading…",
+"Hochladen fehlgeschlagen.": "Upload failed.",
+"Danke! Dein Replay wird jetzt ausgewertet.": "Thanks! Your replay is being evaluated."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
