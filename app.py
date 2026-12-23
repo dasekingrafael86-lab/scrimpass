@@ -18384,11 +18384,13 @@ def api_admin_announcements_create():
     if len(body) > 2000:
         return jsonify({"error": "Text zu lang (max. 2000 Zeichen)."}), 400
 
+    # {"sticky": true}: Meldung oben rechts mit Ton, bleibt stehen, bis man sie wegklickt
+    ntype = "sticky_notice" if data.get("sticky") else "announcement"
     conn = get_db()
     user_ids = [r["id"] for r in conn.execute("SELECT id FROM users").fetchall()]
     conn.executemany(
-        "INSERT INTO notifications (user_id, type, title, body) VALUES (?, 'announcement', ?, ?)",
-        [(uid, title, body or None) for uid in user_ids],
+        "INSERT INTO notifications (user_id, type, title, body) VALUES (?, ?, ?, ?)",
+        [(uid, ntype, title, body or None) for uid in user_ids],
     )
     conn.commit()
     conn.close()

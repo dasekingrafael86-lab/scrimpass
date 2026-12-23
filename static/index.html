@@ -12691,6 +12691,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     if(sticky){
       el.classList.add('sticky');
       el.dataset.notifId = n.id;
+      // Wichtige Meldung: mit Ton, damit man sie bemerkt
+      if(n.type === 'sticky_notice' && typeof playBellSound === 'function') try { playBellSound(); } catch(e){}
       el.querySelector('.notif-pop-bar').remove();
       const b = el.querySelector('.notif-pop-body'); if(b) b.classList.add('open');
     }
