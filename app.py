@@ -11454,7 +11454,21 @@ def api_client_upload_replay(round_id):
                              parse_client_time(request.form.get("sentAt")), arrived_at)
     # Einzelrunde: ein Match, das vor dem Code begann oder einen anderen Modus hatte (z. B. ein
     # Duo-Pub-Match zweier Angemeldeter), gehört nicht zu dieser Runde -- nicht werten.
-    wrong = foreign_match_reason(round_row, hint, normalize_playlist(request.form.get("playlist")))
+    playlist_in = normalize_playlist(request.form.get("playlist"))
+    sid_in = normalize_session_id(request.form.get("sessionId"))
+    if not playlist_in and sid_in:
+        # Replay-Uploads schicken den Modus nicht mit -- aus der Client-Meldung derselben Session nehmen
+        c2 = get_db()
+        try:
+            prow = c2.execute("SELECT playlist, MIN(started_at) AS st FROM client_match_sessions WHERE session_id = ? "
+                              "AND playlist IS NOT NULL", (sid_in,)).fetchone()
+        finally:
+            c2.close()
+        if prow and prow["playlist"]:
+            playlist_in = prow["playlist"]
+            if prow["st"] and (not hint or parse_iso(prow["st"]) < hint):
+                hint = parse_iso(prow["st"])
+    wrong = foreign_match_reason(round_row, hint, playlist_in)
     if wrong:
         _cleanup_replay(dest_path)
         return jsonify({"error": wrong, "code": "foreign_match"}), 409
@@ -11480,7 +11494,7 @@ def api_client_upload_replay(round_id):
 
 
 # So lange vor dem eingetragenen Code darf ein Match einer Einzelrunde frühestens begonnen haben
-FOREIGN_MATCH_SLACK = timedelta(seconds=90)
+FOREIGN_MATCH_SLACK = timedelta(seconds=0)   # ein Match mit Code beginnt immer erst nach dem Code
 
 
 def foreign_match_reason(round_row, started, playlist):
