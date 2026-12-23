@@ -8055,7 +8055,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const lbWrap = document.getElementById('matchdetail-leaderboard-wrap');
     // Gratisrunde: ab dem Start steht das Leaderboard mit ❔ für jeden Platz da -- jedes Replay ersetzt die
     // Plätze, die es klärt; der Rest bleibt ❔.
-    const singleBoard = !m.tournament && m.hasStarted && m.status !== 'cancelled' && !m.awaitingReplay;
+    const singleBoard = !m.tournament && m.hasStarted && m.status !== 'cancelled';
     const liveBoard = m.status === 'open' && ((m.leaderboardLive && leaderboard.length > 0) || singleBoard);
     if(m.status !== 'completed' && !liveBoard){
       // Ungefähr 30 Min. nach dem Start (bzw. nach dem Code, falls der später kam) stehen die Platzierungen da
@@ -8071,8 +8071,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         autoNote = `Jemand ist schon durchs Ziel — Ergebnisse und Tokens werden automatisch um ca. ${acLabel} vergeben.`;
       }
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">⏱️</div><div class="t">Leaderboard folgt</div><div class="s">${autoNote}</div></div>`;
-    } else if(m.awaitingReplay){
-      lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🎞️</div><div class="t">${t('Noch kein Leaderboard')}</div><div class="s">${t('Für diese Runde wird noch ein Replay benötigt. Sobald es da ist, erscheinen hier die Platzierungen.')}</div></div>`;
     } else if(leaderboard.length === 0 && !singleBoard){
       lbWrap.innerHTML = `<div class="md-empty"><div class="ic">🏆</div><div class="t">Keine Platzierungen erfasst</div><div class="s">Für diese Runde wurden keine Ergebnisse eingetragen.</div></div>`;
     } else {
@@ -8083,7 +8081,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(singleBoard){
         // Vollständiges Replay: so viele Plätze, wie wirklich im Match waren -- sonst alle Angemeldeten
         const total = m.replayComplete && m.replayTotalPlayers ? m.replayTotalPlayers
-          : Math.max(m.replayTotalPlayers || 0, m.playerCount || 0);
+          : Math.max(m.replayTotalPlayers || 0, m.playerCount || 0, m.unlimited ? 0 : (m.maxPlayers || 0));
         boardRows = withOpenPlaces(boardRows.filter(r => r.place != null || m.status === 'completed'), data && data.excludedPlaces,
                                    data && data.dqPlaces, total);
       } else if(data && data.realPlaces && m.status === 'completed')
@@ -8093,10 +8091,11 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
                   noPlaceLabel: noPlaceLabel(m)});
       if(missingNote) lbWrap.insertAdjacentHTML('afterbegin', missingNote);
       if(singleBoard){
-        lbWrap.insertAdjacentHTML('afterbegin', `<div class="qx-pending lb-own-hint"><span>💡</span><div><b>${t('Du siehst deine Platzierung nicht?')}</b>
+        lbWrap.insertAdjacentHTML('afterbegin', `<div class="qx-pending lb-own-hint"><span>💡</span><div><b>${m.awaitingReplay
+            ? t('Für diese Runde fehlt noch ein Replay') : t('Du siehst deine Platzierung nicht?')}</b>
           <small>${t('Aktiviere beim nächsten Mal den SP-Client. Um deine Platzierung jetzt zu erhalten, lade im Reiter „Übersicht“ deine Replay-Datei hoch.')}</small></div></div>`);
       }
-      if(liveBoard){
+      if(liveBoard && !singleBoard){
         // Vorläufig: Plätze kommen mit jedem Replay dazu, die Credits gibt es nach dem Abschluss
         const acLabel = m.autoCompleteAt ? new Date(m.autoCompleteAt.replace(' ', 'T') + 'Z')
           .toLocaleTimeString(UI_LOCALE, {hour:'2-digit', minute:'2-digit'}) + UI_CLOCK_SUFFIX : null;
