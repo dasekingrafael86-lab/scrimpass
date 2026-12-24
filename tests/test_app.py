@@ -10200,3 +10200,17 @@ def test_new_default_prize_tables_used_for_payout(app_module):
     assert app_module.prize_share(conn, free, "np1", 1) == 5
     assert app_module.prize_share(conn, paid, "np1", 1) == 7
     conn.close()
+
+
+def test_admin_can_edit_sent_support_reply(app_module, client):
+    make_user(app_module, "su1")
+    login_as(client, "su1")
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO support_messages (user_id, subject, message, topic) VALUES ('su1', 'Frage', 'Hallo', 'general')")
+    conn.commit(); mid = conn.execute("SELECT MAX(id) FROM support_messages").fetchone()[0]; conn.close()
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/support/{mid}", json={"reply": "Tippfehlr"}).status_code == 200
+    d = client.post(f"/api/admin/support/{mid}", json={"editReply": "Tippfehler korrigiert"}).get_json()
+    assert d["ok"] and d["notificationUpdated"]
+    assert db_one(app_module, "SELECT reply FROM support_messages WHERE id=?", mid)["reply"] == "Tippfehler korrigiert"
+    assert db_one(app_module, "SELECT body FROM notifications WHERE user_id='su1' AND type='support_reply'")["body"] == "Tippfehler korrigiert"

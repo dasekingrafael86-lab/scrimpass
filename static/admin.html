@@ -1907,10 +1907,18 @@
           ${s.roundName ? `<span class="k">Runde</span><span>${escapeHtml(s.roundName)}</span>` : ''}
         </div>
         <div class="ecr-msg">${escapeHtml(s.message)}</div>
-        ${s.reply ? `<div class="sup-answer"><b>Deine Antwort${s.repliedAt ? ' (' + utcToShow(s.repliedAt) + ')' : ''}:</b>\n${escapeHtml(s.reply)}</div>` : ''}
+        ${s.reply ? `<div class="sup-answer"><b>Deine Antwort${s.repliedAt ? ' (' + utcToShow(s.repliedAt) + ')' : ''}:</b>\n${escapeHtml(s.reply)}</div>
+          <div class="sup-edit" data-sup-editbox="${s.id}" hidden>
+            <textarea class="sup-reply" data-sup-edittext="${s.id}" maxlength="6000">${escapeHtml(s.reply)}</textarea>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+              <button class="btn small" data-sup-editsave="${s.id}">Änderung speichern</button>
+              <button class="btn ghost small" data-sup-editcancel="${s.id}">Abbrechen</button>
+            </div>
+          </div>` : ''}
         <textarea class="sup-reply" data-sup-reply="${s.id}" maxlength="2000" placeholder="${archived ? 'Ergänzung an den Spieler (kommt als Benachrichtigung an)' : 'Antwort an den Spieler (kommt als Benachrichtigung an)'}"></textarea>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <button class="btn small" data-sup-send="${s.id}">${archived ? 'Ergänzung senden' : 'Antworten'}</button>
+          ${s.reply ? `<button class="btn ghost small" data-sup-edit="${s.id}">✏️ Antwort bearbeiten</button>` : ''}
           ${!archived ? `<button class="btn ghost small" data-sup-done="${s.id}">Ohne Antwort erledigt</button>` : ''}
         </div>
       </div>`;
@@ -1932,6 +1940,22 @@
     };
     el.querySelectorAll('[data-sup-send]').forEach(b => b.addEventListener('click', () => send(b.dataset.supSend, false)));
     el.querySelectorAll('[data-sup-done]').forEach(b => b.addEventListener('click', () => send(b.dataset.supDone, true)));
+    el.querySelectorAll('[data-sup-edit]').forEach(b => b.addEventListener('click', () => {
+      const box = el.querySelector(`[data-sup-editbox="${b.dataset.supEdit}"]`); if(box) box.hidden = !box.hidden;
+    }));
+    el.querySelectorAll('[data-sup-editcancel]').forEach(b => b.addEventListener('click', () => {
+      const box = el.querySelector(`[data-sup-editbox="${b.dataset.supEditcancel}"]`); if(box) box.hidden = true;
+    }));
+    el.querySelectorAll('[data-sup-editsave]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.dataset.supEditsave;
+      const text = (el.querySelector(`[data-sup-edittext="${id}"]`) || {}).value || '';
+      if(!text.trim()){ alert('Die Antwort darf nicht leer sein.'); return; }
+      const {res, data} = await call(`/api/admin/support/${id}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({editReply: text}),
+      });
+      if(!res.ok){ alert(data.error || 'Fehler.'); return; }
+      loadSupport();
+    }));
   }
   document.getElementById('sup-refresh').addEventListener('click', loadSupport);
   document.getElementById('sup-filter-cat').addEventListener('change', renderSupport);

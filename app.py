@@ -18079,6 +18079,21 @@ def api_admin_support_update(message_id):
     if not row:
         conn.close()
         return jsonify({"error": "Nachricht nicht gefunden."}), 404
+    if "editReply" in data:
+        # Schon gesendete Antwort bearbeiten: Text ersetzen, auch in der Benachrichtigung des Spielers
+        new = str(data.get("editReply") or "").strip()[:6000]
+        if not new:
+            conn.close()
+            return jsonify({"error": "Die Antwort darf nicht leer sein."}), 400
+        conn.execute("UPDATE support_messages SET reply = ? WHERE id = ?", (new, message_id))
+        n = conn.execute(
+            "SELECT id FROM notifications WHERE user_id = ? AND type = 'support_reply' AND title LIKE ? ORDER BY id DESC LIMIT 1",
+            (row["user_id"], f"%{row['subject']}")).fetchone()
+        if n:
+            conn.execute("UPDATE notifications SET body = ? WHERE id = ?", (new[:2000], n["id"]))
+        conn.commit()
+        conn.close()
+        return jsonify({"ok": True, "notificationUpdated": bool(n)})
     if reply:
         # Beantwortet = erledigt (archiviert). Schreibt der Spieler zurück, kommt das als neue Nachricht.
         # Eine spätere Antwort auf dieselbe Nachricht wird als Ergänzung angehängt.
