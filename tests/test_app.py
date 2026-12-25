@@ -2076,6 +2076,29 @@ def test_admin_announcement_broadcasts_to_all_users(app_module, client):
     assert any(n["type"] == "announcement" and n["title"] == "Wartungsarbeiten" for n in data["notifications"])
 
 
+def test_admin_announcement_only_to_pending_payouts(app_module, client):
+    make_user(app_module, "pay_wait")
+    make_user(app_module, "pay_done")
+    make_user(app_module, "pay_none")
+    conn = app_module.get_db()
+    conn.execute("INSERT INTO payout_requests (user_id, amount_cents) VALUES ('pay_wait', 1500)")
+    conn.execute("INSERT INTO payout_requests (user_id, amount_cents, status) VALUES ('pay_done', 1500, 'paid')")
+    conn.commit()
+    conn.close()
+
+    login_as(client, "admin_test_user")
+    res = client.post("/api/admin/announcements",
+                      json={"title": "Auszahlung", "body": "Feiertage", "sticky": True, "audience": "payout_pending"})
+    assert res.status_code == 200
+    assert res.get_json()["recipients"] == 1
+
+    login_as(client, "pay_wait")
+    assert any(n["type"] == "sticky_notice" for n in client.get("/api/notifications").get_json()["notifications"])
+    for other in ("pay_done", "pay_none"):
+        login_as(client, other)
+        assert not any(n["title"] == "Auszahlung" for n in client.get("/api/notifications").get_json()["notifications"])
+
+
 def test_admin_announcement_requires_title(app_module, client):
     login_as(client, "admin_test_user")
     res = client.post("/api/admin/announcements", json={"title": "", "body": "leer"})

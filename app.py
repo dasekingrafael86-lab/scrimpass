@@ -18737,7 +18737,12 @@ def api_admin_announcements_create():
     # {"sticky": true}: Meldung oben rechts mit Ton, bleibt stehen, bis man sie wegklickt
     ntype = "sticky_notice" if data.get("sticky") else "announcement"
     conn = get_db()
-    user_ids = [r["id"] for r in conn.execute("SELECT id FROM users").fetchall()]
+    # {"audience": "payout_pending"}: nur an Nutzer mit offener Auszahlungsanfrage
+    if data.get("audience") == "payout_pending":
+        user_ids = [r["user_id"] for r in conn.execute(
+            "SELECT DISTINCT user_id FROM payout_requests WHERE status = 'pending'").fetchall()]
+    else:
+        user_ids = [r["id"] for r in conn.execute("SELECT id FROM users").fetchall()]
     conn.executemany(
         "INSERT INTO notifications (user_id, type, title, body) VALUES (?, ?, ?, ?)",
         [(uid, ntype, title, body or None) for uid in user_ids],
