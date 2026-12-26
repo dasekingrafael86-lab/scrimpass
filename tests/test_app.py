@@ -10237,3 +10237,27 @@ def test_admin_can_edit_sent_support_reply(app_module, client):
     assert d["ok"] and d["notificationUpdated"]
     assert db_one(app_module, "SELECT reply FROM support_messages WHERE id=?", mid)["reply"] == "Tippfehler korrigiert"
     assert db_one(app_module, "SELECT body FROM notifications WHERE user_id='su1' AND type='support_reply'")["body"] == "Tippfehler korrigiert"
+
+
+def test_admin_grant_tokens_by_username(app_module, client):
+    make_user(app_module, "comp_user", username="Comp_Player")
+    login_as(client, "admin_test_user")
+    res = client.post("/api/admin/users/grant-tokens", json={"username": "comp_player", "amount": 2, "note": "Runden verschoben"})
+    assert res.status_code == 200 and res.get_json()["amount"] == 2
+    conn = app_module.get_db()
+    assert app_module.get_credits(conn, "comp_user") == 2
+    conn.close()
+    assert client.post("/api/admin/users/grant-tokens", json={"username": "gibtsnicht", "amount": 2}).status_code == 404
+    assert client.post("/api/admin/users/grant-tokens", json={"username": "comp_player", "amount": 500}).status_code == 400
+
+    login_as(client, "comp_user")
+    assert any("Entschädigung" in n["title"] for n in client.get("/api/notifications").get_json()["notifications"])
+    gifts = client.get("/api/wins/unseen").get_json().get("gifts") or []
+    assert any(g["kind"] == "admin_compensation" and g["amount"] == 2 for g in gifts)
+
+
+def test_admin_grant_tokens_requires_admin(app_module, client):
+    make_user(app_module, "comp_other", username="comp_other")
+    login_as(client, "comp_other")
+    res = client.post("/api/admin/users/grant-tokens", json={"username": "comp_other", "amount": 2})
+    assert res.status_code in (401, 403)

@@ -7994,7 +7994,7 @@ WIN_POPUP_DAYS = 7
 GAIN_REASONS = {"match_reward": "Gewinn", "tournament_reward": "Turnier-Preisgeld",
                 "qualifier_bonus": "Quali-Teilnahme", "referral_reward": "Freunde eingeladen",
                 "welcome_bonus": "Willkommensbonus", "welcome_unlocked": "Willkommensbonus freigeschaltet",
-                "qualification_revoked_comp": "Entschädigung"}
+                "qualification_revoked_comp": "Entschädigung", "admin_compensation": "Entschädigung"}
 
 
 @app.route("/api/wins/unseen")
@@ -16217,6 +16217,35 @@ def api_admin_matches_delete(round_id):
             pass
     return jsonify({"ok": True, "refunded": len(refunded), "participants": len(participants),
                     "deletedRounds": [g["id"] for g in rounds]})
+
+
+@app.route("/api/admin/users/grant-tokens", methods=["POST"])
+@admin_required
+def api_admin_grant_tokens():
+    """Schreibt einem Spieler (per Nutzername) Tokens gut, z. B. als Entschädigung --
+    mit Benachrichtigung; das Gewinn-Fenster zeigt die Gutschrift beim nächsten Besuch."""
+    data = request.get_json(silent=True) or {}
+    username = (data.get("username") or "").strip()
+    try:
+        amount = int(data.get("amount"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Ungültige Anzahl."}), 400
+    if not username or not 1 <= amount <= 20:
+        return jsonify({"error": "Nutzername und 1–20 Tokens angeben."}), 400
+    note = (data.get("note") or "").strip()[:300]
+    with _write_lock:
+        conn = get_db()
+        try:
+            u = conn.execute("SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)", (username,)).fetchone()
+            if not u:
+                return jsonify({"error": "Spieler nicht gefunden."}), 404
+            add_credits(conn, u["id"], amount, "admin_compensation", note or None)
+            create_notification(conn, u["id"], "welcome", f"🎁 {amount} {'Token' if amount == 1 else 'Tokens'} als Entschädigung",
+                                note or "Danke für deine Geduld!")
+            conn.commit()
+            return jsonify({"ok": True, "username": u["username"], "amount": amount})
+        finally:
+            conn.close()
 
 
 @app.route("/api/admin/matches/<int:round_id>/postpone", methods=["POST"])
