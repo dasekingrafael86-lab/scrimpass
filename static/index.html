@@ -12077,7 +12077,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="wd-bal-plus">=</div>
         <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(n * 100)}</b><small>${t('auszahlbar')}</small></span></div>
       </div>
-      <div class="wd-bal-total">${t('Ab 10 Tokens')} <span>· 1 Token = 1 €</span></div>`;
+      <div class="wd-bal-total">${t('Ab 10 Tokens')} <span>· ${t('1 Token = 1 €')}</span></div>`;
   }
   function ibanValid(raw){
     const iban = String(raw || '').replace(/\s+/g, '').toUpperCase();
