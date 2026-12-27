@@ -3810,33 +3810,14 @@
                 <span>🎓</span><span><b>Mehr Tokens?</b><small>Jeder Masterclass-Plan bringt Tokens mit</small></span><em>→</em>
               </button>
               <div class="credits-info-row">
-                <button class="credits-convert-btn" id="credits-convert-btn" type="button">💶 Tokens umtauschen →</button>
+                <button class="credits-convert-btn" id="credits-convert-btn" type="button">💶 Auszahlen →</button>
                 <button class="credits-info-btn" id="credits-info-btn" type="button" aria-expanded="false" aria-controls="credits-hint" aria-label="Infos zu den Token-Arten">i</button>
               </div>
-              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du im Shop gegen Guthaben oder alles andere eintauschen (Guthaben ab 10 Tokens). Gratis-Tokens nur gegen alles außer Guthaben.<br><br><b>Woher kommen Gratis-Tokens?</b> Bei Scrims mit Einsatz (z. B. 2 Tokens) kannst du auch ohne Einsatz mitspielen – gewinnst du dann, bekommst du Gratis-Tokens. Im Shop tauschst du je <b>10 Gratis-Tokens gegen 2 auszahlbare</b>.</p>
+              <p class="credits-dropdown-hint" id="credits-hint" hidden>Auszahlbare Tokens kannst du ab 10 Tokens direkt auszahlen lassen (1 Token = 1 €) – aufs Konto oder als Guthabenkarte – oder im Shop einlösen. Gratis-Tokens nur im Shop, nicht auszahlbar.<br><br><b>Woher kommen Gratis-Tokens?</b> Bei Scrims mit Einsatz (z. B. 2 Tokens) kannst du auch ohne Einsatz mitspielen – gewinnst du dann, bekommst du Gratis-Tokens. Im Shop tauschst du je <b>10 Gratis-Tokens gegen 2 auszahlbare</b>.</p>
             </div>
           </div>
           <button class="add" data-scroll="pricing" aria-label="Tokens kaufen">+</button>
           <button class="seg seg-btn" id="snipe-shop-btn"><span class="snipe-icon">🎯</span> <span id="snipe-balance">0</span></button>
-        </div>
-        <div class="guthaben-menu-wrap">
-          <button class="guthaben-pill" id="guthaben-trigger" aria-haspopup="true" aria-expanded="false">💶 <span id="guthaben-balance">0,00€</span> <span class="chev">▾</span></button>
-          <div class="guthaben-dropdown" id="guthaben-dropdown">
-            <div class="guthaben-dropdown-items">
-              <button class="guthaben-dropdown-item" id="guthaben-item-exchange">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                Eintauschen
-              </button>
-              <button class="guthaben-dropdown-item" id="guthaben-item-payout">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                Auszahlen
-              </button>
-              <button class="guthaben-dropdown-item" id="guthaben-item-back">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-                In Tokens umwandeln
-              </button>
-            </div>
-          </div>
         </div>
       </div>
       <div class="topbar-right">
@@ -4490,7 +4471,7 @@
               <div class="bank-section-title">AUSZAHLUNG BEANTRAGEN</div>
               <div class="bank-section-body">
                 <div id="epic-verify-box" hidden></div>
-                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch kein Guthaben.</b> Tausch deine auszahlungsfähigen Tokens (z. B. Turniergewinne) 1:1 in Guthaben um: <b>1 Token = 1 €</b>. Ab <b>10 €</b> zahlen wir dir das Guthaben aus – per Überweisung oder als Guthabenkarte (PlayStation, Xbox, Nintendo …). <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Tokens umtauschen</a></div>
+                <div class="bank-notice" id="payout-plan-gate" hidden><b>Noch nicht genug Tokens.</b> Ab <b>10 auszahlbaren Tokens</b> (z. B. Turniergewinne) zahlen wir dir dein Geld aus – <b>1 Token = 1 €</b>, per Überweisung oder als Guthabenkarte (PlayStation, Xbox, Nintendo …). <a href="#" id="payout-plan-gate-link" style="color:var(--gold); text-decoration:underline;">Zu den Scrims</a></div>
                 <div id="payout-request-form">
                   <label class="field-label">AUSZAHLUNGSART</label>
                   <div class="po-methods">
@@ -4513,9 +4494,9 @@
                     <span class="field-hint">Wir kaufen die Karte für dich und schicken dir den Code – du findest ihn dann unten bei deinen Auszahlungsanfragen.</span>
                   </div>
                   <div class="bank-field" id="po-amount-field" style="margin-top:14px;">
-                    <label class="field-label">BETRAG (€)</label>
-                    <input class="field-input" type="number" id="payout-amount" min="10" step="0.01" placeholder="z.B. 10,00">
-                    <span class="field-hint">Mindestbetrag: 10,00€ · Verfügbares Guthaben: <span id="payout-available-guthaben">0,00€</span> · <span id="po-amount-hint">Überweisung auf dein Bankkonto</span></span>
+                    <label class="field-label">TOKENS</label>
+                    <input class="field-input" type="number" id="payout-amount" min="10" step="1" placeholder="z.B. 10">
+                    <span class="field-hint">Ab 10 Tokens · Verfügbar: <span id="payout-available-guthaben">0</span> auszahlbare Tokens · <span id="po-amount-hint">Überweisung auf dein Bankkonto</span></span>
                   </div>
                   <button class="save-btn bank-save-btn" id="payout-request-btn" style="margin-top:12px;">Auszahlung beantragen</button>
                 </div>
@@ -4647,7 +4628,6 @@
         <div class="shop-tab active" data-redeem-tab="all">Alle</div>
         <div class="shop-tab" data-redeem-tab="rewards">Verfügbare Belohnungen</div>
         <div class="shop-tab" data-redeem-tab="payout">Echtgeld-Auszahlung</div>
-        <div class="shop-tab" data-redeem-tab="subs">💶 Mit Guthaben</div>
       </div>
 
       <div class="shop-section-title" id="redeem-payout-heading" hidden>Echtgeld-Auszahlung</div>
@@ -4662,16 +4642,14 @@
 
         <div class="redeem-card gold" id="shop-convert-card" data-redeem-category="payout">
           <div class="redeem-card-top">
-            <div class="redeem-title display">In Guthaben umtauschen</div>
-            <div class="price-pill">💶 1:1</div>
+            <div class="redeem-title display">Aufs Bankkonto</div>
+            <div class="price-pill">1 Token = 1 €</div>
           </div>
           <div class="redeem-visual cv-visual" id="convert-visual">
-            <div class="redeem-icon">💶</div>
+            <div class="redeem-icon">🏦</div>
           </div>
-          <p class="redeem-caption" id="convert-caption">1 Token = 1 €. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.</p>
-          <input class="field-input" type="number" id="convert-amount-input" min="10" placeholder="Anzahl Tokens (ab 10)" style="width:100%; margin-bottom:10px;" hidden>
-          <button class="redeem-btn" id="convert-submit-btn" hidden>Umtauschen</button>
-          <a class="redeem-btn" href="#" id="convert-plan-link" style="display:none; text-align:center;">Plan ansehen</a>
+          <p class="redeem-caption" id="convert-caption">Ab 10 auszahlbaren Tokens per Überweisung – 7 % Gebühr.</p>
+          <button class="redeem-btn" id="convert-payout-btn">Auszahlen</button>
         </div>
 
         <div class="redeem-card" id="shop-free-exchange-card" data-redeem-category="rewards">
@@ -4701,7 +4679,7 @@
             <span class="gc-chip" style="--c:#2a475e;">STEAM</span>
             <span class="gc-chip" style="--c:#ff9900;">amazon</span>
           </div>
-          <p class="redeem-caption">PlayStation, Xbox, Nintendo & mehr – ohne Bankdaten. Code kommt direkt in dein Profil.</p>
+          <p class="redeem-caption">PlayStation, Xbox, Nintendo & mehr – ohne Bankdaten. Kartenwert + 1 Token, der Code kommt in dein Profil.</p>
           <button class="redeem-btn" id="shop-giftcard-btn">Karte wählen</button>
         </div>
 
@@ -4743,19 +4721,6 @@
 
       </div>
 
-      <div id="redeem-subs-section">
-        <div class="shop-section-title" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-          Mit Guthaben kaufen <span class="sub-save-pill" id="subs-discount-pill" hidden></span>
-        </div>
-        <div class="sub-grid" id="subs-grid"></div>
-        <p class="sub-fineprint">
-          Derselbe Masterclass-Plan wie beim Einmalkauf — aber bezahlt direkt aus deinem
-          <b style="color:var(--text);">Guthaben</b> (💶-Anzeige oben neben den Snipes) statt mit Karte, und dafür
-          <span id="subs-discount-text">0,50€</span> günstiger. Guthaben bekommst du, indem du Tokens im Shop
-          umtauschst. Das ist ein <b style="color:var(--text);">einmaliger Kauf</b> — es wird dabei nie automatisch
-          etwas abgebucht, auch nicht in Zukunft.
-        </p>
-      </div>
     </section>
 
     <!-- ==================== VIEW: REFERRALS ==================== -->
@@ -5132,8 +5097,8 @@
             <div class="myplan-info-title">ℹ️ Gut zu wissen</div>
             <ul class="myplan-info-list">
               <li><span class="myplan-info-icon">🆓</span><span>Ohne Masterclass-Plan gewonnene Tokens kannst du ganz normal im <b>Shop</b> ausgeben.</span></li>
-              <li><span class="myplan-info-icon">🎯</span><span>Schließt du danach einen Masterclass-Plan ab, werden <b>übrig gebliebene Tokens automatisch in Snipes umgewandelt</b> — eine nachträgliche Auszahlung ist nicht möglich.</span></li>
-              <li><span class="myplan-info-icon">💶</span><span>Nur Tokens, die du <b>während eines aktiven Masterclass-Plans</b> gewinnst, sind gegen <b>echtes Geld</b> eintauschbar.</span></li>
+              <li><span class="myplan-info-icon">🪙</span><span>Deine Tokens bleiben erhalten – auch wenn du danach einen Masterclass-Plan abschließt.</span></li>
+              <li><span class="myplan-info-icon">💶</span><span>Nur Tokens, die du <b>während eines aktiven Masterclass-Plans</b> gewinnst, sind als <b>echtes Geld</b> auszahlbar.</span></li>
               <li><span class="myplan-info-icon">🏆</span><span><b>Ausnahme Turniere:</b> Turniergewinne kannst du immer auszahlen – auch ohne aktiven Plan.</span></li>
             </ul>
           </aside>
@@ -5666,12 +5631,12 @@
     <div id="wd-choice">
       <button type="button" class="wd-option" data-wd-pick="bank">
         <span class="wd-option-ic">🏦</span>
-        <span class="wd-option-txt"><b>Aufs Bankkonto</b><small>Überweisung per IBAN · ab 10 €</small></span>
+        <span class="wd-option-txt"><b>Aufs Bankkonto</b><small>Überweisung per IBAN · ab 10 Tokens · 7 % Gebühr</small></span>
         <span class="wd-option-chev">›</span>
       </button>
       <button type="button" class="wd-option" data-wd-pick="giftcard">
         <span class="wd-option-ic">🎮</span>
-        <span class="wd-option-txt"><b>Als Guthabenkarte</b><small>PlayStation, Xbox, Nintendo, Steam, Amazon … · ohne Bankdaten</small></span>
+        <span class="wd-option-txt"><b>Als Guthabenkarte</b><small>PlayStation, Xbox, Nintendo, Steam, Amazon … · Kartenwert + 1 Token</small></span>
         <span class="wd-option-chev">›</span>
       </button>
     </div>
@@ -5697,8 +5662,8 @@
       <button type="button" class="wd-back" data-wd-back>‹ Zurück</button>
       <div class="wd-account" id="wd-account"></div>
       <div class="wd-amount-box">
-        <input type="number" id="wd-amount" min="10" step="0.01" inputmode="decimal" placeholder="0">
-        <span>€</span>
+        <input type="number" id="wd-amount" min="10" step="1" inputmode="numeric" placeholder="0">
+        <span>Tokens</span>
       </div>
       <div class="wd-quick" id="wd-quick"></div>
       <div class="wd-summary" id="wd-summary"></div>
@@ -5715,32 +5680,6 @@
   </div>
 </div>
 
-<div class="modal-overlay" id="gb-overlay">
-  <div class="join-modal wd-modal" role="dialog" aria-modal="true" aria-labelledby="gb-title">
-    <button class="modal-close-x" id="gb-close" aria-label="Schließen">✕</button>
-    <div class="wd-head">
-      <div class="join-modal-icon">🔄</div>
-      <h3 class="display" id="gb-title">In Tokens umwandeln</h3>
-      <div class="wd-balance" id="gb-balance"></div>
-    </div>
-    <div id="gb-step">
-      <p class="join-modal-text" style="margin:0 0 12px;">Mit Tokens trittst du Runden mit Einsatz bei. Du kannst sie später jederzeit wieder in Guthaben tauschen. 1 € = 1 Token.</p>
-      <div class="wd-amount-box">
-        <input type="number" id="gb-amount" min="1" step="1" inputmode="numeric" placeholder="0">
-        <span>€</span>
-      </div>
-      <div class="wd-quick" id="gb-quick"></div>
-      <div class="wd-summary" id="gb-summary"></div>
-      <div class="elm-error" id="gb-error" hidden></div>
-      <button class="btn-primary wd-wide" id="gb-submit" disabled>Umwandeln</button>
-    </div>
-    <div id="gb-done" hidden>
-      <div class="wd-done-icon">✓</div>
-      <div class="wd-done-title" id="gb-done-title"></div>
-      <button class="btn-primary wd-wide" id="gb-done-btn">Fertig</button>
-    </div>
-  </div>
-</div>
 
 <div class="modal-overlay" id="gc-overlay">
   <div class="join-modal gc-modal" role="dialog" aria-modal="true" aria-labelledby="gc-title">
@@ -9707,7 +9646,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   let mySnipes = 0;
   let myGuthabenCents = 0;
   // Auszahlung: Bearbeitungsgebühr + Bestätigung (warnt, wenn danach kaum Tokens bleiben)
-  let PAYOUT_FEES = {feePctBank: 3, feeGiftcardCents: 100};
+  let PAYOUT_FEES = {feePctBank: 7, feeGiftcardCents: 100};
   fetch('/api/payout/options').then(r => r.json()).then(d => {
     if(d && d.feePctBank != null) PAYOUT_FEES = {feePctBank: d.feePctBank, feeGiftcardCents: d.feeGiftcardCents};
   }).catch(() => {});
@@ -9754,26 +9693,33 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       el.addEventListener('click', e => { if(e.target === el) done(false); });
     });
   }
+  // amountCents: Überweisung = ausgezahlte Tokens × 100 (Gebühr geht vom Betrag ab),
+  // Guthabenkarte = Kartenwert (Gebühr: 1 Token obendrauf).
+  function payoutQuote(method, amountCents){
+    const gift = method === 'giftcard';
+    const fee = payoutFeeCents(method, amountCents);
+    return {fee, tokens: gift ? (amountCents + fee) / 100 : amountCents / 100, receive: gift ? amountCents : amountCents - fee};
+  }
   function confirmPayout(amountCents, method){
     return new Promise(resolve => {
-      const fee = payoutFeeCents(method, amountCents);
-      const total = amountCents + fee;
-      const available = (myGuthabenCents || 0) + (myCredits || 0) * 100;
-      const leftTokens = Math.floor(Math.max(0, available - total) / 100);
-      const tooMuch = total > available;
+      const gift = method === 'giftcard';
+      const q = payoutQuote(method, amountCents);
+      const leftTokens = Math.max(0, (myCredits || 0) - q.tokens);
+      const tooMuch = q.tokens > (myCredits || 0);
       const lowLeft = !tooMuch && leftTokens < KEEP_TOKENS_HINT;
+      const line = 'border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;';
       const el = document.createElement('div');
       el.className = 'modal-overlay open';
       el.style.zIndex = 140;
       el.innerHTML = `<div class="wl-modal" role="dialog" aria-modal="true" style="max-width:420px; text-align:left;">
         <div class="modal-title" style="font-size:19px; font-weight:800; margin-bottom:12px;">${t('Auszahlung bestätigen')}</div>
         <div class="pf-rows" style="display:grid; grid-template-columns:1fr auto; gap:8px 14px; font-size:14px;">
-          <span>${method === 'giftcard' ? t('Guthabenkarte') : t('Überweisung')}</span><b>${formatEuro(amountCents)}</b>
-          <span style="color:var(--text-dim);">${t('Bearbeitungsgebühr')} ${method === 'giftcard' ? t('(1 Token)') : `(${PAYOUT_FEES.feePctBank} %)`}</span><b style="color:var(--text-dim);">+ ${formatEuro(fee)}</b>
-          <span style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">${t('Wird abgebucht')}</span><b style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">${formatEuro(total)}</b>
+          <span>${t('Von deinen Tokens')}</span><b>${q.tokens} ${t('Tokens')}</b>
+          <span style="color:var(--text-dim);">${t('Bearbeitungsgebühr')} ${gift ? t('(1 Token)') : `(${PAYOUT_FEES.feePctBank} %)`}</span><b style="color:var(--text-dim);">− ${formatEuro(q.fee)}</b>
+          <span style="${line}">${gift ? t('Guthabenkarte') : t('Auf dein Konto')}</span><b style="${line} color:var(--green);">${formatEuro(q.receive)}</b>
         </div>
         ${tooMuch ? `<div class="pf-warn" style="margin-top:14px; padding:11px 13px; border-radius:12px; background:rgba(255,107,107,0.12); border:1px solid rgba(255,107,107,0.4); font-size:13px;">
-            ${t('Dafür reicht dein Guthaben inklusive Gebühr nicht – wähle einen etwas kleineren Betrag.')}</div>` : ''}
+            ${t('Dafür reichen deine auszahlbaren Tokens nicht – wähle einen kleineren Betrag.')}</div>` : ''}
         ${lowLeft ? `<div class="pf-warn" style="margin-top:14px; padding:12px 14px; border-radius:12px; background:rgba(240,180,41,0.12); border:1px solid rgba(240,180,41,0.45); font-size:13.5px; line-height:1.5;">
             <b style="color:#f6c453;">⚠️ ${t('Danach bleiben dir nur noch {n} Tokens', {n: leftTokens})}</b><br>
             ${t('Behalte lieber ein paar Tokens: Damit trittst du Scrims mit 2 Tokens Einsatz bei – die haben deutlich höhere Preispools als die Gratis-Runden.')}</div>` : ''}
@@ -9823,6 +9769,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     myCredits = v;
     updateCreditsDisplay();
     try { applyConvertGate(); } catch(e){}
+    try { updatePayoutGate(); } catch(e){}
   }
   function applyFreeCredits(v){
     myFreeCredits = v;
@@ -9836,9 +9783,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const num = (cents / 100).toLocaleString(UI_LOCALE, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     return window.SP_LANG === 'en' ? '€' + num : num + '€';
   }
+  // Ein separates Guthaben gibt es nicht mehr -- ausgezahlt wird direkt aus Tokens (1 Token = 1 €).
   function applyGuthaben(cents){
-    myGuthabenCents = cents;
-    document.getElementById('guthaben-balance').textContent = formatEuro(myGuthabenCents);
+    myGuthabenCents = cents || 0;
     try { applyConvertGate(); } catch(e){}
   }
 
@@ -10463,14 +10410,14 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function updatePayoutGate(){
     const gate = document.getElementById('payout-plan-gate');
     const form = document.getElementById('payout-request-form');
-    const hasGuthaben = myGuthabenCents > 0;
-    gate.hidden = hasGuthaben;
-    form.hidden = !hasGuthaben;
-    document.getElementById('payout-available-guthaben').textContent = formatEuro(myGuthabenCents);
+    const enough = (myCredits || 0) >= 10;
+    gate.hidden = enough;
+    form.hidden = !enough;
+    document.getElementById('payout-available-guthaben').textContent = myCredits || 0;
   }
   document.getElementById('payout-plan-gate-link').addEventListener('click', (e) => {
     e.preventDefault();
-    showView('redeem');
+    showView('matches');
   });
 
   // ---------- Auszahlungsart: Überweisung oder Guthabenkarte ----------
@@ -10489,12 +10436,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('po-values-field').hidden = !fixed;
     document.getElementById('po-amount-hint').textContent = gift
       ? (card ? t('{label}-Gutschein mit beliebigem Betrag', {label: card.label}) : t('Wähle zuerst eine Karte'))
-      : t('Überweisung auf dein Bankkonto');
+      : t('Überweisung aufs Bankkonto · 7 % Gebühr');
     document.getElementById('po-brands').innerHTML = po.cards.map(c =>
       `<button type="button" class="po-brand ${c.key === po.brand ? 'active' : ''}" data-po-brand="${c.key}">${escapeHtml(c.label)}</button>`).join('');
-    const available = typeof myGuthabenCents === 'number' ? myGuthabenCents : Infinity;
+    const available = (myCredits || 0) * 100;
     document.getElementById('po-values').innerHTML = card && card.values ? card.values.map(v =>
-      `<button type="button" class="po-value ${v === po.value ? 'active' : ''}" data-po-value="${v}" ${v * 100 > available ? 'disabled title="' + t('Nicht genug Guthaben') + '"' : ''}>${v} €</button>`).join('') : '';
+      `<button type="button" class="po-value ${v === po.value ? 'active' : ''}" data-po-value="${v}" ${(v + 1) * 100 > available ? 'disabled title="' + t('Nicht genug auszahlbare Tokens') + '"' : ''}>${v} €</button>`).join('') : '';
     document.querySelectorAll('[data-po-brand]').forEach(b => b.addEventListener('click', () => { po.brand = b.dataset.poBrand; po.value = null; renderPayoutMethod(); }));
     document.querySelectorAll('[data-po-value]').forEach(b => b.addEventListener('click', () => { po.value = parseInt(b.dataset.poValue, 10); renderPayoutMethod(); }));
   }
@@ -10518,19 +10465,19 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(!po.value){ toast(t('Bitte wähle den Wert der Karte.')); return; }
       euroValue = po.value;
     } else {
-      euroValue = parseFloat((document.getElementById('payout-amount').value || '').replace(',', '.'));
+      euroValue = Number(document.getElementById('payout-amount').value || 0);
     }
-    if(!euroValue || euroValue <= 0){
-      toast('Bitte gültigen Betrag eingeben.');
+    if(!euroValue || euroValue <= 0 || !Number.isInteger(euroValue)){
+      toast(t('Bitte eine ganze Anzahl Tokens eingeben.'));
       return;
     }
     if(euroValue < 10){
-      toast('Mindestbetrag für eine Auszahlung sind 10 Euro.');
+      toast(t('Auszahlen geht ab 10 Tokens.'));
       return;
     }
-    const amountCents = Math.round(euroValue * 100);
+    const amountCents = euroValue * 100;
     if(!(await confirmPayout(amountCents, po.method))) return;
-    const body = {amountCents, method: po.method};
+    const body = gift ? {amountCents, method: 'giftcard'} : {tokens: euroValue, method: 'bank'};
     if(gift){ body.giftBrand = po.brand; body.giftRegion = document.getElementById('po-region').value; }
     try {
       const res = await fetch('/api/payout/request', {
@@ -10547,12 +10494,12 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         }
         return;
       }
-      applyGuthaben(data.guthabenCents);
+      if(typeof data.credits === 'number') applyCredits(data.credits);
       document.getElementById('payout-amount').value = '';
       po.value = null;
       renderPayoutMethod();
       updatePayoutGate();
-      showPayoutSuccess(amountCents, po.method || body.method);
+      showPayoutSuccess(data.amountCents || amountCents, po.method || body.method);
       loadPayoutRequests();
     } catch(e){
       toast('Auszahlung fehlgeschlagen');
@@ -11387,13 +11334,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const rewardsHeading = document.getElementById('redeem-rewards-heading');
       const rewardsGrid = document.getElementById('redeem-grid-rewards');
 
-      // Der Abo-Bereich gehört zu "Alle" und zum eigenen Reiter "Abos"
-      document.getElementById('redeem-subs-section').hidden = !(which === 'all' || which === 'subs');
-      if(which === 'subs'){
-        payoutHeading.hidden = true; payoutGrid.hidden = true;
-        rewardsHeading.hidden = true; rewardsGrid.hidden = true;
-        allHeading.hidden = true; allGrid.hidden = true;
-      } else if(which === 'payout'){
+      if(which === 'payout'){
         redeemCardsInOrder.filter(c => c.dataset.redeemCategory === 'payout').forEach(c => payoutGrid.appendChild(c));
         payoutHeading.hidden = false; payoutGrid.hidden = false;
         rewardsHeading.hidden = true; rewardsGrid.hidden = true;
@@ -11420,17 +11361,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const res = await fetch('/api/guthaben/plans');
       const data = await res.json();
       guthabenPlans = data.plans || [];
-      const discount = formatEuro(data.discountCents || 0);
-      document.getElementById('subs-discount-text').textContent = discount;
-      const pill = document.getElementById('subs-discount-pill');
-      pill.textContent = `−${discount} gegenüber Kartenzahlung`;
-      pill.hidden = false;
+
     } catch(e){ return; }
     renderGuthabenPlans();
   }
 
   function renderGuthabenPlans(){
-    document.getElementById('subs-grid').innerHTML = guthabenPlans.map(p => `
+    const grid = document.getElementById('subs-grid');
+    if(!grid) return;     // Plan-Kauf mit Guthaben gibt es nicht mehr -- die Preise braucht nur noch der Kauf-Dialog
+    grid.innerHTML = guthabenPlans.map(p => `
       <div class="sub-card">
         <div class="sub-card-top">
           <div class="sub-name">${escapeHtml(p.name)}</div>
@@ -11450,7 +11389,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     `).join('');
   }
 
-  document.getElementById('redeem-subs-section').addEventListener('click', async e => {
+  document.getElementById('redeem-subs-section')?.addEventListener('click', async e => {
     const buyBtn = e.target.closest('[data-buy-guthaben]');
     if(!buyBtn) return;
     if(!isLoggedIn){ requireLogin(); return; }
@@ -11608,6 +11547,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     manual_conversion: {icon: '💱', label: 'In Guthaben umgetauscht'},
     payout_request: {icon: '🏦', label: 'Auszahlung beantragt'},
     payout_rejected: {icon: '↩️', label: 'Auszahlung erstattet'},
+    guthaben_back: {icon: '🔄', label: 'Guthaben in Tokens umgewandelt'},
+    admin_compensation: {icon: '🎁', label: 'Entschädigung'},
     dropmap_unlock: {icon: '🗺️', label: 'Dropmap freigeschaltet'},
     dropmap_random: {icon: '🎲', label: 'Zufällige Dropmap'},
     referral_reward: {icon: '👥', label: 'Empfehlungs-Belohnung'},
@@ -12040,7 +11981,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             </div>
             <div>
               <div class="stats-label">AUSZAHLUNG</div>
-              <div class="stats-value" style="color:var(--green); font-size:13px;">Bei Ablauf → Guthaben</div>
+              <div class="stats-value" style="color:var(--green); font-size:13px;">Ab 10 Tokens</div>
             </div>
           </div>
           <button class="btn-secondary" id="myplan-cta">Anderes Angebot wählen</button>
@@ -12056,33 +11997,26 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // ---------- Shop: auszahlungsfähige Tokens manuell in Guthaben umtauschen ----------
   // Kein Plan-Bezug mehr nötig -- "credits" sind unabhängig vom Plan-Status
   // immer direkt eintauschbar (Gratis-Kredite dagegen nie, siehe Backend).
+  // Shop-Karte "Aufs Bankkonto": zeigt die auszahlbaren Tokens, Auszahlen öffnet das Auszahlen-Fenster
   function applyConvertGate(){
-    // Stand als Kacheln: auszahlbare Tokens → Guthaben (wie im Auszahlen-Fenster)
     const vis = document.getElementById('convert-visual');
+    const n = myCredits || 0;
     if(vis && isLoggedIn){
       vis.innerHTML = `
         <div class="cv-tiles">
-          <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${myCredits || 0}</b><small>${t('Auszahlbare Tokens')}</small></span></div>
-          <div class="cv-arrow">→</div>
-          <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(myGuthabenCents || 0)}</b><small>${t('Guthaben')}</small></span></div>
+          <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${n}</b><small>${t('Auszahlbare Tokens')}</small></span></div>
         </div>
-        <div class="wd-bal-total">${t('Insgesamt auszahlbar')} <b>${formatEuro((myGuthabenCents || 0) + (myCredits || 0) * 100)}</b></div>`;
+        <div class="wd-bal-total">= <b>${formatEuro(n * 100)}</b> ${t('auszahlbar')}</div>`;
     }
     const caption = document.getElementById('convert-caption');
-    const input = document.getElementById('convert-amount-input');
-    const submitBtn = document.getElementById('convert-submit-btn');
-    const planLink = document.getElementById('convert-plan-link');
-    caption.textContent = (window.t ? window.t('1 Token = 1 €. Verfügbar: {n} auszahlungsfähige Tokens. Umtauschen und Auszahlen ab 10 Tokens – aufs Konto oder als Guthabenkarte.', {n: myCredits})
-      : '1 Token = 1 €. Verfügbar: ' + myCredits + ' auszahlungsfähige Tokens. Ab 10 € auszahlbar – aufs Konto oder als Guthabenkarte.');
+    if(caption) caption.textContent = n >= 10
+      ? t('Überweisung per IBAN ab 10 Tokens – 7 % Gebühr gehen vom Betrag ab.')
+      : t('Ab 10 auszahlbaren Tokens – dir fehlen noch {n}.', {n: 10 - n});
+    const btn = document.getElementById('convert-payout-btn');
+    if(btn) btn.disabled = isLoggedIn && n < 10;
     if(typeof renderGiftModal === 'function' && document.getElementById('gc-overlay').classList.contains('open')) renderGiftModal();
-    input.hidden = false;
-    submitBtn.hidden = false;
-    planLink.style.display = 'none';
   }
-  document.getElementById('convert-plan-link').addEventListener('click', (e) => {
-    e.preventDefault();
-    goToPricingFromMyPlan();
-  });
+  document.getElementById('convert-payout-btn').addEventListener('click', () => openWithdrawModal('bank'));
   // Gratis-Tokens tauschen: je 10 Gratis -> 2 auszahlbare
   function renderFreeExchange(){
     const cap = document.getElementById('fx-caption');
@@ -12110,41 +12044,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   setInterval(renderFreeExchange, 3000);
   renderFreeExchange();
 
-  document.getElementById('convert-submit-btn').addEventListener('click', async () => {
-    const amount = parseInt(document.getElementById('convert-amount-input').value, 10);
-    if(!amount || amount <= 0){
-      toast('Bitte gültige Anzahl Tokens eingeben.');
-      return;
-    }
-    if(amount < 10){
-      toast(t('Umtauschen geht ab 10 Tokens.'));
-      return;
-    }
-    // Fast alles umtauschen? Erst nachfragen -- mit Tokens tritt man den Scrims mit Einsatz bei
-    const leftAfter = (myCredits || 0) - amount;
-    if(leftAfter < KEEP_TOKENS_HINT && !(await confirmConvert(amount, Math.max(0, leftAfter)))) return;
-    try {
-      const res = await fetch('/api/shop/convert', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({amount}),
-      });
-      const data = await res.json();
-      if(!res.ok){
-        toast(data.error || 'Umtausch fehlgeschlagen');
-        return;
-      }
-      applyCredits(data.credits);
-      if(typeof data.freeCredits === 'number') applyFreeCredits(data.freeCredits);
-      applyGuthaben(data.guthabenCents);
-      document.getElementById('convert-amount-input').value = '';
-      applyConvertGate();
-      toast(`${amount} Tokens in ${formatEuro(amount * 100)} umgetauscht!`);
-    } catch(e){
-      toast('Umtausch fehlgeschlagen');
-    }
-  });
-
   // ---------- Auszahlen-Fenster (oben 💶 → Auszahlen): Bankdaten einmalig, dann Betrag ----------
   const wd = {bank: null, blocked: false};
   const wdOverlay = document.getElementById('wd-overlay');
@@ -12169,16 +12068,16 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       showWithdrawBankForm();
     }
   }
-  function wdBudgetCents(){ return (myGuthabenCents || 0) + (myCredits || 0) * 100; }
+  function wdBudgetCents(){ return (myCredits || 0) * 100; }      // auszahlbare Tokens, 1 Token = 1 €
   function wdBalanceLine(){
-    const g = myGuthabenCents || 0, n = myCredits || 0;
+    const n = myCredits || 0;
     document.getElementById('wd-balance').innerHTML = `
       <div class="wd-bal-tiles">
-        <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(g)}</b><small>${t('Guthaben')}</small></span></div>
-        <div class="wd-bal-plus">+</div>
         <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${n}</b><small>${t('Auszahlbare Tokens')}</small></span></div>
+        <div class="wd-bal-plus">=</div>
+        <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(n * 100)}</b><small>${t('auszahlbar')}</small></span></div>
       </div>
-      <div class="wd-bal-total">${t('Insgesamt auszahlbar')} <b>${formatEuro(g + n * 100)}</b> <span>· 1 Token = 1 €</span></div>`;
+      <div class="wd-bal-total">${t('Ab 10 Tokens')} <span>· 1 Token = 1 €</span></div>`;
   }
   function ibanValid(raw){
     const iban = String(raw || '').replace(/\s+/g, '').toUpperCase();
@@ -12188,7 +12087,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     for(const ch of r){ const v = parseInt(ch, 36); for(const d of String(v)) mod = (mod * 10 + Number(d)) % 97; }
     return mod === 1;
   }
-  async function openWithdrawModal(){
+  async function openWithdrawModal(pick){
     if(!isLoggedIn){ requireLogin(); return; }
     ['wd-error', 'wd-bank-error', 'wd-epic'].forEach(id => { document.getElementById(id).hidden = true; });
     wdBalanceLine();
@@ -12215,6 +12114,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         document.querySelector('.profile-tab[data-tab="payout"]')?.click();
       });
     } catch(e){ wd.bank = null; }
+    if(pick && wdOverlay.classList.contains('open')) wdPick(pick);
   }
   function closeWithdrawModal(){ wdOverlay.classList.remove('open'); }
   function showWithdrawBankForm(){
@@ -12230,34 +12130,33 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     document.getElementById('wd-change').addEventListener('click', ev => { ev.preventDefault(); showWithdrawBankForm(); });
     const budget = wdBudgetCents();
     document.getElementById('wd-quick').innerHTML = [10, 25, 50].map(v =>
-      `<button type="button" data-wd-quick="${v}" ${v * 100 > budget ? 'disabled' : ''}>${v} €</button>`).join('')
-      + `<button type="button" data-wd-quick="all" ${budget < 1000 ? 'disabled' : ''}>${t('Alles')} (${formatEuro(budget)})</button>`;
+      `<button type="button" data-wd-quick="${v}" ${v * 100 > budget ? 'disabled' : ''}>${v}</button>`).join('')
+      + `<button type="button" data-wd-quick="all" ${budget < 1000 ? 'disabled' : ''}>${t('Alles')} (${budget / 100})</button>`;
     document.getElementById('wd-amount').value = '';
     wdShow('wd-amount-step');
     renderWithdrawSummary();
     setTimeout(() => document.getElementById('wd-amount').focus(), 60);
   }
   function wdAmountCents(){
-    const v = parseFloat(String(document.getElementById('wd-amount').value || '').replace(',', '.'));
-    return v > 0 ? Math.round(v * 100) : 0;
+    const v = Number(document.getElementById('wd-amount').value || 0);
+    return v > 0 && Number.isInteger(v) ? v * 100 : 0;      // ganze Tokens, in Cent (1 Token = 1 €)
   }
   function renderWithdrawSummary(){
     const cents = wdAmountCents();
     const sum = document.getElementById('wd-summary');
     const btn = document.getElementById('wd-submit');
     if(!cents){
-      sum.innerHTML = t('Mindestens 10 € · Überweisung nach kurzer Prüfung');
+      sum.innerHTML = t('Ab 10 Tokens · 7 % Gebühr gehen vom Betrag ab');
       btn.disabled = true; btn.textContent = t('Auszahlen');
       return;
     }
-    const fromG = Math.min(cents, myGuthabenCents || 0);
-    const tokens = Math.ceil((cents - fromG) / 100);
+    const q = payoutQuote('bank', cents);
     const ok = cents >= 1000 && cents <= wdBudgetCents() && !wd.blocked;
-    sum.innerHTML = (ok || wd.blocked) && cents >= 1000 && cents <= wdBudgetCents()
-      ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
-      : `<span class="bad">${cents < 1000 ? t('Mindestens 10 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`;
+    sum.innerHTML = cents >= 1000 && cents <= wdBudgetCents()
+      ? t('Aufs Konto kommen <b>{e}</b> · Gebühr {f}', {e: formatEuro(q.receive), f: formatEuro(q.fee)})
+      : `<span class="bad">${cents < 1000 ? t('Mindestens 10 Tokens.') : t('So viele auszahlbare Tokens hast du nicht.')}</span>`;
     btn.disabled = !ok;
-    btn.textContent = ok ? t('{e} auszahlen', {e: formatEuro(cents)}) : t('Auszahlen');
+    btn.textContent = ok ? t('{n} Tokens auszahlen', {n: cents / 100}) : t('Auszahlen');
   }
   document.getElementById('wd-close').addEventListener('click', closeWithdrawModal);
   document.getElementById('wd-done-btn').addEventListener('click', closeWithdrawModal);
@@ -12270,8 +12169,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   document.getElementById('wd-amount').addEventListener('input', renderWithdrawSummary);
   document.getElementById('wd-quick').addEventListener('click', e => {
     const b = e.target.closest('[data-wd-quick]'); if(!b || b.disabled) return;
-    const v = b.dataset.wdQuick === 'all' ? wdBudgetCents() / 100 : parseInt(b.dataset.wdQuick, 10);
-    document.getElementById('wd-amount').value = Number.isInteger(v) ? v : v.toFixed(2);
+    const v = b.dataset.wdQuick === 'all' ? Math.floor(wdBudgetCents() / 100) : parseInt(b.dataset.wdQuick, 10);
+    document.getElementById('wd-amount').value = v;
     renderWithdrawSummary();
   });
   document.getElementById('wd-iban').addEventListener('input', e => {
@@ -12305,13 +12204,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     btn.disabled = true;
     try {
       const res = await fetch('/api/payout/request', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({amountCents: cents, method: 'bank', fromTokens: true})});
+        body: JSON.stringify({tokens: cents / 100, method: 'bank'})});
       const data = await res.json().catch(() => ({}));
       if(!res.ok){ err.textContent = data.error || t('Das hat nicht geklappt.'); err.hidden = false; renderWithdrawSummary(); return; }
       applyGuthaben(data.guthabenCents);
       if(typeof data.credits === 'number') applyCredits(data.credits);
       applyConvertGate();
-      document.getElementById('wd-done-title').textContent = t('{e} beantragt', {e: formatEuro(cents)});
+      document.getElementById('wd-done-title').textContent = t('{e} beantragt', {e: formatEuro(data.amountCents || cents)});
       document.getElementById('wd-done-text').textContent = t('Wir prüfen die Anfrage und überweisen dann – du bekommst eine Benachrichtigung. Den Stand siehst du unter Profil → Auszahlung.');
       wdBalanceLine();
       wdShow('wd-done');
@@ -12332,28 +12231,26 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   function renderGiftModal(){
     const cards = po.cards || [];
     const card = cards.find(c => c.key === gc.brand);
-    const budget = (myGuthabenCents || 0) + (myCredits || 0) * 100;  // Guthaben + umtauschbare Tokens
+    const budget = (myCredits || 0) * 100;  // auszahlbare Tokens (Karte kostet Kartenwert + 1 Token)
     document.getElementById('gc-brands').innerHTML = cards.map(c =>
       `<button type="button" class="gc-brand ${c.key === gc.brand ? 'active' : ''}" data-gc-brand="${c.key}"><i style="--c:${GC_COLORS[c.key] || '#888'}"></i>${escapeHtml(c.label)}</button>`).join('');
     document.getElementById('gc-free').hidden = !(card && card.free);
     document.getElementById('gc-values').innerHTML = !card ? `<span class="gc-hint">${t('Wähle zuerst eine Karte')}</span>`
       : card.free ? `<span class="gc-hint">${t('Beliebiger Betrag ab 10 €')}</span>`
-      : card.values.map(v => `<button type="button" class="po-value ${v === gc.value ? 'active' : ''}" data-gc-value="${v}" ${v * 100 > budget ? 'disabled title="' + t('Nicht genug Guthaben') + '"' : ''}>${v} €</button>`).join('');
+      : card.values.map(v => `<button type="button" class="po-value ${v === gc.value ? 'active' : ''}" data-gc-value="${v}" ${(v + 1) * 100 > budget ? 'disabled title="' + t('Nicht genug auszahlbare Tokens') + '"' : ''}>${v} €</button>`).join('');
     const euro = gcAmountEuro();
     const sum = document.getElementById('gc-summary');
     const btn = document.getElementById('gc-submit');
     if(!card || !euro){
-      sum.innerHTML = t('Verfügbar: <b>{g}</b> Guthaben + <b>{n}</b> auszahlungsfähige Tokens (1 Token = 1 €).', {g: formatEuro(myGuthabenCents || 0), n: myCredits || 0});
+      sum.innerHTML = t('Verfügbar: <b>{n}</b> auszahlbare Tokens (1 Token = 1 €).', {n: myCredits || 0});
       btn.disabled = true; btn.textContent = t('Jetzt einlösen');
       return;
     }
-    const cents = euro * 100;
-    const fromG = Math.min(cents, myGuthabenCents || 0);
-    const tokens = Math.ceil((cents - fromG) / 100);
-    const ok = euro >= 12 && cents <= budget;
+    const tokens = euro + 1;
+    const ok = euro >= 10 && tokens * 100 <= budget;
     sum.innerHTML = `${t('Du bekommst:')} <b>${escapeHtml(card.label)} · ${euro} €</b><br>`
-      + (ok ? t('Bezahlt mit {parts}.', {parts: [fromG ? '<b>' + formatEuro(fromG) + '</b> ' + t('Guthaben') : '', tokens ? '<b>' + tokens + '</b> ' + t('Tokens') : ''].filter(Boolean).join(' + ')})
-            : `<span class="bad">${euro < 10 ? t('Mindestens 10 €.') : t('Dafür reicht dein Guthaben nicht.')}</span>`);
+      + (ok ? t('Kostet <b>{n} Tokens</b> (Kartenwert + 1 Token Gebühr).', {n: tokens})
+            : `<span class="bad">${euro < 10 ? t('Mindestens 10 €.') : t('Dafür brauchst du {n} auszahlbare Tokens.', {n: tokens})}</span>`);
     btn.disabled = !ok || (wdOverlay.classList.contains('open') && wd.blocked);
     btn.textContent = t('Jetzt einlösen – {e} €', {e: euro});
   }
@@ -12388,7 +12285,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       const res = await fetch('/api/payout/request', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({amountCents: gcAmountEuro() * 100, method: 'giftcard', giftBrand: gc.brand,
-                              giftRegion: document.getElementById('gc-region').value, fromTokens: true}),
+                              giftRegion: document.getElementById('gc-region').value}),
       });
       const data = await res.json().catch(() => ({}));
       if(!res.ok){
@@ -12466,7 +12363,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // (läuft in der Capture-Phase, also vor dem Toggle des angeklickten Menüs).
   const TOPBAR_MENUS = [
     ['credits-trigger', 'credits-dropdown'],
-    ['guthaben-trigger', 'guthaben-dropdown'],
     ['notif-btn', 'notif-dropdown'],
     ['avatar-trigger', 'avatar-dropdown'],
   ];
@@ -12918,86 +12814,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   pollNotifications();
   setInterval(pollNotifications, 15000);
 
-  // ---------- Guthaben dropdown (Eintauschen / Auszahlen) ----------
-  const guthabenTrigger = document.getElementById('guthaben-trigger');
-  const guthabenDropdown = document.getElementById('guthaben-dropdown');
-  function openGuthabenDropdown(){
-    guthabenDropdown.classList.add('open');
-    guthabenTrigger.setAttribute('aria-expanded', 'true');
-  }
-  function closeGuthabenDropdown(){
-    guthabenDropdown.classList.remove('open');
-    guthabenTrigger.setAttribute('aria-expanded', 'false');
-  }
-  guthabenTrigger.addEventListener('click', e => {
-    e.stopPropagation();
-    if(!isLoggedIn){ requireLogin(); return; }
-    guthabenDropdown.classList.contains('open') ? closeGuthabenDropdown() : openGuthabenDropdown();
-  });
-  guthabenDropdown.addEventListener('click', e => e.stopPropagation());
-  document.addEventListener('click', closeGuthabenDropdown);
-  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeGuthabenDropdown(); });
-
-  document.getElementById('guthaben-item-exchange').addEventListener('click', () => {
-    closeGuthabenDropdown();
-    showView('redeem');
-    document.querySelector('#redeem-tabs .shop-tab[data-redeem-tab="payout"]').click();
-  });
-  document.getElementById('guthaben-item-payout').addEventListener('click', () => {
-    closeGuthabenDropdown();
-    openWithdrawModal();
-  });
-  // ---------- Guthaben zurück in Tokens ----------
-  const gbOverlay = document.getElementById('gb-overlay');
-  const gbMax = () => Math.floor((myGuthabenCents || 0) / 100);
-  function gbRender(){
-    const max = gbMax();
-    const v = parseInt(document.getElementById('gb-amount').value, 10) || 0;
-    document.getElementById('gb-balance').innerHTML = `<div class="wd-bal-tiles">
-        <div class="wd-bal-tile"><span class="wd-bal-ic">💶</span><span><b>${formatEuro(myGuthabenCents || 0)}</b><small>${t('Guthaben')}</small></span></div>
-        <div class="wd-bal-plus">→</div>
-        <div class="wd-bal-tile"><span class="wd-bal-ic"><span class="credit-icon"></span></span><span><b>${myCredits || 0}</b><small>${t('Tokens')}</small></span></div></div>`;
-    document.getElementById('gb-quick').innerHTML = [2, 5, 10].filter(x => x <= max).map(x => `<button type="button" data-gb-quick="${x}">${x} €</button>`).join('')
-      + (max > 0 ? `<button type="button" data-gb-quick="${max}">${t('Alles')} (${max} €)</button>` : '');
-    document.querySelectorAll('[data-gb-quick]').forEach(b => b.addEventListener('click', () => {
-      document.getElementById('gb-amount').value = b.dataset.gbQuick; gbRender(); }));
-    const ok = v >= 1 && v <= max;
-    document.getElementById('gb-summary').innerHTML = v >= 1
-      ? `${t('Du bekommst')} <b>${v} ${v === 1 ? t('Token') : t('Tokens')}</b> · ${t('Danach')} ${formatEuro((myGuthabenCents || 0) - v * 100)} ${t('Guthaben')}` : '';
-    document.getElementById('gb-submit').disabled = !ok;
-  }
-  function openGuthabenBack(){
-    if(!isLoggedIn){ requireLogin(); return; }
-    document.getElementById('gb-amount').value = gbMax() || '';
-    document.getElementById('gb-error').hidden = true;
-    document.getElementById('gb-step').hidden = false;
-    document.getElementById('gb-done').hidden = true;
-    gbRender();
-    gbOverlay.classList.add('open');
-  }
-  document.getElementById('gb-amount').addEventListener('input', gbRender);
-  document.getElementById('gb-close').addEventListener('click', () => gbOverlay.classList.remove('open'));
-  document.getElementById('gb-done-btn').addEventListener('click', () => gbOverlay.classList.remove('open'));
-  gbOverlay.addEventListener('click', e => { if(e.target === gbOverlay) gbOverlay.classList.remove('open'); });
-  document.getElementById('gb-submit').addEventListener('click', async () => {
-    const amount = parseInt(document.getElementById('gb-amount').value, 10) || 0;
-    const btn = document.getElementById('gb-submit');
-    btn.disabled = true;
-    try {
-      const res = await fetch('/api/shop/guthaben-to-tokens', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount})});
-      const data = await res.json().catch(() => ({}));
-      if(!res.ok){ const e = document.getElementById('gb-error'); e.textContent = data.error || t('Das hat nicht geklappt.'); e.hidden = false; btn.disabled = false; return; }
-      applyCredits(data.credits);
-      applyGuthaben(data.guthabenCents);
-      document.getElementById('gb-done-title').textContent = t('{n} Tokens gutgeschrieben', {n: amount});
-      document.getElementById('gb-step').hidden = true;
-      document.getElementById('gb-done').hidden = false;
-    } catch(e){ btn.disabled = false; }
-  });
-  document.getElementById('guthaben-item-back').addEventListener('click', () => {
-    closeGuthabenDropdown();
-    openGuthabenBack();
-  });
 
   // ---------- Tokens-Aufschlüsselung-Dropdown (nur Anzeige, keine Aktionen) ----------
   const creditsTrigger = document.getElementById('credits-trigger');
@@ -13019,8 +12835,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Direkt in den Shop: Tokens in Guthaben umtauschen bzw. auszahlen lassen
   document.getElementById('credits-convert-btn').addEventListener('click', () => {
     closeCreditsDropdown();
-    showView('redeem');
-    document.querySelector('#redeem-tabs .shop-tab[data-redeem-tab="payout"]').click();
+    openWithdrawModal();
   });
   document.addEventListener('click', closeCreditsDropdown);
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeCreditsDropdown(); });

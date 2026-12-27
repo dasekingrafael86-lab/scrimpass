@@ -2893,6 +2893,19 @@ def init_db():
                      "VALUES (?, ?, 'welcome_unlocked', NULL, 'paid')", (u["id"], amount))
     conn.execute("UPDATE users SET welcome_unlocked_at = COALESCE(welcome_unlocked_at, welcome_granted_at) "
                  "WHERE welcome_granted_at IS NOT NULL")
+    # Ein separates Guthaben (€) gibt es nicht mehr: ausgezahlt wird direkt aus Tokens (1 Token = 1 €).
+    # Vorhandenes Guthaben einmalig als Tokens zurückbuchen -- angefangene Euro aufgerundet, damit
+    # niemand etwas verliert. Idempotent: danach steht das Guthaben auf 0.
+    for u in conn.execute("SELECT id, guthaben_cents FROM users WHERE guthaben_cents > 0").fetchall():
+        tokens = -(-u["guthaben_cents"] // 100)
+        conn.execute("UPDATE users SET guthaben_cents = 0, credits = credits + ? WHERE id = ?", (tokens, u["id"]))
+        conn.execute("INSERT INTO guthaben_transactions (user_id, amount_cents, reason, meta) VALUES (?, ?, 'guthaben_back', 'tokens_only')",
+                     (u["id"], -u["guthaben_cents"]))
+        conn.execute("INSERT INTO credit_transactions (user_id, amount, reason, meta, credit_type) "
+                     "VALUES (?, ?, 'guthaben_back', 'tokens_only', 'paid')", (u["id"], tokens))
+        create_notification(conn, u["id"], "sticky_notice", "💶 Dein Guthaben ist jetzt in Tokens",
+                            f"Ein separates Guthaben gibt es nicht mehr – du zahlst ab sofort direkt aus deinen Tokens aus "
+                            f"(1 Token = 1 €). Wir haben dir dafür {tokens} {'Token' if tokens == 1 else 'Tokens'} gutgeschrieben.")
     conn.commit()
     conn.close()
 
@@ -7641,10 +7654,8 @@ def grant_plan(conn, user_id, offer, stripe_session_id, keep_credits=False, cons
     # sind die vorhandenen Credits bereits auszahlungsfähig erspielt bzw.
     # aus dem letzten Kauf-Bonus — die bleiben erhalten, der neue Bonus wird
     # einfach oben draufaddiert.
-    existing_credits = get_credits(conn, user_id)
-    if existing_credits > 0 and not keep_credits and not stacking:
-        add_credits(conn, user_id, -existing_credits, "credits_reset_on_purchase", offer)
-        conn.execute("UPDATE users SET plan_credits = 0 WHERE id = ?", (user_id,))
+    # Vorhandene Tokens bleiben beim Plan-Kauf immer erhalten (seit es kein separates Guthaben mehr
+    # gibt, sind Tokens das einzige auszahlbare Konto) -- der Plan-Bonus kommt einfach obendrauf.
 
     conn.execute(
         "INSERT INTO user_plans (user_id, plan_key, expires_at, stripe_session_id, waiver_consent_at) "
@@ -7741,6 +7752,7 @@ def api_guthaben_plans():
 @app.route("/api/guthaben/buy", methods=["POST"])
 @login_required
 def api_guthaben_buy():
+    return jsonify({"error": "Pläne gibt es nur noch per Kartenzahlung."}), 410
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
     offer = data.get("offer")
@@ -13864,6 +13876,8 @@ def api_shop_convert():
     """Wandelt auszahlungsfähige Credits manuell 1:1 in Guthaben um. Nur der
     "paid"-Topf ist dafür zulässig -- Gratis-Kredite sind nie gegen Guthaben
     eintauschbar (siehe get_free_credits)."""
+    return jsonify({"error": "Ein Guthaben gibt es nicht mehr – du zahlst direkt aus deinen Tokens aus.",
+                    "code": "tokens_only"}), 410
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
     amount = data.get("amount")
@@ -13990,7 +14004,7 @@ def api_payout_bank_details_post():
 @app.route("/api/payout/options")
 def api_payout_options():
     return jsonify({
-        "minCents": MIN_PAYOUT_CENTS,
+        "minCents": MIN_PAYOUT_CENTS, "minTokens": MIN_PAYOUT_CENTS // 100, "tokensOnly": True,
         "feePctBank": PAYOUT_FEE_PCT_BANK, "feeGiftcardCents": PAYOUT_FEE_GIFTCARD_CENTS,
         "giftCards": [{"key": k, "label": v["label"], "values": v.get("values"), "free": bool(v.get("free"))}
                       for k, v in GIFT_CARDS.items()],
@@ -13998,7 +14012,7 @@ def api_payout_options():
     })
 
 
-PAYOUT_FEE_PCT_BANK = 3          # Überweisung: 3 % des Betrags (aufgerundet auf volle Cent)
+PAYOUT_FEE_PCT_BANK = 7          # Überweisung: 7 % der ausgezahlten Tokens (geht vom Auszahlbetrag ab, aufgerundet auf volle Cent)
 PAYOUT_FEE_GIFTCARD_CENTS = 100  # Guthabenkarte: 1 € (= 1 Token) mehr als der Kartenwert
 
 
@@ -14011,18 +14025,33 @@ def payout_fee_cents(method, amount_cents):
 @app.route("/api/payout/request", methods=["POST"])
 @login_required
 def api_payout_request():
+    """Auszahlung direkt aus auszahlbaren Tokens (1 Token = 1 €).
+    Überweisung: {"method": "bank", "tokens": N} -- N Tokens werden abgebucht, die Gebühr (7 %) geht vom
+    Auszahlbetrag ab (10 Tokens -> 9,30 €). Guthabenkarte: {"method": "giftcard", "amountCents": Kartenwert}
+    -- abgebucht werden Kartenwert + 1 Token Gebühr."""
     user_id = session["user_id"]
     data = request.get_json(silent=True) or {}
-    amount_cents = data.get("amountCents")
     method = data.get("method") or "bank"
     if method not in ("bank", "giftcard"):
         return jsonify({"error": "Unbekannte Auszahlungsart."}), 400
-    if not isinstance(amount_cents, int) or amount_cents <= 0:
-        return jsonify({"error": "Ungültiger Betrag."}), 400
-    if amount_cents < MIN_PAYOUT_CENTS:
-        return jsonify({"error": f"Mindestbetrag für eine Auszahlung sind {MIN_PAYOUT_CENTS // 100} Euro."}), 400
+    min_tokens = MIN_PAYOUT_CENTS // 100
     brand = region = None
-    if method == "giftcard":
+    if method == "bank":
+        tokens = data.get("tokens")
+        if tokens is None and isinstance(data.get("amountCents"), int) and data["amountCents"] % 100 == 0:
+            tokens = data["amountCents"] // 100          # ältere Clients schicken noch Cent-Beträge
+        if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens <= 0:
+            return jsonify({"error": "Bitte eine ganze Anzahl Tokens wählen."}), 400
+        if tokens < min_tokens:
+            return jsonify({"error": f"Auszahlen geht ab {min_tokens} Tokens."}), 400
+        fee_cents = payout_fee_cents("bank", tokens * 100)
+        amount_cents = tokens * 100 - fee_cents
+    else:
+        amount_cents = data.get("amountCents")
+        if not isinstance(amount_cents, int) or isinstance(amount_cents, bool) or amount_cents <= 0 or amount_cents % 100:
+            return jsonify({"error": "Bitte einen ganzen Euro-Betrag wählen."}), 400
+        if amount_cents < MIN_PAYOUT_CENTS:
+            return jsonify({"error": f"Mindestbetrag für eine Auszahlung sind {MIN_PAYOUT_CENTS // 100} Euro."}), 400
         brand = data.get("giftBrand")
         region = data.get("giftRegion") or "DE"
         card = GIFT_CARDS.get(brand)
@@ -14030,63 +14059,39 @@ def api_payout_request():
             return jsonify({"error": "Bitte wähle eine Guthabenkarte aus."}), 400
         if region not in GIFT_REGIONS:
             return jsonify({"error": "Bitte wähle das Land deines Store-Kontos."}), 400
-        if card.get("free"):
-            if amount_cents % 100:
-                return jsonify({"error": "Bitte einen ganzen Euro-Betrag wählen."}), 400
-        elif amount_cents not in [v * 100 for v in card["values"]]:
+        if not card.get("free") and amount_cents not in [v * 100 for v in card["values"]]:
             return jsonify({"error": f"{card['label']}-Karten gibt es mit "
                                      + ", ".join(f"{v} €" for v in card["values"]) + "."}), 400
+        fee_cents = payout_fee_cents("giftcard", amount_cents)
+        tokens = (amount_cents + fee_cents) // 100
 
-    conn = get_db()
-    if method == "bank":
-        bank_details = conn.execute(
-            "SELECT 1 FROM payout_bank_details WHERE user_id = ?", (user_id,)
-        ).fetchone()
-        if not bank_details:
+    with _write_lock:
+        conn = get_db()
+        try:
+            if method == "bank" and not conn.execute("SELECT 1 FROM payout_bank_details WHERE user_id = ?", (user_id,)).fetchone():
+                return jsonify({"error": "Bitte hinterlege zuerst deine Bankdaten – oder wähle eine Guthabenkarte."}), 400
+            # Ausgezahlt wird nur an Spieler, deren Epic-Konto bestätigt ist (per Epic-Login
+            # oder per geprüftem Video) -- bzw. deren Video gerade geprüft wird.
+            epic_state = epic_verification_state(conn, user_id)
+            if not epic_state["linked"]:
+                return jsonify({"error": "Verknüpfe zuerst dein Epic-Konto.", "code": "epic_not_linked"}), 400
+            if not epic_state["verified"] and epic_state["status"] != "pending":
+                return jsonify({"error": "Bestätige vor deiner ersten Auszahlung, dass das Epic-Konto dir gehört.",
+                                "code": "epic_unverified"}), 400
+            if tokens > get_credits(conn, user_id):
+                return jsonify({"error": f"Dafür brauchst du {tokens} auszahlbare Tokens."
+                                         + (" (Kartenwert + 1 Token Gebühr)" if method == "giftcard" else ""),
+                                "code": "not_enough_tokens"}), 400
+            cur = conn.execute(
+                "INSERT INTO payout_requests (user_id, amount_cents, method, gift_brand, gift_region, fee_cents) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, amount_cents, method, brand, region, fee_cents),
+            )
+            add_credits(conn, user_id, -tokens, "payout_request", str(cur.lastrowid))
+            conn.commit()
+            return jsonify({"ok": True, "credits": get_credits(conn, user_id), "guthabenCents": 0,
+                            "tokens": tokens, "amountCents": amount_cents, "feeCents": fee_cents})
+        finally:
             conn.close()
-            return jsonify({"error": "Bitte hinterlege zuerst deine Bankdaten – oder wähle eine Guthabenkarte."}), 400
-
-    # Ausgezahlt wird nur an Spieler, deren Epic-Konto bestätigt ist (per Epic-Login
-    # oder per geprüftem Video) -- bzw. deren Video gerade geprüft wird.
-    epic_state = epic_verification_state(conn, user_id)
-    if not epic_state["linked"]:
-        conn.close()
-        return jsonify({"error": "Verknüpfe zuerst dein Epic-Konto.", "code": "epic_not_linked"}), 400
-    if not epic_state["verified"] and epic_state["status"] != "pending":
-        conn.close()
-        return jsonify({
-            "error": "Bestätige vor deiner ersten Auszahlung, dass das Epic-Konto dir gehört.",
-            "code": "epic_unverified",
-        }), 400
-
-    fee_cents = payout_fee_cents(method, amount_cents)
-    total_cents = amount_cents + fee_cents
-    guthaben_cents = get_guthaben_cents(conn, user_id)
-    converted = 0
-    if total_cents > guthaben_cents and data.get("fromTokens"):
-        # Shop: fehlendes Guthaben im selben Schritt aus auszahlungsfähigen Tokens
-        # umtauschen (1 Token = 1 €) -- kein Umweg über "erst umtauschen".
-        converted = -(-(total_cents - guthaben_cents) // 100)
-        if converted > get_credits(conn, user_id):
-            conn.close()
-            return jsonify({"error": "Nicht genug Guthaben und auszahlungsfähige Tokens."}), 400
-        add_credits(conn, user_id, -converted, "manual_conversion", None)
-        add_guthaben_cents(conn, user_id, converted * 100, "manual_conversion", None)
-        guthaben_cents = get_guthaben_cents(conn, user_id)
-    if total_cents > guthaben_cents:
-        conn.close()
-        return jsonify({"error": f"Nicht genug Guthaben (inkl. {format_euro_cents(fee_cents)} Bearbeitungsgebühr)."}), 400
-
-    add_guthaben_cents(conn, user_id, -total_cents, "payout_request", None)
-    conn.execute(
-        "INSERT INTO payout_requests (user_id, amount_cents, method, gift_brand, gift_region, fee_cents) VALUES (?, ?, ?, ?, ?, ?)",
-        (user_id, amount_cents, method, brand, region, fee_cents),
-    )
-    conn.commit()
-    guthaben_cents = get_guthaben_cents(conn, user_id)
-    credits = get_credits(conn, user_id)
-    conn.close()
-    return jsonify({"ok": True, "guthabenCents": guthaben_cents, "credits": credits, "convertedTokens": converted})
 
 
 @app.route("/api/payout/requests")
@@ -17741,13 +17746,14 @@ def api_admin_payout_requests_update(request_id):
                 f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde überwiesen.", link="profile:payout",
             )
     if status == "rejected" and row["status"] != "rejected":
-        add_guthaben_cents(conn, row["user_id"], row["amount_cents"] + (row["fee_cents"] or 0), "payout_rejected", str(request_id))
+        # Zurück aufs Token-Konto (angefangene Euro aufgerundet -- ältere Anfragen kamen aus dem Guthaben)
+        add_credits(conn, row["user_id"], -(-(row["amount_cents"] + (row["fee_cents"] or 0)) // 100), "payout_rejected", str(request_id))
         reason = (data.get("reason") or "").strip()[:300]
         create_notification(
             conn, row["user_id"], "payout_rejected", "Auszahlung abgelehnt",
             f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde abgelehnt"
             + (f": {reason.rstrip('.!? ')}." if reason else ".")
-            + " Der Betrag ist wieder in deinem Guthaben.", link="profile:payout",
+            + " Die Tokens sind wieder auf deinem Konto.", link="profile:payout",
         )
     if status == "approved" and row["status"] == "pending":
         create_notification(

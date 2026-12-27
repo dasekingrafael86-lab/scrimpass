@@ -359,33 +359,23 @@ def test_shop_redeem_spends_free_credits_before_paid_credits(app_module, client)
     assert data["snipes"] == 1
 
 
-def test_shop_convert_no_longer_requires_active_plan(app_module, client):
-    """Frühere Regel (nur mit aktivem Plan eintauschbar) ist entfallen --
-    auszahlungsfähige Credits sind jetzt immer direkt eintauschbar."""
+def test_shop_convert_is_gone_tokens_stay(app_module, client):
+    """Ein separates Guthaben gibt es nicht mehr -- Tokens lassen sich nicht mehr in Guthaben tauschen."""
     make_user(app_module, "sc1", credits=15)
     login_as(client, "sc1")
-    # Bewusst KEIN Plan für diesen Nutzer angelegt.
-    res = client.post("/api/shop/convert", json={"amount": 5})
-    assert res.status_code == 400 and res.get_json()["code"] == "min_convert"     # erst ab 10 Tokens
     res = client.post("/api/shop/convert", json={"amount": 10})
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["credits"] == 5
-    assert data["guthabenCents"] == 1000
+    assert res.status_code == 410 and res.get_json()["code"] == "tokens_only"
+    row = db_one(app_module, "SELECT credits, guthaben_cents FROM users WHERE id='sc1'")
+    assert row["credits"] == 15 and row["guthaben_cents"] == 0
 
 
-def test_shop_convert_ignores_free_credits(app_module, client):
-    make_user(app_module, "sc2", credits=0)
-    conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE users SET free_credits = 50 WHERE id='sc2'")
-    conn.commit()
-    conn.close()
-
+def test_guthaben_buy_is_gone(app_module, client):
+    """Masterclass-Pläne gibt es nur noch per Kartenzahlung -- nicht mit Tokens/Guthaben."""
+    make_user(app_module, "sc2", credits=50)
     login_as(client, "sc2")
-    res = client.post("/api/shop/convert", json={"amount": 10})
-    assert res.status_code == 400
-    assert "auszahlungsfähige" in res.get_json()["error"]
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='sc2'")["guthaben_cents"] == 0
+    assert client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True}).status_code == 410
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM user_plans WHERE user_id='sc2'")["c"] == 0
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='sc2'")["credits"] == 50
 
 
 def test_plan_expiry_no_longer_auto_converts_credits(app_module, client):
@@ -1596,50 +1586,38 @@ def test_manual_replay_upload_creates_pending_record(app_module, client):
 # Mit Guthaben kaufen: einmalig, keine automatische Abbuchung.
 # ---------------------------------------------------------------------------
 
-def test_guthaben_buy_success(app_module, client):
-    make_user(app_module, "gu1", credits=5, guthaben_cents=1000)
-    login_as(client, "gu1")
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True})
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["credits"] == 6  # Free-Credits zurückgesetzt, dann frisch vergeben
-    assert data["guthabenCents"] == 1000 - (649 - 50)
-
-    # Mehrere spätere Requests dürfen NICHTS mehr automatisch abbuchen.
-    before = data["guthabenCents"]
-    for _ in range(3):
-        client.get("/api/profile")
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='gu1'")["guthaben_cents"] == before
+def test_plan_purchase_keeps_existing_tokens(app_module, client):
+    """Ein Plan-Kauf ohne laufenden Plan löscht vorhandene Tokens nicht mehr -- der Bonus kommt obendrauf."""
+    make_user(app_module, "gu1", credits=7)
+    conn = app_module.get_db()
+    app_module.grant_plan(conn, "gu1", "Kleines Angebot", "sess_gu1")
+    conn.commit(); conn.close()
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gu1'")["credits"] == 13
 
 
 def test_second_plan_purchase_while_active_stacks_credits(app_module, client):
-    """Kauft man einen zweiten Plan, während der erste noch läuft, sollen
-    Credits (wie Laufzeit und Snipes) oben draufaddiert werden -- nicht auf
-    0 zurückgesetzt und dann neu vergeben (das hätte den zweiten Kauf-Bonus
-    effektiv verschluckt)."""
-    make_user(app_module, "gu3", credits=0, guthaben_cents=10000)
-    login_as(client, "gu3")
-
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True})
-    assert res.status_code == 200
-    assert res.get_json()["credits"] == 6  # frischer Umstieg vom Free-Tier: 0 + 6 Bonus
-
-    # Noch während der Plan läuft: zweiter Kauf.
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True})
-    assert res.status_code == 200
-    assert res.get_json()["credits"] == 12  # 6 (vorhanden) + 6 (neuer Bonus), nicht zurückgesetzt
-
-    snipes = db_one(app_module, "SELECT snipes FROM users WHERE id='gu3'")["snipes"]
-    assert snipes == 4  # 2 + 2 Snipes, addiert (war schon vorher korrekt)
+    """Zweiter Plan während der erste läuft: Tokens und Snipes werden addiert, nichts wird zurückgesetzt."""
+    make_user(app_module, "gu3", credits=0)
+    conn = app_module.get_db()
+    app_module.grant_plan(conn, "gu3", "Kleines Angebot", "sess_gu3a")
+    conn.commit()
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gu3'")["credits"] == 6
+    app_module.grant_plan(conn, "gu3", "Kleines Angebot", "sess_gu3b")
+    conn.commit(); conn.close()
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gu3'")["credits"] == 12
+    assert db_one(app_module, "SELECT snipes FROM users WHERE id='gu3'")["snipes"] == 4
 
 
-def test_guthaben_buy_insufficient_funds(app_module, client):
-    make_user(app_module, "gu2", credits=5, guthaben_cents=10)
-    login_as(client, "gu2")
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True})
-    assert res.status_code == 402
-    assert "Nicht genug Guthaben" in res.get_json()["error"]
-    assert db_one(app_module, "SELECT guthaben_cents, credits FROM users WHERE id='gu2'")["guthaben_cents"] == 10
+def test_startup_moves_guthaben_back_to_tokens(app_module, client):
+    """Beim Start wird vorhandenes Guthaben einmalig als Tokens gutgeschrieben (angefangene Euro aufgerundet)."""
+    make_user(app_module, "gu2", credits=4, guthaben_cents=365)
+    make_user(app_module, "gu2b", credits=0, guthaben_cents=1000)
+    app_module.init_db()
+    app_module.init_db()          # idempotent
+    assert db_one(app_module, "SELECT credits, guthaben_cents FROM users WHERE id='gu2'")["credits"] == 8
+    assert db_one(app_module, "SELECT credits, guthaben_cents FROM users WHERE id='gu2'")["guthaben_cents"] == 0
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gu2b'")["credits"] == 10
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='gu2' AND type='sticky_notice'")["c"] == 1
 
 
 def test_guthaben_buy_requires_login(client):
@@ -1700,22 +1678,25 @@ BANK_DETAILS = {
 
 
 def test_payout_request_below_minimum_rejected(app_module, client):
-    make_user(app_module, "po_min", guthaben_cents=5000)
+    make_user(app_module, "po_min", credits=50)
     link_epic(app_module, "po_min", "a1" + "0" * 30, verified=True)
     login_as(client, "po_min")
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
-    res = client.post("/api/payout/request", json={"amountCents": 999})
-    assert res.status_code == 400
-    assert "10" in res.get_json()["error"]
-    # Guthaben darf bei einer abgelehnten Anfrage nicht angetastet worden sein.
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po_min'")["guthaben_cents"] == 5000
-
-    res = client.post("/api/payout/request", json={"amountCents": 1000})
+    res = client.post("/api/payout/request", json={"tokens": 9, "method": "bank"})
+    assert res.status_code == 400 and "10" in res.get_json()["error"]
+    assert client.post("/api/payout/request", json={"tokens": 10.5, "method": "bank"}).status_code == 400
+    # Tokens dürfen bei einer abgelehnten Anfrage nicht angetastet worden sein.
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='po_min'")["credits"] == 50
+    res = client.post("/api/payout/request", json={"tokens": 10, "method": "bank"})
     assert res.status_code == 200
+    d = res.get_json()
+    assert d["credits"] == 40 and d["amountCents"] == 930 and d["feeCents"] == 70     # 10 Tokens -> 9,30 € (7 %)
+    # Mehr als man hat -> abgelehnt
+    assert client.post("/api/payout/request", json={"tokens": 41, "method": "bank"}).status_code == 400
 
 
 def test_payout_admin_flow(app_module, client):
-    make_user(app_module, "po1", guthaben_cents=5000)
+    make_user(app_module, "po1", credits=50)
     link_epic(app_module, "po1", "a2" + "0" * 30, verified=True)
     login_as(client, "po1")
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
@@ -1727,7 +1708,7 @@ def test_payout_admin_flow(app_module, client):
     res = client.get("/api/admin/payout-requests")
     assert res.status_code == 200
     row = next(r for r in res.get_json()["requests"] if r["id"] == request_id)
-    assert row["amountCents"] == 2000
+    assert row["amountCents"] == 1860            # 20 Tokens − 7 % Gebühr
     assert row["hasBankDetails"] is True
     assert row["status"] == "pending"
 
@@ -1754,19 +1735,22 @@ def test_payout_admin_flow(app_module, client):
     assert final["paid_at"] is not None
 
 
-def test_payout_reject_refunds_guthaben(app_module, client):
-    make_user(app_module, "po2", guthaben_cents=3000)
+def test_payout_reject_refunds_tokens(app_module, client):
+    make_user(app_module, "po2", credits=30)
     link_epic(app_module, "po2", "a3" + "0" * 30, verified=True)
     login_as(client, "po2")
     client.post("/api/payout/bank-details", json=BANK_DETAILS)
-    client.post("/api/payout/request", json={"amountCents": 1500})
+    assert client.post("/api/payout/request", json={"tokens": 15, "method": "bank"}).status_code == 200
     request_id = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='po2'")["id"]
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po2'")["guthaben_cents"] == 1455   # 1500 + 3 % Gebühr
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='po2'")["credits"] == 15
 
     login_as(client, "admin_test_user")
     res = client.post(f"/api/admin/payout-requests/{request_id}", json={"status": "rejected"})
     assert res.status_code == 200
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='po2'")["guthaben_cents"] == 3000
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='po2'")["credits"] == 30
+    # Zweimal ablehnen bucht nicht doppelt zurück
+    client.post(f"/api/admin/payout-requests/{request_id}", json={"status": "rejected"})
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='po2'")["credits"] == 30
 
 
 # ---------------------------------------------------------------------------
@@ -2022,7 +2006,7 @@ def test_team_create_with_invite_usernames_creates_notification(app_module, clie
 
 
 def test_payout_paid_creates_notification(app_module, client):
-    make_user(app_module, "npayout", guthaben_cents=5000)
+    make_user(app_module, "npayout", credits=50)
     link_epic(app_module, "npayout", "a4" + "0" * 30, verified=True)
     login_as(client, "npayout")
     client.post("/api/payout/bank-details", json=BANK_DETAILS)
@@ -2038,7 +2022,7 @@ def test_payout_paid_creates_notification(app_module, client):
     data = client.get("/api/notifications").get_json()
     assert data["unreadCount"] == 2                      # "genehmigt" und "überwiesen"
     notif = next(n for n in data["notifications"] if n["type"] == "payout_paid")
-    assert "20,00€" in notif["body"] and notif["link"] == "profile:payout"
+    assert "18,60€" in notif["body"] and notif["link"] == "profile:payout"
     assert any(n["type"] == "payout_approved" for n in data["notifications"])
 
 
@@ -2215,27 +2199,20 @@ def test_normal_browsing_never_hits_the_global_rate_limit(app_module, client):
 
 
 def test_plan_purchase_requires_waiver_consent(app_module, client):
-    """Ohne ausdrückliche Zustimmung zur sofortigen Ausführung (§ 356 Abs. 4 BGB)
-    darf kein Kauf zustande kommen -- weder per Stripe noch mit Guthaben."""
-    make_user(app_module, "wc1", guthaben_cents=5000)
+    """Ohne ausdrückliche Zustimmung zur sofortigen Ausführung (§ 356 Abs. 4 BGB) darf kein Kauf zustande kommen."""
+    make_user(app_module, "wc1", credits=50)
     login_as(client, "wc1")
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot"})
-    assert res.status_code == 400 and res.get_json()["code"] == "waiver_consent_required"
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": "yes"})
-    assert res.status_code == 400
     res = client.post("/api/plans/checkout", json={"offer": "Kleines Angebot"})
     assert res.status_code == 400 and res.get_json()["code"] == "waiver_consent_required"
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM user_plans WHERE user_id='wc1'")["c"] == 0
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='wc1'")["guthaben_cents"] == 5000
 
 
-def test_guthaben_purchase_stores_consent_timestamp(app_module, client):
-    make_user(app_module, "wc2", guthaben_cents=5000)
-    login_as(client, "wc2")
-    res = client.post("/api/guthaben/buy", json={"offer": "Kleines Angebot", "waiverConsent": True})
-    assert res.status_code == 200
-    row = db_one(app_module, "SELECT waiver_consent_at FROM user_plans WHERE user_id='wc2'")
-    assert row["waiver_consent_at"]
+def test_plan_grant_stores_consent_timestamp(app_module, client):
+    make_user(app_module, "wc2")
+    conn = app_module.get_db()
+    app_module.grant_plan(conn, "wc2", "Kleines Angebot", "sess_wc2", consent_at=app_module.now_iso())
+    conn.commit(); conn.close()
+    assert db_one(app_module, "SELECT waiver_consent_at FROM user_plans WHERE user_id='wc2'")["waiver_consent_at"]
 
 
 # ---------------------------------------------------------------------------
@@ -2733,7 +2710,7 @@ def test_manual_link_still_counts_for_referral_and_welcome(app_module, client):
 
 
 def _payout_ready_user(app_module, client, uid, epic_hex):
-    make_user(app_module, uid, guthaben_cents=5000)
+    make_user(app_module, uid, credits=50)
     login_as(client, uid)
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
     assert client.post("/api/epic/manual-link", json={"accountId": epic_hex, "displayName": uid + "_epic"}).status_code == 200
@@ -5620,7 +5597,7 @@ def test_client_report_without_any_epic_link_is_refused(app_module, client):
 
 
 def test_approved_payout_can_be_marked_paid_after_epic_link_was_removed(app_module, client):
-    make_user(app_module, "pp1", guthaben_cents=5000)
+    make_user(app_module, "pp1", credits=50)
     link_epic(app_module, "pp1", "1" * 32, verified=True)
     login_as(client, "pp1")
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
@@ -5888,7 +5865,7 @@ def test_outdated_client_report_is_remembered_for_the_hint(app_module, client):
 # ---------------------------------------------------------------------------
 
 def test_payout_rejection_and_approval_notify_the_player(app_module, client):
-    make_user(app_module, "pn1", guthaben_cents=5000)
+    make_user(app_module, "pn1", credits=50)
     link_epic(app_module, "pn1", "8" * 32, verified=True)
     login_as(client, "pn1")
     client.post("/api/payout/bank-details", json=BANK_DETAILS)
@@ -5900,7 +5877,7 @@ def test_payout_rejection_and_approval_notify_the_player(app_module, client):
     client.post(f"/api/admin/payout-requests/{ids[1]}", json={"status": "approved"})
     rows = {r["type"]: r for r in sqlite3.connect(app_module.DB_PATH).execute(
         "SELECT type, title, body, link FROM notifications WHERE user_id='pn1'").fetchall() for r in [dict(zip(("type", "title", "body", "link"), r))]}
-    assert rows["payout_rejected"]["body"].endswith("wurde abgelehnt: IBAN ungültig. Der Betrag ist wieder in deinem Guthaben.")
+    assert rows["payout_rejected"]["body"].endswith("wurde abgelehnt: IBAN ungültig. Die Tokens sind wieder auf deinem Konto.")
     assert rows["payout_rejected"]["link"] == "profile:payout"
     assert "genehmigt" in rows["payout_approved"]["body"]
 
@@ -6062,8 +6039,7 @@ def test_support_menu_categories_are_kept(app_module, client):
 
 
 def test_tournament_winnings_are_withdrawable_from_10_euros(app_module, client):
-    """Turniergewinn -> auszahlungsfähige Tokens (keine Umsatzbedingung) -> 1:1 in
-    Guthaben -> Auszahlung ab 10 € (= 10 Tokens)."""
+    """Turniergewinn -> auszahlbare Tokens -> direkt auszahlen ab 10 Tokens (1 Token = 1 €)."""
     make_user(app_module, "tw1")
     link_epic(app_module, "tw1", "ab" * 16, verified=True)
     conn = app_module.get_db()
@@ -6071,18 +6047,16 @@ def test_tournament_winnings_are_withdrawable_from_10_euros(app_module, client):
     conn.commit(); conn.close()
     assert db_one(app_module, "SELECT credits FROM users WHERE id='tw1'")["credits"] == 12
     login_as(client, "tw1")
-    assert client.post("/api/shop/convert", json={"amount": 13}).status_code == 400
-    res = client.post("/api/shop/convert", json={"amount": 12})
-    assert res.status_code == 200 and res.get_json()["guthabenCents"] == 1200
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
-    assert client.post("/api/payout/request", json={"amountCents": 999}).status_code == 400
-    assert client.post("/api/payout/request", json={"amountCents": 1200}).status_code == 400   # + 3 % Gebühr reicht nicht
-    assert client.post("/api/payout/request", json={"amountCents": 1100}).status_code == 200
-    # Gratis-Tokens (z. B. aus Gratis-Runden) lassen sich nicht umtauschen
+    assert client.post("/api/payout/request", json={"tokens": 9, "method": "bank"}).status_code == 400
+    assert client.post("/api/payout/request", json={"tokens": 13, "method": "bank"}).status_code == 400
+    res = client.post("/api/payout/request", json={"tokens": 12, "method": "bank"})
+    assert res.status_code == 200 and res.get_json()["amountCents"] == 1116 and res.get_json()["credits"] == 0
+    # Gratis-Tokens (z. B. aus Gratis-Runden) sind nicht auszahlbar
     conn = app_module.get_db()
-    app_module.add_round_winnings(conn, "tw1", 5, 0, "match_reward", "r1")
+    app_module.add_round_winnings(conn, "tw1", 15, 0, "match_reward", "r1")
     conn.commit(); conn.close()
-    assert client.post("/api/shop/convert", json={"amount": 5}).status_code == 400
+    assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 400
 
 
 # ---------------------------------------------------------------------------
@@ -7270,19 +7244,19 @@ def test_provisional_placement_alone_is_scored_but_admin_is_told(app_module, cli
 # ---------------------------------------------------------------------------
 
 def test_giftcard_payout_without_bank_details_and_code_delivery(app_module, client):
-    make_user(app_module, "gc1", guthaben_cents=5000)
+    make_user(app_module, "gc1", credits=50)
     link_epic(app_module, "gc1", "c1" + "0" * 30, verified=True)
     login_as(client, "gc1")
     opts = client.get("/api/payout/options").get_json()
     assert any(c["key"] == "playstation" for c in opts["giftCards"])
-    # Kein Kartenwert, den es gibt -> abgelehnt, Guthaben unberührt.
+    # Kein Kartenwert, den es gibt -> abgelehnt, Tokens unberührt.
     res = client.post("/api/payout/request", json={"amountCents": 1300, "method": "giftcard", "giftBrand": "playstation"})
     assert res.status_code == 400
-    assert db_one(app_module, "SELECT guthaben_cents FROM users WHERE id='gc1'")["guthaben_cents"] == 5000
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc1'")["credits"] == 50
     # Gültig, ohne Bankdaten.
     res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation", "giftRegion": "AT"})
     assert res.status_code == 200, res.get_json()
-    assert res.get_json()["guthabenCents"] == 2400            # 25 € Karte + 1 € Gebühr
+    assert res.get_json()["credits"] == 24 and res.get_json()["tokens"] == 26      # 25 € Karte + 1 Token Gebühr
     rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='gc1'")["id"]
     mine = client.get("/api/payout/requests").get_json()["requests"][0]
     assert mine["method"] == "giftcard" and mine["giftLabel"] == "PlayStation Store" and mine["giftCode"] is None
@@ -7302,7 +7276,7 @@ def test_giftcard_payout_without_bank_details_and_code_delivery(app_module, clie
 
 
 def test_giftcard_free_amount_and_bank_still_needs_details(app_module, client):
-    make_user(app_module, "gc2", guthaben_cents=5000)
+    make_user(app_module, "gc2", credits=50)
     link_epic(app_module, "gc2", "c2" + "0" * 30, verified=True)
     login_as(client, "gc2")
     assert client.post("/api/payout/request", json={"amountCents": 1700, "method": "giftcard", "giftBrand": "amazon"}).status_code == 200
@@ -7311,21 +7285,16 @@ def test_giftcard_free_amount_and_bank_still_needs_details(app_module, client):
     assert res.status_code == 400 and "Bankdaten" in res.get_json()["error"]
 
 
-def test_shop_giftcard_converts_missing_tokens_in_one_step(app_module, client):
-    make_user(app_module, "gc3", guthaben_cents=1000, credits=20)
+def test_giftcard_needs_card_value_plus_one_token(app_module, client):
+    make_user(app_module, "gc3", credits=25)
     link_epic(app_module, "gc3", "c3" + "0" * 30, verified=True)
     login_as(client, "gc3")
-    # 25 € Karte: 10 € Guthaben + 15 Tokens werden automatisch umgetauscht.
-    res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation",
-                                                   "fromTokens": True})
-    assert res.status_code == 200, res.get_json()
-    d = res.get_json()
-    assert d["convertedTokens"] == 16 and d["credits"] == 4 and d["guthabenCents"] == 0
-    # Zu wenig insgesamt -> nichts wird umgetauscht.
-    res = client.post("/api/payout/request", json={"amountCents": 5000, "method": "giftcard", "giftBrand": "playstation",
-                                                   "fromTokens": True})
-    assert res.status_code == 400
-    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 4
+    # 25 € Karte braucht 26 Tokens -> mit 25 nicht möglich, nichts wird abgebucht.
+    res = client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation"})
+    assert res.status_code == 400 and res.get_json()["code"] == "not_enough_tokens"
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='gc3'")["credits"] == 25
+    res = client.post("/api/payout/request", json={"amountCents": 2000, "method": "giftcard", "giftBrand": "playstation"})
+    assert res.status_code == 200 and res.get_json()["credits"] == 4
 
 
 def test_bank_details_validate_iban_and_bic(app_module, client):
@@ -7348,14 +7317,15 @@ def test_bank_details_validate_iban_and_bic(app_module, client):
     assert res.status_code == 400 and res.get_json()["field"] == "iban"
 
 
-def test_bank_withdraw_converts_tokens_in_one_step(app_module, client):
-    make_user(app_module, "ib2", guthaben_cents=500, credits=10)
+def test_bank_payout_accepts_legacy_cent_amounts(app_module, client):
+    """Ältere Clients schicken noch amountCents (ganze Euro) -- wird als Token-Anzahl verstanden."""
+    make_user(app_module, "ib2", credits=12)
     link_epic(app_module, "ib2", "d2" + "0" * 30, verified=True)
     login_as(client, "ib2")
     assert client.post("/api/payout/bank-details", json=BANK_DETAILS).status_code == 200
-    res = client.post("/api/payout/request", json={"amountCents": 1250, "method": "bank", "fromTokens": True})
-    assert res.status_code == 200, res.get_json()
-    assert res.get_json()["convertedTokens"] == 8 and res.get_json()["guthabenCents"] == 12   # 12,50 € + 0,38 € Gebühr
+    assert client.post("/api/payout/request", json={"amountCents": 1250, "method": "bank"}).status_code == 400
+    res = client.post("/api/payout/request", json={"amountCents": 1200, "method": "bank"})
+    assert res.status_code == 200 and res.get_json()["credits"] == 0 and res.get_json()["amountCents"] == 1116
 
 
 # ---------------------------------------------------------------------------
@@ -8481,7 +8451,7 @@ def add_credits(app_module, uid, n):
 
 
 def test_giftcards_from_10_euros_except_nintendo(app_module, client):
-    make_user(app_module, "gc10", guthaben_cents=1100)
+    make_user(app_module, "gc10", credits=11)
     link_epic(app_module, "gc10", "c9" + "0" * 30, verified=True)
     login_as(client, "gc10")
     cards = {c["key"]: c for c in client.get("/api/payout/options").get_json()["giftCards"]}
@@ -8489,7 +8459,7 @@ def test_giftcards_from_10_euros_except_nintendo(app_module, client):
     assert min(cards["nintendo"]["values"]) == 15
     assert client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "nintendo"}).status_code == 400
     res = client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "xbox"})
-    assert res.status_code == 200 and res.get_json()["guthabenCents"] == 0
+    assert res.status_code == 200 and res.get_json()["credits"] == 0
 
 
 # ---------------------------------------------------------------------------
