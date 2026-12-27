@@ -545,7 +545,7 @@
     <p class="hint" style="color:var(--text-faint); margin-top:-6px;">1 Token = 1 €. Auszahlbare Tokens sind das, was Spieler theoretisch auszahlen lassen könnten.</p>
     <div class="stat-grid" id="bal-grid"><p class="empty">Lädt…</p></div>
     <div class="card" style="margin-top:12px;">
-      <div class="stat-recent-title">Wie viele Spieler haben wie viel auszahlbaren Wert? (Tokens + Guthaben in €)</div>
+      <div class="stat-recent-title">Wie viele Spieler haben wie viel auszahlbaren Wert? (auszahlbare Tokens, 1 Token = 1 €)</div>
       <div id="bal-holders"><p class="empty">Lädt…</p></div>
     </div>
     <div class="card" style="margin-top:12px;">
@@ -1651,7 +1651,7 @@
 
     el.querySelectorAll('[data-approve]').forEach(btn => btn.addEventListener('click', () => updatePayoutRequest(btn.dataset.approve, 'approved')));
     el.querySelectorAll('[data-reject]').forEach(btn => btn.addEventListener('click', async () => {
-      const {ok, reason} = await askConfirm({title: 'Auszahlung ablehnen?', text: 'Der Betrag geht zurück ins Guthaben des Spielers. Er wird benachrichtigt und sieht deinen Grund.', withReason: true});
+      const {ok, reason} = await askConfirm({title: 'Auszahlung ablehnen?', text: 'Die Tokens gehen zurück auf das Konto des Spielers. Er wird benachrichtigt und sieht deinen Grund.', withReason: true});
       if(ok) updatePayoutRequest(btn.dataset.reject, 'rejected', reason || '');
     }));
     el.querySelectorAll('[data-paid]').forEach(btn => btn.addEventListener('click', async () => {
@@ -1762,7 +1762,6 @@
     document.getElementById('bal-grid').innerHTML = [
       tile('Auszahlbare Tokens im Umlauf', t.paid, `${t.holders} Spieler haben welche · ≈ ${euro(t.paid * 100)}`, true),
       tile('Gratis-Tokens', t.free, 'nicht auszahlbar'),
-      tile('Guthaben (Euro)', euro(data.guthabenCents), 'umgetauscht, noch nicht ausgezahlt'),
       tile('Ausgezahlt', euro(pc('paid').cents), `${pc('paid').count} Auszahlungen`, true),
       tile('Offene Auszahlungen', euro(pc('pending').cents + pc('approved').cents), `${pc('pending').count + pc('approved').count} Anfragen`),
       tile('Abgelehnt', euro(pc('rejected').cents), `${pc('rejected').count} Anfragen`),

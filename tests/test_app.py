@@ -10231,3 +10231,98 @@ def test_admin_grant_tokens_requires_admin(app_module, client):
     login_as(client, "comp_other")
     res = client.post("/api/admin/users/grant-tokens", json={"username": "comp_other", "amount": 2})
     assert res.status_code in (401, 403)
+
+
+# ---------------------------------------------------------------------------
+# Nur noch Tokens: Auszahlung, Ablehnung, Plan-Kauf und Gratis-Tokens in allen Kombinationen
+# ---------------------------------------------------------------------------
+
+def test_paid_payout_cannot_be_rejected_and_rejected_cannot_be_approved(app_module, client):
+    make_user(app_module, "tx1", credits=40)
+    link_epic(app_module, "tx1", "e1" + "0" * 30, verified=True)
+    login_as(client, "tx1")
+    client.post("/api/payout/bank-details", json=BANK_DETAILS)
+    assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 200
+    assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 200
+    a, b = [r[0] for r in sqlite3.connect(app_module.DB_PATH).execute(
+        "SELECT id FROM payout_requests WHERE user_id='tx1' ORDER BY id").fetchall()]
+    login_as(client, "admin_test_user")
+    # a: genehmigt + ausgezahlt -> Ablehnen danach darf nichts zurückbuchen
+    assert client.post(f"/api/admin/payout-requests/{a}", json={"status": "approved"}).status_code == 200
+    assert client.post(f"/api/admin/payout-requests/{a}", json={"status": "paid"}).status_code == 200
+    assert client.post(f"/api/admin/payout-requests/{a}", json={"status": "rejected"}).status_code == 400
+    # b: abgelehnt (Tokens zurück) -> danach nicht mehr genehmigen/auszahlen
+    assert client.post(f"/api/admin/payout-requests/{b}", json={"status": "rejected"}).status_code == 200
+    assert client.post(f"/api/admin/payout-requests/{b}", json={"status": "approved"}).status_code == 400
+    assert client.post(f"/api/admin/payout-requests/{b}", json={"status": "paid"}).status_code == 400
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='tx1'")["credits"] == 30   # 40 − 10 (a) − 10 (b) + 10 (b zurück)
+
+
+def test_giftcard_rejection_refunds_card_value_plus_fee(app_module, client):
+    make_user(app_module, "tx2", credits=30)
+    link_epic(app_module, "tx2", "e2" + "0" * 30, verified=True)
+    login_as(client, "tx2")
+    assert client.post("/api/payout/request", json={"amountCents": 2000, "method": "giftcard", "giftBrand": "playstation"}).status_code == 200
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='tx2'")["credits"] == 9
+    rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='tx2'")["id"]
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "rejected"}).status_code == 200
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='tx2'")["credits"] == 30
+
+
+def test_free_tokens_are_never_paid_out(app_module, client):
+    make_user(app_module, "tx3", credits=3)
+    sqlite3_conn = sqlite3.connect(app_module.DB_PATH)
+    sqlite3_conn.execute("UPDATE users SET free_credits = 80 WHERE id='tx3'"); sqlite3_conn.commit(); sqlite3_conn.close()
+    link_epic(app_module, "tx3", "e3" + "0" * 30, verified=True)
+    login_as(client, "tx3")
+    client.post("/api/payout/bank-details", json=BANK_DETAILS)
+    assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 400
+    assert client.post("/api/payout/request", json={"amountCents": 1000, "method": "giftcard", "giftBrand": "xbox"}).status_code == 400
+    row = db_one(app_module, "SELECT credits, free_credits FROM users WHERE id='tx3'")
+    assert row["credits"] == 3 and row["free_credits"] == 80
+    # 10 Gratis -> 2 auszahlbare: danach zählen nur die getauschten
+    assert client.post("/api/shop/free-exchange", json={"packs": 4}).status_code == 200
+    row = db_one(app_module, "SELECT credits, free_credits FROM users WHERE id='tx3'")
+    assert row["credits"] == 11 and row["free_credits"] == 40
+    assert client.post("/api/payout/request", json={"tokens": 11, "method": "bank"}).status_code == 200
+
+
+def test_plan_purchase_is_idempotent_and_keeps_free_and_paid_tokens(app_module, client):
+    make_user(app_module, "tx4", credits=5)
+    c = sqlite3.connect(app_module.DB_PATH)
+    c.execute("UPDATE users SET free_credits = 12 WHERE id='tx4'"); c.commit(); c.close()
+    conn = app_module.get_db()
+    app_module.grant_plan(conn, "tx4", "Großes Angebot", "cs_test_tx4")
+    app_module.grant_plan(conn, "tx4", "Großes Angebot", "cs_test_tx4")     # Webhook + Rückkehr
+    conn.commit(); conn.close()
+    row = db_one(app_module, "SELECT credits, free_credits, plan_credits, snipes FROM users WHERE id='tx4'")
+    assert row["credits"] == 15 and row["free_credits"] == 12 and row["plan_credits"] == 10 and row["snipes"] == 5
+    assert db_one(app_module, "SELECT COUNT(*) AS c FROM user_plans WHERE user_id='tx4'")["c"] == 1
+
+
+def test_plan_tokens_shrink_with_payout_and_entries_use_plan_tokens_first(app_module, client):
+    make_user(app_module, "tx5", credits=0)
+    conn = app_module.get_db()
+    app_module.grant_plan(conn, "tx5", "Großes Angebot", "cs_test_tx5")          # +10 (Plan-Tokens)
+    app_module.add_credits(conn, "tx5", 8, "tournament_reward", "t1")           # +8 Gewinn
+    assert app_module.pay_entry(conn, "tx5", 2, 1) == "plan"
+    conn.commit(); conn.close()
+    row = db_one(app_module, "SELECT credits, plan_credits FROM users WHERE id='tx5'")
+    assert row["credits"] == 16 and row["plan_credits"] == 8
+    link_epic(app_module, "tx5", "e5" + "0" * 30, verified=True)
+    login_as(client, "tx5")
+    client.post("/api/payout/bank-details", json=BANK_DETAILS)
+    assert client.post("/api/payout/request", json={"tokens": 12, "method": "bank"}).status_code == 200
+    row = db_one(app_module, "SELECT credits, plan_credits FROM users WHERE id='tx5'")
+    assert row["credits"] == 4 and row["plan_credits"] <= row["credits"]
+
+
+def test_admin_grant_tokens_are_withdrawable(app_module, client):
+    make_user(app_module, "tx6", username="tx6_name", credits=8)
+    link_epic(app_module, "tx6", "e6" + "0" * 30, verified=True)
+    login_as(client, "admin_test_user")
+    assert client.post("/api/admin/users/grant-tokens", json={"username": "tx6_name", "amount": 2}).status_code == 200
+    login_as(client, "tx6")
+    client.post("/api/payout/bank-details", json=BANK_DETAILS)
+    assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 200

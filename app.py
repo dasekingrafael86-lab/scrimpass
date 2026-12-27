@@ -7621,10 +7621,8 @@ def grant_plan(conn, user_id, offer, stripe_session_id, keep_credits=False, cons
     Abfrage) — nie direkt vom Client. Über stripe_session_id idempotent:
     derselbe Checkout kann nicht zweimal gutgeschrieben werden (z.B. wenn
     sowohl der Webhook als auch die Rückkehr-Bestätigung greifen).
-    keep_credits=True (nur bei automatischer Abo-Verlängerung): das bisherige
-    Credit-Guthaben bleibt erhalten statt zurückgesetzt zu werden — sonst
-    würden mit dem Plan erspielte, auszahlbare Credits bei jeder Verlängerung
-    verfallen."""
+    Vorhandene Tokens bleiben immer erhalten (keep_credits ist nur noch aus
+    Kompatibilität da)."""
     plan = PLANS.get(offer)
     if not plan:
         return None
@@ -7647,21 +7645,19 @@ def grant_plan(conn, user_id, offer, stripe_session_id, keep_credits=False, cons
             stacking = True
     expires_at = (base_time + timedelta(days=plan["days"])).strftime("%Y-%m-%d %H:%M:%S")
 
-    # Ein Plan-Kauf setzt das Credit-Guthaben nur zurück, wenn gerade KEIN
-    # Plan mehr läuft (Übergang vom Free-Tier) — das verhindert, dass im
-    # Free-Tier (nicht auszahlbar) erspielte Credits durch einen Plan-Kauf
-    # auszahlungsfähig würden. Läuft dagegen schon ein Plan (Stacking-Kauf),
-    # sind die vorhandenen Credits bereits auszahlungsfähig erspielt bzw.
-    # aus dem letzten Kauf-Bonus — die bleiben erhalten, der neue Bonus wird
-    # einfach oben draufaddiert.
     # Vorhandene Tokens bleiben beim Plan-Kauf immer erhalten (seit es kein separates Guthaben mehr
     # gibt, sind Tokens das einzige auszahlbare Konto) -- der Plan-Bonus kommt einfach obendrauf.
 
-    conn.execute(
-        "INSERT INTO user_plans (user_id, plan_key, expires_at, stripe_session_id, waiver_consent_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (user_id, offer, expires_at, stripe_session_id, consent_at),
-    )
+    try:
+        conn.execute(
+            "INSERT INTO user_plans (user_id, plan_key, expires_at, stripe_session_id, waiver_consent_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (user_id, offer, expires_at, stripe_session_id, consent_at),
+        )
+    except sqlite3.IntegrityError:
+        # Dieselbe Stripe-Session wurde gerade parallel schon gutgeschrieben (eindeutiger Index)
+        conn.rollback()
+        return get_active_plan(conn, user_id)
     add_credits(conn, user_id, plan["grant_credits"], "plan_purchase", offer)
     conn.execute("UPDATE users SET plan_credits = plan_credits + ? WHERE id = ?", (plan["grant_credits"], user_id))
     add_snipes(conn, user_id, plan["snipes"])
@@ -17716,6 +17712,14 @@ def api_admin_payout_requests_update(request_id):
     if status == "paid" and row["status"] != "approved":
         conn.close()
         return jsonify({"error": "Erst genehmigen, bevor sie als ausgezahlt markiert werden kann."}), 400
+    # Abgelehnt = Tokens gehen zurück -- das darf nur vor der Auszahlung passieren, und eine
+    # abgelehnte (schon erstattete) Anfrage darf nicht wieder genehmigt werden (sonst doppelt).
+    if status == "rejected" and row["status"] not in ("pending", "approved", "rejected"):
+        conn.close()
+        return jsonify({"error": "Diese Auszahlung ist schon erledigt und kann nicht mehr abgelehnt werden."}), 400
+    if status == "approved" and row["status"] not in ("pending", "approved"):
+        conn.close()
+        return jsonify({"error": "Nur offene Anfragen können genehmigt werden."}), 400
     if status == "approved" and not conn.execute(
         "SELECT 1 FROM epic_connections WHERE user_id = ? AND verified_at IS NOT NULL", (row["user_id"],)
     ).fetchone():
