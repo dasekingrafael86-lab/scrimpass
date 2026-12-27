@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <script src="/i18n-en.js"></script>
 <script src="/i18n.js"></script>
+<script>
+// Beim Laden / Neuladen immer oben starten (der Browser würde sonst die alte Scroll-Position wiederherstellen)
+if('scrollRestoration' in history) history.scrollRestoration = 'manual';
+window.addEventListener('load', () => window.scrollTo(0, 0));
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ScrimPass</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
