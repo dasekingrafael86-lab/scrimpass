@@ -9,6 +9,22 @@
 if('scrollRestoration' in history) history.scrollRestoration = 'manual';
 window.addEventListener('load', () => window.scrollTo(0, 0));
 </script>
+<script>
+// Der Desktop-Zoom (html{zoom}) vergrößert in neueren Browsern auch 100vh – alles mit 100vh wäre dann höher
+// als das Fenster (z. B. die Seitenleiste unten abgeschnitten). --vhz ist dieser Faktor, CSS teilt 100vh dadurch.
+(function(){
+  function fit(){
+    var p = document.createElement('div');
+    p.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100vh;visibility:hidden;pointer-events:none';
+    document.documentElement.appendChild(p);
+    var k = p.getBoundingClientRect().height / window.innerHeight;
+    p.remove();
+    document.documentElement.style.setProperty('--vhz', k > 1.01 ? k.toFixed(4) : '1');
+  }
+  document.addEventListener('DOMContentLoaded', fit);
+  window.addEventListener('resize', fit);
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ScrimPass</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -125,7 +141,7 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
     border-right:1px solid var(--border);
     display:flex; flex-direction:column;
     padding:22px 16px;
-    position:sticky; top:0; height:100vh;
+    position:sticky; top:0; height:100vh; height:calc(100vh / var(--vhz, 1));
     overflow-y:auto; overflow-x:hidden;
   }
   /* Ganze Seite: nichts schwenkt seitlich aus (clip statt hidden: das Fenster bleibt der Scroll-Bereich) */
