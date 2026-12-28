@@ -1454,8 +1454,9 @@ def round_slot_counts(conn, round_row):
 TOURNAMENT_LIST_KEEP = timedelta(days=10)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
 OPEN_LIST_KEEP_FINISHED = timedelta(hours=24)
-# Filter "Beendete Runden": so lange bleibt eine beendete Scrim-Runde dort sichtbar
-COMPLETED_LIST_KEEP = timedelta(hours=36)
+# Filter "Beendete Runden": so lange bleibt eine beendete Scrim-Runde dort sichtbar (die neuesten 100)
+# -- auch alte Runden mit Auszahlungen sollen dort nachzulesen sein.
+COMPLETED_LIST_KEEP = timedelta(days=365)
 
 
 def _neg_ts(value):

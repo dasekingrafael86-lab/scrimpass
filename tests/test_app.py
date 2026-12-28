@@ -9518,15 +9518,21 @@ def test_qualifier_bonus_audit_finds_and_fixes_double_payments(app_module, clien
     assert client.get("/api/admin/qualifier-bonus/audit").get_json()["overpaid"] == []
 
 
-def test_finished_rounds_filter_shows_scrims_of_the_last_36_hours(app_module, client):
-    recent = make_round(app_module, starts_at=iso(timedelta(hours=-3)), status="completed")
-    old = make_round(app_module, starts_at=iso(timedelta(hours=-50)), status="completed")
+def test_finished_rounds_filter_keeps_old_scrims(app_module, client):
+    # Die ersten 24 h stehen beendete Runden bei den offenen, danach unter "Beendete Runden" -- auch alte bleiben dort.
+    fresh = make_round(app_module, starts_at=iso(timedelta(hours=-3)), status="completed")
+    recent = make_round(app_module, starts_at=iso(timedelta(hours=-30)), status="completed")
+    old = make_round(app_module, starts_at=iso(timedelta(days=-9)), status="completed")
+    ancient = make_round(app_module, starts_at=iso(timedelta(days=-400)), status="completed")
     conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-2)), fresh))
     conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-26)), recent))
-    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(hours=-61)), old))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(days=-9)), old))
+    conn.execute("UPDATE scrim_rounds SET completed_at = ? WHERE id = ?", (iso(timedelta(days=-400)), ancient))
     conn.commit(); conn.close()
     ids = [m["id"] for m in client.get("/api/matches?status=completed").get_json()["matches"]]
-    assert recent in ids and old not in ids
+    assert recent in ids and old in ids
+    assert fresh not in ids and ancient not in ids
 
 
 def test_everyone_else_gets_a_join_reminder(app_module):
