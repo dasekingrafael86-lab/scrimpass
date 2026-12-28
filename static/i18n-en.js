@@ -1977,13 +1977,20 @@ window.SP_I18N_EN = {
 "Dafür brauchst du {n} auszahlbare Tokens.": "You need {n} withdrawable tokens for this.",
 "Guthaben in Tokens umgewandelt": "Balance converted to tokens",
 "💶 Dein Guthaben ist jetzt in Tokens": "💶 Your balance is now in tokens",
-"RE ^Ein separates Guthaben gibt es nicht mehr – du zahlst ab sofort direkt aus deinen Tokens aus \\(1 Token = 1 €\\)\\. Wir haben dir dafür (\\d+) Tokens? gutgeschrieben\\.$": "There's no separate balance anymore – from now on you withdraw directly from your tokens (1 token = €1). We've credited you $1 token(s) for it.",
+"Ein separates Guthaben gibt es nicht mehr – du zahlst ab sofort direkt aus deinen Tokens aus ({n} Token = {n} €). Wir haben dir dafür {n} Tokens gutgeschrieben.": "There's no separate balance anymore – from now on you withdraw directly from your tokens ({n} token = €{n}). We've credited you {n} tokens for it.",
+"Ein separates Guthaben gibt es nicht mehr – du zahlst ab sofort direkt aus deinen Tokens aus ({n} Token = {n} €). Wir haben dir dafür {n} Token gutgeschrieben.": "There's no separate balance anymore – from now on you withdraw directly from your tokens ({n} token = €{n}). We've credited you {n} token for it.",
+"Bei Scrims mit Einsatz (z. B. {n} Tokens) kannst du auch ohne Einsatz mitspielen – gewinnst du dann, bekommst du Gratis-Tokens. Im Shop tauschst du je": "In scrims with an entry fee (e.g. {n} tokens) you can also play without paying – if you win, you get free tokens. In the shop you exchange",
+"{n} Gratis-Tokens gegen {n} auszahlbare": "{n} free tokens for {n} withdrawable ones",
+"Deine Runde": "Your round",
 "Die Tokens sind wieder auf deinem Konto.": "The tokens are back in your account.",
 "Pläne gibt es nur noch per Kartenzahlung.": "Plans are only available by card payment now.",
 "Ein Guthaben gibt es nicht mehr – du zahlst direkt aus deinen Tokens aus.": "There's no separate balance anymore – you withdraw directly from your tokens.",
 "Auszahlen geht ab {n} Tokens.": "Withdrawals start at {n} tokens.",
 "Bitte eine ganze Anzahl Tokens wählen.": "Please choose a whole number of tokens.",
-"Bitte einen ganzen Euro-Betrag wählen.": "Please choose a whole euro amount."
+"Bitte einen ganzen Euro-Betrag wählen.": "Please choose a whole euro amount.",
+"Woher kommen Gratis-Tokens?": "Where do free tokens come from?",
+"Spiel mit – gratis!": "Play for free!",
+"Diese Runden sind gerade offen zur Anmeldung:": "These rounds are open for registration right now:"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
