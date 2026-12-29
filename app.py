@@ -2383,6 +2383,13 @@ def init_db():
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
+    # Großes "Auszahlung ist da"-Fenster beim Spieler: einmal zeigen, bis er es wegklickt.
+    # Beim Einführen gelten alle schon erledigten Auszahlungen als gesehen.
+    try:
+        conn.execute("ALTER TABLE payout_requests ADD COLUMN paid_seen_at TEXT")
+        conn.execute("UPDATE payout_requests SET paid_seen_at = COALESCE(paid_at, created_at) WHERE status = 'paid'")
+    except sqlite3.OperationalError:
+        pass
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS cheat_reports (
@@ -3373,7 +3380,8 @@ DAY_BEFORE = 1440                    # Stufe "morgen um ..." (nur am Vortag, nur
 JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt anmelden" (eigener Schlüssel)
 REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
 # Pop-ups, die oben rechts stehen bleiben, bis sie per X geschlossen werden (oder die Runde vorbei ist).
-STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply", "replay_request")
+STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply", "replay_request",
+                      "payout_paid", "payout_rejected")
 
 
 def replace_reminder(conn, user_id, round_id, ntype, title, body):
@@ -14114,6 +14122,53 @@ def api_payout_requests_mine():
     })
 
 
+@app.route("/api/payout/unseen")
+@login_required
+def api_payout_unseen():
+    """Erledigte Auszahlungen, die der Spieler noch nicht im großen Fenster bestätigt hat
+    (bei Guthabenkarten mit Code -- nur für ihn selbst)."""
+    user_id = session["user_id"]
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM payout_requests WHERE user_id = ? AND status = 'paid' AND paid_seen_at IS NULL ORDER BY paid_at",
+        (user_id,)).fetchall()
+    bank = conn.execute("SELECT iban_encrypted FROM payout_bank_details WHERE user_id = ?", (user_id,)).fetchone() \
+        if any((r["method"] or "bank") == "bank" for r in rows) else None
+    conn.close()
+    last4 = None
+    if bank and bank["iban_encrypted"]:
+        try:
+            last4 = decrypt_secret(bank["iban_encrypted"])[-4:]
+        except Exception:
+            last4 = None
+    return jsonify({"payouts": [
+        {"id": r["id"], "method": r["method"] or "bank", "amountCents": r["amount_cents"], "paidAt": r["paid_at"],
+         "giftBrand": r["gift_brand"], "giftLabel": GIFT_CARDS.get(r["gift_brand"] or "", {}).get("label"),
+         "giftRegion": r["gift_region"],
+         "giftCode": decrypt_secret(r["gift_code_encrypted"]) if r["gift_code_encrypted"] else None,
+         "ibanLast4": last4 if (r["method"] or "bank") == "bank" else None}
+        for r in rows]})
+
+
+@app.route("/api/payout/seen", methods=["POST"])
+@login_required
+def api_payout_seen():
+    """Großes Fenster weggeklickt: nicht mehr zeigen, und die stehende Meldung oben rechts gleich mit schließen."""
+    user_id = session["user_id"]
+    ids = [int(x) for x in ((request.get_json(silent=True) or {}).get("ids") or []) if str(x).isdigit()][:50]
+    if not ids:
+        return jsonify({"ok": True})
+    conn = get_db()
+    now = now_iso()
+    conn.execute(f"UPDATE payout_requests SET paid_seen_at = ? WHERE user_id = ? AND status = 'paid' AND id IN ({','.join('?' * len(ids))})",
+                 (now, user_id, *ids))
+    conn.execute("UPDATE notifications SET popped_at = ?, read_at = COALESCE(read_at, ?) WHERE user_id = ? AND type = 'payout_paid' AND popped_at IS NULL",
+                 (now, now, user_id))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
 # ---------------------------------------------------------------------------
 # Admin (Match-Rounds erstellen, Ergebnisse eintragen, Auszahlungen verwalten).
 # Zugriff nur für User-IDs in ADMIN_USER_IDS (.env). Ergebnis-Erfassung ist hier
@@ -17643,7 +17698,7 @@ def api_admin_payout_requests():
                 "method": r["method"] or "bank", "giftBrand": r["gift_brand"],
                 "giftLabel": GIFT_CARDS.get(r["gift_brand"] or "", {}).get("label"),
                 "giftRegion": r["gift_region"], "giftCodeSet": bool(r["gift_code_encrypted"]),
-                "paidBy": r["paid_by"], "paidAt": r["paid_at"],
+                "paidBy": r["paid_by"], "paidAt": r["paid_at"], "seenAt": r["paid_seen_at"],
                 "epicName": r["epic_name"], "epicVerified": bool(r["epic_verified_at"]),
             }
             for r in rows
@@ -17710,7 +17765,9 @@ def api_admin_payout_requests_update(request_id):
     # "Ausgezahlt" ist der Schritt, der bestätigt, dass die echte Überweisung
     # bereits gemacht wurde — deshalb erst nach "Genehmigt" möglich (kein
     # Direktsprung von "Ausstehend"), und wer es markiert hat wird festgehalten.
-    if status == "paid" and row["status"] != "approved":
+    # Guthabenkarte: Code eintragen ist die Auszahlung selbst -- geht auch direkt aus "Ausstehend".
+    # Überweisung: weiter erst genehmigen, dann (nach der echten Überweisung) als ausgezahlt markieren.
+    if status == "paid" and row["status"] != "approved" and not (row["status"] == "pending" and (row["method"] or "bank") == "giftcard"):
         conn.close()
         return jsonify({"error": "Erst genehmigen, bevor sie als ausgezahlt markiert werden kann."}), 400
     # Abgelehnt = Tokens gehen zurück -- das darf nur vor der Auszahlung passieren, und eine
@@ -17721,7 +17778,7 @@ def api_admin_payout_requests_update(request_id):
     if status == "approved" and row["status"] not in ("pending", "approved"):
         conn.close()
         return jsonify({"error": "Nur offene Anfragen können genehmigt werden."}), 400
-    if status == "approved" and not conn.execute(
+    if status in ("approved", "paid") and row["status"] == "pending" and not conn.execute(
         "SELECT 1 FROM epic_connections WHERE user_id = ? AND verified_at IS NOT NULL", (row["user_id"],)
     ).fetchone():
         conn.close()
@@ -17729,26 +17786,28 @@ def api_admin_payout_requests_update(request_id):
     gift = (row["method"] or "bank") == "giftcard"
     if status == "paid" and gift:
         code = " ".join(str(data.get("giftCode") or "").split())[:200]
-        if len(code) < 4:
+        if len(code) < 6:
             conn.close()
-            return jsonify({"error": "Trag den Code der Guthabenkarte ein."}), 400
+            return jsonify({"error": "Trag den vollständigen Code der Guthabenkarte ein."}), 400
         conn.execute("UPDATE payout_requests SET gift_code_encrypted = ? WHERE id = ?", (encrypt_secret(code), request_id))
     if status == "paid":
         conn.execute(
-            "UPDATE payout_requests SET paid_by = ?, paid_at = ? WHERE id = ?",
+            "UPDATE payout_requests SET paid_by = ?, paid_at = ?, paid_seen_at = NULL WHERE id = ?",
             (session["user_id"], now_iso(), request_id),
         )
+        # Bleibt oben rechts stehen, bis man sie wegdrückt -- dazu kommt beim Spieler das große Fenster
         if gift:
             label = GIFT_CARDS.get(row["gift_brand"] or "", {}).get("label", "Guthabenkarte")
             create_notification(
                 conn, row["user_id"], "payout_paid", "Dein Gutscheincode ist da",
                 f"Deine {label}-Karte über {format_euro_cents(row['amount_cents'])} ist bereit. "
-                f"Den Code findest du unter Profil → Auszahlung.", link="profile:payout",
+                f"Den Code findest du auch unter Profil → Auszahlung.", link="profile:payout",
             )
         else:
             create_notification(
                 conn, row["user_id"], "payout_paid", "Auszahlung überwiesen",
-                f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} wurde überwiesen.", link="profile:payout",
+                f"Deine Auszahlung über {format_euro_cents(row['amount_cents'])} ist überwiesen – "
+                f"je nach Bank ist das Geld in 1–2 Werktagen auf deinem Konto.", link="profile:payout",
             )
     if status == "rejected" and row["status"] != "rejected":
         # Zurück aufs Token-Konto (angefangene Euro aufgerundet -- ältere Anfragen kamen aus dem Guthaben)

@@ -10332,3 +10332,54 @@ def test_admin_grant_tokens_are_withdrawable(app_module, client):
     login_as(client, "tx6")
     client.post("/api/payout/bank-details", json=BANK_DETAILS)
     assert client.post("/api/payout/request", json={"tokens": 10, "method": "bank"}).status_code == 200
+
+
+def test_payout_done_popup_with_code_sticky_notice_and_one_step(app_module, client):
+    """Admin trägt den Kartencode direkt bei einer offenen Anfrage ein -> Spieler bekommt einmal
+    das große Fenster (mit Code) und eine Meldung, die stehen bleibt; Wegklicken schließt beides."""
+    make_user(app_module, "po1", credits=50)
+    link_epic(app_module, "po1", "p1" + "0" * 30, verified=True)
+    login_as(client, "po1")
+    assert client.post("/api/payout/request", json={"amountCents": 2500, "method": "giftcard", "giftBrand": "playstation"}).status_code == 200
+    rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='po1'")["id"]
+    assert client.get("/api/payout/unseen").get_json()["payouts"] == []
+    login_as(client, "admin_test_user")
+    # zu kurzer Code -> abgelehnt; direkt aus "Ausstehend" mit Code -> erledigt
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid", "giftCode": "AB1"}).status_code == 400
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid", "giftCode": "PS12-AB34-CD56"}).status_code == 200
+    assert db_one(app_module, "SELECT status FROM payout_requests WHERE id=?", rid)["status"] == "paid"
+    row = next(r for r in client.get("/api/admin/payout-requests").get_json()["requests"] if r["id"] == rid)
+    assert row["seenAt"] is None
+    assert "payout_paid" in app_module.STICKY_NOTIF_TYPES
+    login_as(client, "po1")
+    po = client.get("/api/payout/unseen").get_json()["payouts"]
+    assert len(po) == 1 and po[0]["giftCode"] == "PS12-AB34-CD56" and po[0]["giftLabel"] == "PlayStation Store" and po[0]["amountCents"] == 2500
+    assert client.post("/api/payout/seen", json={"ids": [rid]}).status_code == 200
+    assert client.get("/api/payout/unseen").get_json()["payouts"] == []
+    assert db_one(app_module, "SELECT popped_at FROM notifications WHERE user_id='po1' AND type='payout_paid'")["popped_at"]
+    login_as(client, "admin_test_user")
+    assert next(r for r in client.get("/api/admin/payout-requests").get_json()["requests"] if r["id"] == rid)["seenAt"]
+
+
+def test_bank_payout_done_popup_shows_iban_end_after_approval(app_module, client):
+    make_user(app_module, "po2", credits=50)
+    link_epic(app_module, "po2", "p2" + "0" * 30, verified=True)
+    login_as(client, "po2")
+    assert client.post("/api/payout/bank-details", json={"firstName": "Max", "lastName": "Muster", "iban": "DE89370400440532013000",
+                                                        "addressLine1": "Weg 1", "postalCode": "10115", "city": "Berlin", "country": "DE"}).status_code == 200
+    assert client.post("/api/payout/request", json={"amountCents": 1500}).status_code == 200
+    rid = db_one(app_module, "SELECT id FROM payout_requests WHERE user_id='po2'")["id"]
+    # anderer Spieler kann das Fenster nicht "wegklicken"
+    make_user(app_module, "po3", credits=0)
+    login_as(client, "po3")
+    client.post("/api/payout/seen", json={"ids": [rid]})
+    login_as(client, "admin_test_user")
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid"}).status_code == 400     # Überweisung: erst genehmigen
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "approved"}).status_code == 200
+    assert client.get("/api/payout/unseen").get_json()["payouts"] == []
+    assert client.post(f"/api/admin/payout-requests/{rid}", json={"status": "paid"}).status_code == 200
+    login_as(client, "po2")
+    po = client.get("/api/payout/unseen").get_json()["payouts"]
+    assert len(po) == 1 and po[0]["method"] == "bank" and po[0]["ibanLast4"] == "3000" and po[0]["giftCode"] is None
+    n = db_one(app_module, "SELECT title, body FROM notifications WHERE user_id='po2' AND type='payout_paid'")
+    assert "überwiesen" in n["title"] and "Werktagen" in n["body"]

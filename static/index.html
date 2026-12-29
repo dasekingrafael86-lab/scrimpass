@@ -2637,6 +2637,21 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   .win-row small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
   .win-row b.p{color:#f6c453; white-space:nowrap;}
   .win-confetti{position:absolute; inset:0; pointer-events:none;}
+  .po-modal .po-icon{background:linear-gradient(135deg,#2fbf73,#46e08a); box-shadow:0 12px 30px rgba(70,224,138,0.3);}
+  .po-modal .wl-eyebrow{color:#46e08a;}
+  .po-amount{background:linear-gradient(135deg,#7dffb0,#46e08a 50%,#2fbf73); -webkit-background-clip:text; background-clip:text;}
+  .po-list{display:flex; flex-direction:column; gap:10px; margin-bottom:16px; text-align:left; position:relative;}
+  .po-card{padding:14px; border-radius:14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); display:grid; gap:9px;}
+  .po-card.gift{background:linear-gradient(135deg, rgba(124,92,255,0.16), rgba(79,139,255,0.06)); border-color:rgba(124,92,255,0.45);}
+  .po-card.bank{background:rgba(70,224,138,0.07); border-color:rgba(70,224,138,0.32);}
+  .po-card-head{display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:14px;}
+  .po-card-head span{font-size:12px; color:var(--text-dim); font-weight:700;}
+  .po-bigcode{display:flex; align-items:center; gap:8px; padding:6px 6px 6px 14px; border-radius:11px; background:#05080f; border:1px dashed rgba(184,173,255,0.55);}
+  .po-bigcode code{flex:1; font-family:ui-monospace,Menlo,monospace; font-size:clamp(15px, 4.4vw, 20px); font-weight:800; letter-spacing:1.5px; color:#fff; word-break:break-all;}
+  .po-bigcode button{flex-shrink:0; padding:9px 14px; border-radius:9px; border:0; font-weight:800; font-size:13px; cursor:pointer; color:#0b0f1a; background:linear-gradient(135deg,#b8adff,#7c5cff);}
+  .po-bigcode button.done{background:linear-gradient(135deg,#7dffb0,#46e08a);}
+  .po-how{font-size:12.5px; color:var(--text-dim); line-height:1.45;}
+  .po-how b{color:var(--text);}
   .win-row.final{background:linear-gradient(90deg, rgba(240,180,41,0.18), rgba(240,180,41,0.04)); border-color:rgba(240,180,41,0.5);}
   .win-row.gift{background:rgba(70,224,138,0.07); border-color:rgba(70,224,138,0.3);}
   .win-row.gift b.p{color:#46e08a;}
@@ -5440,6 +5455,20 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
     <div class="win-amount" id="win-amount">+0 Tokens</div>
     <div class="win-list" id="win-list"></div>
     <button class="sc-all" id="win-ok" type="button">Weiter →</button>
+  </div>
+</div>
+
+<!-- Auszahlung erledigt: großes Fenster mit Kartencode bzw. Überweisungs-Hinweis (bleibt, bis man es wegklickt) -->
+<div class="modal-overlay" id="payout-overlay">
+  <div class="wl-modal win-modal po-modal" role="dialog" aria-modal="true" aria-labelledby="po-title">
+    <button class="modal-close-x" id="po-close" aria-label="Schließen">✕</button>
+    <div class="win-confetti" aria-hidden="true"></div>
+    <div class="wl-gift win-trophy po-icon" id="po-icon">🎮</div>
+    <div class="wl-eyebrow">AUSZAHLUNG ERLEDIGT</div>
+    <h2 class="display" id="po-title">Deine Karte ist da!</h2>
+    <div class="win-amount po-amount" id="po-amount"></div>
+    <div class="po-list" id="po-list"></div>
+    <button class="sc-all" id="po-ok" type="button">Alles klar ✓</button>
   </div>
 </div>
 
@@ -12525,6 +12554,78 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       if(typeof playMatchSound === 'function') playMatchSound(true);
   }
   setInterval(checkWins, 30000);
+
+  // ---------- Auszahlung erledigt: großes Fenster (Kartencode bzw. Überweisung) ----------
+  const poOverlay = document.getElementById('payout-overlay');
+  let poIds = [], poBusy = false, afterPayout = null;
+  const PO_HOW = {
+    playstation: 'PlayStation Store öffnen → Profilbild → <b>„Code einlösen“</b> und den Code eintippen.',
+    xbox: 'Microsoft Store oder Xbox öffnen → <b>„Code einlösen“</b> und den Code eintippen.',
+    nintendo: 'Nintendo eShop öffnen → <b>„Code einlösen“</b> und den Code eintippen.',
+    steam: 'In Steam: <b>Spiele → „Steam-Guthaben-Code einlösen …“</b>',
+    amazon: 'Auf Amazon.de: Konto → <b>„Geschenkgutschein einlösen“</b>.',
+    googleplay: 'Play Store öffnen → Profilbild → Zahlungen &amp; Abos → <b>„Geschenkcode einlösen“</b>.',
+    apple: 'App Store öffnen → Profilbild → <b>„Geschenkkarte oder Code einlösen“</b>.',
+  };
+  const PO_REGION = {DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz'};
+  const closePayout = () => {
+    poOverlay.classList.remove('open');
+    if(poIds.length) fetch('/api/payout/seen', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ids: poIds})}).catch(() => {});
+    poIds = [];
+    // die stehende Meldung oben rechts gehört dazu -- mit weg
+    document.querySelectorAll('.notif-pop[data-notif-type="payout_paid"]').forEach(el => { el.classList.add('out'); setTimeout(() => el.remove(), 230); });
+    const next = afterPayout; afterPayout = null;
+    if(next) setTimeout(next, 450);
+  };
+  // Bewusst kein Schließen über den Hintergrund: der Code soll nicht aus Versehen weg sein
+  document.getElementById('po-close').addEventListener('click', closePayout);
+  document.getElementById('po-ok').addEventListener('click', closePayout);
+  async function checkPayouts(){
+    if(!isLoggedIn || poBusy || poOverlay.classList.contains('open') || document.hidden) return false;
+    if([...document.querySelectorAll('.modal-overlay.open')].some(el => el !== poOverlay)) return false;
+    poBusy = true;
+    try {
+      const d = await fetch('/api/payout/unseen').then(r => r.ok ? r.json() : null);
+      const list = (d && d.payouts) || [];
+      if(!list.length || [...document.querySelectorAll('.modal-overlay.open')].length) return false;
+      showPayoutPopup(list);
+      return true;
+    } catch(e){ return false; } finally { poBusy = false; }
+  }
+  function showPayoutPopup(list){
+    poIds = list.map(p => p.id);
+    const gifts = list.filter(p => p.method === 'giftcard'), total = list.reduce((a, p) => a + p.amountCents, 0);
+    const one = list.length === 1 ? list[0] : null;
+    document.getElementById('po-icon').textContent = gifts.length ? (one && one.giftBrand === 'amazon' ? '🎁' : '🎮') : '💶';
+    document.getElementById('po-title').textContent = one
+      ? (one.method === 'giftcard' ? t('Deine {card}-Karte ist da!').replace('{card}', one.giftLabel || t('Guthaben'))
+                                   : t('Dein Geld ist unterwegs!'))
+      : t('Deine Auszahlungen sind da!');
+    document.getElementById('po-amount').textContent = formatEuro(total);
+    document.getElementById('po-list').innerHTML = list.map(p => p.method === 'giftcard' ? `
+      <div class="po-card gift">
+        <div class="po-card-head"><b>🎮 ${escapeHtml(p.giftLabel || t('Guthabenkarte'))} · ${formatEuro(p.amountCents)}</b><span>${escapeHtml(t(PO_REGION[p.giftRegion] || p.giftRegion || ''))}</span></div>
+        ${p.giftCode ? `<div class="po-bigcode"><code data-i18n-skip>${escapeHtml(p.giftCode)}</code><button type="button" data-po-copy="${escapeHtml(p.giftCode)}">${t('Kopieren')}</button></div>` : ''}
+        <small class="po-how">${t('So löst du ihn ein:')} ${t(PO_HOW[p.giftBrand] || 'Im Store deiner Karte unter „Code einlösen“ eintippen.')}${p.giftRegion ? ' ' + t('Gilt für Store-Konten aus {land}.').replace('{land}', t(PO_REGION[p.giftRegion] || p.giftRegion)) : ''}</small>
+      </div>` : `
+      <div class="po-card bank">
+        <div class="po-card-head"><b>🏦 ${t('Überweisung')} · ${formatEuro(p.amountCents)}</b><span>${p.ibanLast4 ? t('Konto') + ' ····' + escapeHtml(p.ibanLast4) : ''}</span></div>
+        <small class="po-how">${t('Wir haben das Geld überwiesen. Je nach Bank ist es in <b>1–2 Werktagen</b> auf deinem Konto.')}</small>
+      </div>`).join('') + `<small class="po-how" style="text-align:center;">${t('Du findest alles auch später unter Profil → Auszahlung.')}</small>`;
+    poOverlay.querySelectorAll('[data-po-copy]').forEach(b => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.poCopy); } catch(e){}
+      b.classList.add('done'); b.textContent = '✓ ' + t('Kopiert');
+      setTimeout(() => { b.classList.remove('done'); b.textContent = t('Kopieren'); }, 1600);
+    }));
+    const conf = poOverlay.querySelector('.win-confetti');
+    const bits = gifts.length ? ['🎮', '✨', '🎉', '💜'] : ['💶', '✨', '🎉', '⭐'];
+    conf.innerHTML = Array.from({length: 22}, (_, i) =>
+      `<i style="left:${Math.random() * 100}%; animation-duration:${1.6 + Math.random() * 1.6}s; animation-delay:${Math.random() * 0.6}s;">${bits[i % 4]}</i>`).join('');
+    poOverlay.classList.add('open');
+    if(typeof playMatchSound === 'function') try { playMatchSound(true); } catch(e){}
+  }
+  setInterval(checkPayouts, 30000);
   // Vorführung (nur Anzeige, ändert nichts): Code kommt -> Code weg -> nächster Code -> Gewinn-Fenster
   window.spDemo = async function(){
     const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -12547,7 +12648,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   const OPENED_ON_ROUND = urlParams.has('round');
   async function showScrimsPopup(){
     if(OPENED_ON_ROUND || new URLSearchParams(location.search).get('round')) return;
-    if(document.getElementById('win-overlay').classList.contains('open')) return;   // nie übereinander     // direkt auf eine Runde verlinkt: nicht stören
+    if(document.getElementById('win-overlay').classList.contains('open')) return;   // nie übereinander
+    if(document.getElementById('payout-overlay').classList.contains('open')) return;     // direkt auf eine Runde verlinkt: nicht stören
     if(myIsStreamer) return;                                           // stört im Stream
     let list;
     try { list = (await (await fetch('/api/matches?status=open')).json()).matches || []; } catch(e){ return; }
@@ -12578,7 +12680,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       // Bei jedem Seitenaufruf: statt des Freunde-Angebots die offenen Free Scrims zeigen.
       // Gewinne zuerst -- gibt es welche, wartet das Free-Scrims-Fenster bis zum nächsten Besuch
       // Erst Gewinne/Gutschriften, danach (nach dem Schließen) die Free Scrims -- nie beide gleichzeitig
-      if(maybePopup){ if(await checkWins()) afterWin = showScrimsPopup; else showScrimsPopup(); }
+      const winsThenScrims = async () => { if(await checkWins()) afterWin = showScrimsPopup; else showScrimsPopup(); };
+      if(await checkPayouts()) afterPayout = maybePopup ? winsThenScrims : checkWins;
+      else if(maybePopup) winsThenScrims();
       else checkWins();
     } catch(e){}
   }
@@ -12662,6 +12766,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const stack = document.getElementById('notif-pop-stack');
     const el = document.createElement('div');
     el.className = 'notif-pop';
+    el.dataset.notifType = n.type;
+    // Auszahlung erledigt: zusätzlich gleich das große Fenster
+    if(n.type === 'payout_paid') setTimeout(() => checkPayouts(), 900);
     el.innerHTML = `
       <div class="notif-pop-ic">${NOTIF_ICONS[n.type] || '🔔'}</div>
       <div style="min-width:0;">
@@ -12720,7 +12827,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   // Bleiben stehen, bis X gedrückt wird (Server: STICKY_NOTIF_TYPES). Kommt die
   // nächste Erinnerung derselben Runde, ersetzt sie die alte; ist die Runde vorbei,
   // verschwinden sie von selbst.
-  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow', 'support_reply', 'replay_request'];
+  const STICKY_NOTIF_TYPES = ['sticky_notice', 'round_reminder', 'round_tomorrow', 'support_reply', 'replay_request', 'payout_paid', 'payout_rejected'];
   let notifItems = [];
   const notifPoppedIds = new Set();
 

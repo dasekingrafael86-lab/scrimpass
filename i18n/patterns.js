@@ -14,6 +14,8 @@ window.SP_I18N_EN_PATTERNS = (function () {
     [/^„(.+)“ wurde entfernt – trag dein richtiges Epic-Konto ein\.$/, '"$1" was removed – enter your correct Epic account.'],
     [/^Bestätige deine Teilnahme für „(.+)“, sonst spielst du nicht mit\.$/, 'Confirm your participation for "$1", otherwise you won\'t play.'],
     [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll find the code under Profile → Payout.'],
+    [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du auch unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll also find the code under Profile → Payout.'],
+    [/^Deine Auszahlung über (.+) ist überwiesen – je nach Bank ist das Geld in 1–2 Werktagen auf deinem Konto\.$/, 'Your payout of $1 has been sent – depending on your bank, the money will be in your account within 1–2 business days.'],
     [/^Deine Auszahlung über (.+) ist genehmigt – dein Gutscheincode folgt\.$/, 'Your payout of $1 has been approved – your gift card code is on its way.'],
     [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],
     [/^(.+) hat die Teilnahme abgelehnt – die Anmeldung von „(.+)“ wurde deshalb zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?( Ihr könnt euch jederzeit neu anmelden\.)?$/, function (_, a, t, r, n) { return a + ' declined to take part – the registration of "' + t + '" has therefore been withdrawn.' + (r ? ' Your entry fee has been refunded.' : '') + (n ? ' You can register again at any time.' : ''); }],

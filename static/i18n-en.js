@@ -1990,7 +1990,27 @@ window.SP_I18N_EN = {
 "Bitte einen ganzen Euro-Betrag wählen.": "Please choose a whole euro amount.",
 "Woher kommen Gratis-Tokens?": "Where do free tokens come from?",
 "Spiel mit – gratis!": "Play for free!",
-"Diese Runden sind gerade offen zur Anmeldung:": "These rounds are open for registration right now:"
+"Diese Runden sind gerade offen zur Anmeldung:": "These rounds are open for registration right now:",
+"AUSZAHLUNG ERLEDIGT": "PAYOUT DONE",
+"Alles klar ✓": "Got it ✓",
+"Kopiert": "Copied",
+"Konto": "Account",
+"Deine Karte ist da!": "Your card is here!",
+"Deine {card}-Karte ist da!": "Your {card} card is here!",
+"Dein Geld ist unterwegs!": "Your money is on its way!",
+"Deine Auszahlungen sind da!": "Your payouts are here!",
+"So löst du ihn ein:": "How to redeem it:",
+"Gilt für Store-Konten aus {land}.": "Valid for store accounts from {land}.",
+"Im Store deiner Karte unter „Code einlösen“ eintippen.": "Enter it in your card's store under \"Redeem code\".",
+"Wir haben das Geld überwiesen. Je nach Bank ist es in <b>1–2 Werktagen</b> auf deinem Konto.": "We've sent the money. Depending on your bank, it will be in your account within <b>1–2 business days</b>.",
+"Du findest alles auch später unter Profil → Auszahlung.": "You'll also find everything later under Profile → Payout.",
+"PlayStation Store öffnen → Profilbild → <b>„Code einlösen“</b> und den Code eintippen.": "Open the PlayStation Store → profile picture → <b>\"Redeem code\"</b> and enter the code.",
+"Microsoft Store oder Xbox öffnen → <b>„Code einlösen“</b> und den Code eintippen.": "Open the Microsoft Store or Xbox → <b>\"Redeem a code\"</b> and enter the code.",
+"Nintendo eShop öffnen → <b>„Code einlösen“</b> und den Code eintippen.": "Open the Nintendo eShop → <b>\"Redeem code\"</b> and enter the code.",
+"In Steam: <b>Spiele → „Steam-Guthaben-Code einlösen …“</b>": "In Steam: <b>Games → \"Redeem a Steam Wallet Code…\"</b>",
+"Auf Amazon.de: Konto → <b>„Geschenkgutschein einlösen“</b>.": "On Amazon.de: Account → <b>\"Redeem a gift card\"</b>.",
+"Play Store öffnen → Profilbild → Zahlungen &amp; Abos → <b>„Geschenkcode einlösen“</b>.": "Open the Play Store → profile picture → Payments &amp; subscriptions → <b>\"Redeem gift code\"</b>.",
+"App Store öffnen → Profilbild → <b>„Geschenkkarte oder Code einlösen“</b>.": "Open the App Store → profile picture → <b>\"Redeem Gift Card or Code\"</b>."
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
@@ -2008,6 +2028,8 @@ window.SP_I18N_EN_PATTERNS = (function () {
     [/^„(.+)“ wurde entfernt – trag dein richtiges Epic-Konto ein\.$/, '"$1" was removed – enter your correct Epic account.'],
     [/^Bestätige deine Teilnahme für „(.+)“, sonst spielst du nicht mit\.$/, 'Confirm your participation for "$1", otherwise you won\'t play.'],
     [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll find the code under Profile → Payout.'],
+    [/^Deine (.+)-Karte über (.+) ist bereit\. Den Code findest du auch unter Profil → Auszahlung\.$/, 'Your $1 card worth $2 is ready. You\'ll also find the code under Profile → Payout.'],
+    [/^Deine Auszahlung über (.+) ist überwiesen – je nach Bank ist das Geld in 1–2 Werktagen auf deinem Konto\.$/, 'Your payout of $1 has been sent – depending on your bank, the money will be in your account within 1–2 business days.'],
     [/^Deine Auszahlung über (.+) ist genehmigt – dein Gutscheincode folgt\.$/, 'Your payout of $1 has been approved – your gift card code is on its way.'],
     [/^(.+): Team-Anmeldung zurückgezogen$/, function (_, r) { return T(r) + ': team registration withdrawn'; }],
     [/^(.+) hat die Teilnahme abgelehnt – die Anmeldung von „(.+)“ wurde deshalb zurückgezogen\.( Deine Teilnahmegebühr wurde erstattet\.)?( Ihr könnt euch jederzeit neu anmelden\.)?$/, function (_, a, t, r, n) { return a + ' declined to take part – the registration of "' + t + '" has therefore been withdrawn.' + (r ? ' Your entry fee has been refunded.' : '') + (n ? ' You can register again at any time.' : ''); }],
