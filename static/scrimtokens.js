@@ -894,7 +894,8 @@
   }
   const tLeft = ms => { const m = Math.max(0, Math.ceil(ms / 6e4)), h = Math.floor(m / 60), d = Math.floor(h / 24);
     return d >= 1 ? L(`in ${d} ${d === 1 ? 'Tag' : 'Tagen'}`, `in ${d} ${d === 1 ? 'day' : 'days'}`) : h >= 1 ? L(`in ${h} Std. ${m % 60} Min.`, `in ${h} h ${m % 60} min`) : L(`in ${m} Min.`, `in ${m} min`); };
-  const roundName = (no, total) => total - no === 0 ? L('Finale', 'Final') : total - no === 1 ? L('Halbfinale', 'Semi-final') : total - no === 2 ? L('Viertelfinale', 'Quarter-final') : L(`Runde ${no}`, `Round ${no}`);
+  const roundName = (no, total) => total - no === 0 ? L('Finale', 'Final') : total - no === 1 ? L('Halbfinale', 'Semi-final') : total - no === 2 ? L('Viertelfinale', 'Quarter-final')
+    : total - no === 3 ? L('Achtelfinale', 'Round of 16') : L(`Runde ${no}`, `Round ${no}`);
   // Abzeichen am Menüpunkt: LIVE, wenn ein Turnier läuft, sonst das Preisgeld des nächsten
   function tourBadge(){
     const nb = document.querySelector('[data-st-tour-nb]'); if(!nb) return;
@@ -932,7 +933,26 @@
     return '';
   }
   // Ganzer Baum von Anfang an: gespielte/laufende Runden echt, kommende als gestrichelte "?"-Kästchen
+  const MIN_SEATS = 16;
   function bracketPlan(t){
+    if(t.status === 'signup' && !(t.rounds || []).length){
+      // Vor dem Start: mind. 16 Plätze (Achtel-, Viertel-, Halbfinale, Finale); jede Anmeldung füllt einen Platz,
+      // ab 17 wächst der Baum automatisch. Ausgelost wird erst zum Start (unter den Eingecheckten).
+      const ps = (t.players || []).filter(p => p.status !== 'left');
+      let n = Math.max(MIN_SEATS, ps.length), no = 1;
+      const first = [];
+      for(let i = 0; i + 1 < n; i += 2) first.push({pre:true, a:ps[i] || null, b:ps[i + 1] || null});
+      if(n % 2) first.push({pre:true, a:ps[n - 1] || null, b:null, bye:true});
+      const rounds = [{no, real:false, pre:true, slots:first}];
+      n = first.length;
+      while(n > 1){
+        no++;
+        const matches = Math.floor(n / 2), bye = n % 2;
+        rounds.push({no, real:false, slots:[...Array(matches).fill({ph:true}), ...(bye ? [{ph:true, bye:true}] : [])]});
+        n = matches + bye;
+      }
+      return rounds;
+    }
     const rounds = (t.rounds || []).map(r => ({no:r.no, slots:r.slots, real:true}));
     let n = rounds.length ? rounds[rounds.length - 1].slots.filter(s => s.winner || s.status !== 'done').length
                           : Math.max(2, t.status === 'signup' ? (t.checkedIn || t.entries || 0) : 0);
@@ -958,12 +978,15 @@
       return `<div class="st-bk-p ${won ? 'won' : ''} ${lost || (s.status === 'done' && !s.winner) ? 'lost' : ''} ${e.id === myId ? 'me' : ''}">${av(e.name, 'sm')}<span>${esc(e.name)}</span>${won ? I.check : ''}</div>`;
     };
     const ph = `<div class="st-bk-p q"><span class="st-bk-qm">?</span><span>${L('steht noch nicht fest', 'not decided yet')}</span></div>`;
+    const seat = p => p ? `<div class="st-bk-p ${p.id === myId ? 'me' : ''}">${av(p.name, 'sm')}<span>${esc(p.name)}</span></div>`
+      : `<div class="st-bk-p q free"><span class="st-bk-qm">+</span><span>${L('Freier Platz', 'Open spot')}</span></div>`;
     return `<div class="st-card" id="st-bracket"><div class="st-h2"><h2>${L('Turnierbaum', 'Bracket')}</h2><span class="aside">${t.status === 'signup'
-        ? L(`So sieht der Baum bei ${Math.max(2, t.checkedIn || t.entries || 0)} Spielern aus – er passt sich an, wer eingecheckt ist`, `This is the bracket for ${Math.max(2, t.checkedIn || t.entries || 0)} players – it adapts to who checks in`)
+        ? L(`${de(t.entries)} von ${Math.max(MIN_SEATS, t.entries)} Plätzen belegt – sind alle voll, wächst der Baum automatisch. Ausgelost wird zum Start.`, `${t.entries} of ${Math.max(MIN_SEATS, t.entries)} spots taken – when all are full the bracket grows automatically. The draw happens at the start.`)
         : L('Klick auf ein Match, um es mit Chat anzusehen · ungerade Zahl: einer hat ein Freilos', 'Click a match to watch it with chat · odd number: one player gets a bye')}</span></div>
       <div class="st-bracket">${rounds.map(r => `<div class="st-bk-col ${r.real ? '' : 'future'}">
-        <div class="st-bk-h">${roundName(r.no, total)}<small>${r.slots.filter(x => !x.bye && x.how !== 'bye').length} ${r.slots.length === 1 ? 'Match' : 'Matches'}</small></div>
-        <div class="st-bk-list">${r.slots.map(s => s.ph ? `<div class="st-bk-m ph">${ph}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos – direkt weiter', 'Bye – straight through')}</div>` : ph}</div>`
+        <div class="st-bk-h">${roundName(r.no, total)}<small>${((k) => `${k} ${k === 1 ? 'Match' : 'Matches'}`)(r.slots.filter(x => !x.bye && x.how !== 'bye').length)}</small></div>
+        <div class="st-bk-list">${r.slots.map(s => s.pre ? `<div class="st-bk-m pre">${seat(s.a)}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos', 'Bye')}</div>` : seat(s.b)}</div>`
+          : s.ph ? `<div class="st-bk-m ph">${ph}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos – direkt weiter', 'Bye – straight through')}</div>` : ph}</div>`
           : `<div class="st-bk-m ${s.live ? 'live' : ''} ${s.how === 'bye' ? 'isbye' : ''} ${(s.a && s.a.id === myId) || (s.b && s.b.id === myId) ? 'mine' : ''} ${s.matchId ? 'click' : ''}" ${s.matchId ? `data-st-watch="${s.matchId}" role="button" tabindex="0" title="${L('Match mit Chat ansehen', 'Watch match with chat')}"` : ''} data-slot="${s.id}">
           ${row(s.a, s)}${s.how === 'bye' ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos – direkt weiter', 'Bye – straight through')}</div>` : row(s.b, s)}
           ${s.live && s.matchId ? `<span class="st-bk-live"><i></i>${s.support ? L('Support', 'Support') : 'LIVE'}</span>` : s.matchId ? `<span class="st-bk-eye">${I.chat}</span>` : ''}

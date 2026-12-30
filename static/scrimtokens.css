@@ -1656,3 +1656,7 @@ span.st-bk-live{cursor:default;}
 .st-tprize span{font-size:13px; font-weight:800; color:var(--text-dim); text-transform:uppercase; letter-spacing:.4px;}
 .st-tprize b{font-size:26px; font-weight:900; line-height:1.1;}
 .st-tprize.gold b{font-size:30px;}
+.st-bk-m.pre{border-style:solid;}
+.st-bk-p.free{color:var(--text-faint);}
+.st-bk-p.free .st-bk-qm{border-color:rgba(79,227,181,0.35); color:var(--st);}
+.st-bk-p span.st-bk-qm{flex:0 0 24px; width:24px; min-width:24px;}
