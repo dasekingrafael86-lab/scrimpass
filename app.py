@@ -548,8 +548,8 @@ def format_euro_cents(cents):
 # automatisch überwiesen.
 PLANS = {
     "Schnell-Angebot": {"price_cents": 299, "days": 2, "dropmaps": 3, "snipes": 0, "grant_credits": 2},
-    "Kleines Angebot": {"price_cents": 649, "days": 7, "dropmaps": 5, "snipes": 2, "grant_credits": 6},
-    "Großes Angebot": {"price_cents": 999, "days": 10, "dropmaps": 7, "snipes": 5, "grant_credits": 10},
+    "Kleines Angebot": {"price_cents": 649, "days": 7, "dropmaps": 5, "snipes": 0, "grant_credits": 6},
+    "Großes Angebot": {"price_cents": 999, "days": 10, "dropmaps": 7, "snipes": 0, "grant_credits": 10},
 }
 # Anzeigenamen auf Englisch (die deutschen Namen bleiben die internen Schlüssel).
 PLAN_NAMES_EN = {
@@ -1794,7 +1794,6 @@ DROPMAPS_BY_ID = {d["id"]: d for d in DROPMAPS}
 # automatisch und einmalig gutgeschrieben (Tokens als Gratis-Tokens).
 REFERRAL_COOKIE = "sp_ref"
 REFERRAL_MILESTONES = [
-    {"target": 2, "kind": "snipes", "amount": 5, "label": "5 Snipes"},
     {"target": 5, "kind": "tokens", "amount": 2, "label": "2 Tokens"},
     {"target": 10, "kind": "tokens", "amount": 5, "label": "5 Tokens"},
 ]
@@ -1812,9 +1811,8 @@ RANDOM_DROPMAP_COST = 2
 DROPMAP_FULL_DIR = BASE_DIR / "dropmap_maps"
 DROPMAP_FULL_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 
-SHOP_ITEMS = {
-    "Snipe": 3,
-}
+# Snipes gibt es seit 31.12.2026 nicht mehr (Rafael): alles, was nur mit Snipes ging, ist jetzt kostenlos.
+SHOP_ITEMS = {}
 
 # Dropmap alternativ mit Snipes freischalten -- dann nur befristet.
 DROPMAP_SNIPE_COST = 2
@@ -7012,7 +7010,7 @@ def api_player_stats(player_id):
     if not target:
         conn.close()
         return jsonify({"error": "Spieler nicht gefunden."}), 404
-    unlocked = player_id == user_id or has_snipe_unlock(conn, user_id, "player_stats", player_id)
+    unlocked = True          # früher nur mit Snipe -- jetzt für alle frei
     result = {
         "userId": target["id"], "username": target["username"] or "Unbekannter Spieler",
         "avatarId": target["avatar_id"], "unlocked": unlocked, "cost": SNIPE_COST_PLAYER_STATS,
@@ -7031,12 +7029,7 @@ def api_player_unlock_stats(player_id):
     if not conn.execute("SELECT 1 FROM users WHERE id = ?", (player_id,)).fetchone():
         conn.close()
         return jsonify({"error": "Spieler nicht gefunden."}), 404
-    if player_id != user_id and not spend_snipes_for_unlock(
-        conn, user_id, "player_stats", player_id, SNIPE_COST_PLAYER_STATS
-    ):
-        conn.close()
-        return jsonify({"error": "Nicht genug Snipes.", "code": "not_enough_snipes"}), 400
-    conn.commit()
+    conn.commit()            # nichts mehr zu bezahlen -- Statistiken sind frei
     snipes = get_snipes(conn, user_id)
     conn.close()
     return jsonify({"ok": True, "snipes": snipes})
@@ -7054,12 +7047,7 @@ def api_matches_unlock_players(round_id):
     player_count = conn.execute(
         "SELECT COUNT(*) AS c FROM scrim_participants WHERE round_id = ?", (round_id,)
     ).fetchone()["c"]
-    if not round_players_revealed(round_row, player_count) and not spend_snipes_for_unlock(
-        conn, user_id, "round_players", round_id, SNIPE_COST_ROUND_PLAYERS
-    ):
-        conn.close()
-        return jsonify({"error": "Nicht genug Snipes.", "code": "not_enough_snipes"}), 400
-    conn.commit()
+    conn.commit()            # nichts mehr zu bezahlen -- die Spielerliste ist frei
     snipes = get_snipes(conn, user_id)
     conn.close()
     return jsonify({"ok": True, "snipes": snipes})
@@ -8253,9 +8241,7 @@ def api_match_detail_player(round_id):
     # Bei offenen Runden bleibt die Liste verdeckt -- außer man hat sie mit
     # einem Snipe freigeschaltet. Bewusst serverseitig, damit
     # sie sich nicht einfach aus der API-Antwort auslesen lässt.
-    players_visible = round_players_revealed(row, player_count) or has_snipe_unlock(
-        conn, user_id, "round_players", round_id
-    )
+    players_visible = True   # früher bis 30 Anmeldungen nur mit Snipe -- jetzt für alle frei
     match["playersVisible"] = players_visible
     match["playersUnlockCost"] = SNIPE_COST_ROUND_PLAYERS
     participants = [
@@ -13792,7 +13778,8 @@ def api_dropmaps_unlock(dropmap_id):
 @app.route("/api/dropmaps/<dropmap_id>/rent", methods=["POST"])
 @login_required
 def api_dropmaps_rent(dropmap_id):
-    """Dropmap für DROPMAP_SNIPE_COST Snipes DROPMAP_SNIPE_HOURS lang freischalten."""
+    """Früher: Dropmap für Snipes befristet freischalten. Snipes gibt es nicht mehr -- Dropmaps nur noch mit Tokens."""
+    return jsonify({"error": "Dropmaps gibt es jetzt nur noch für Tokens.", "code": "no_snipes"}), 410
     user_id = session["user_id"]
     dropmap = DROPMAPS_BY_ID.get(dropmap_id)
     if not dropmap:

@@ -3857,7 +3857,7 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
             </div>
           </div>
           <button class="add" data-scroll="pricing" aria-label="Tokens kaufen">+</button>
-          <button class="seg seg-btn" id="snipe-shop-btn"><span class="snipe-icon">🎯</span> <span id="snipe-balance">0</span></button>
+          <button class="seg seg-btn" id="snipe-shop-btn" hidden style="display:none"><span class="snipe-icon">🎯</span> <span id="snipe-balance">0</span></button>
         </div>
       </div>
       <div class="topbar-right">
@@ -4048,7 +4048,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
             <ul class="plan-features">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>7 Tage</b> Zugriff auf Masterclass</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>Alle</b> Dropmaps <span class="mini-icon">🗺️</span></span></li>
-              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>2</b> Snipes <span class="mini-icon">🎯</span></span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Zugriff auf kompletten Shop</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens gegen <b>echtes Geld</b> auszahlen</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Erhalte <b>6 Tokens</b></span></li>
@@ -4063,7 +4062,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
             <ul class="plan-features">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>10 Tage</b> Zugriff auf Masterclass</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>Alle</b> Dropmaps <span class="mini-icon">🗺️</span></span></li>
-              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>5</b> Snipes <span class="mini-icon">🎯</span></span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Zugriff auf kompletten Shop</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens gegen <b>echtes Geld</b> auszahlen</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Erhalte <b>10 Tokens</b></span></li>
@@ -4079,7 +4077,7 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
           <ul>
             <li><b>Anmelden und verknüpfen</b><span>Melde dich mit Discord oder Google an und verknüpfe deinen Epic-Games-Account. Darüber werden deine Ergebnisse deinem ScrimPass-Konto zugeordnet.</span></li>
             <li><b>Kostenlos spielen</b><span>Alle Money Rounds kannst du ohne Einsatz spielen und dabei Tokens verdienen.</span></li>
-            <li><b>Masterclass</b><span>Optionale Angebote mit Dropmaps, Snipes und weiteren Funktionen.</span></li>
+            <li><b>Masterclass</b><span>Optionale Angebote mit Dropmaps und weiteren Funktionen.</span></li>
           </ul>
           <p class="about-legal">Entwickelt und betrieben von ScrimPass. Betreiber und Kontakt: <a href="/impressum">Impressum</a></p>
           <p class="about-legal">ScrimPass ist ein unabhängiges Angebot und steht in keiner Verbindung zu Epic Games, Inc. Es wird von Epic Games weder unterstützt noch gesponsert. Fortnite ist eine Marke von Epic Games, Inc.</p>
@@ -4747,17 +4745,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
           <button class="redeem-btn" data-redeem="Zufällige Dropmap" data-cost="2">Einlösen</button>
         </div>
 
-        <div class="redeem-card teal" id="shop-snipe-card" data-redeem-category="rewards">
-          <div class="redeem-card-top">
-            <div class="redeem-title display">Snipe</div>
-            <div class="price-pill"><span class="credit-icon"></span> 3</div>
-          </div>
-          <div class="redeem-visual">
-            <div class="redeem-icon">🎯</div>
-          </div>
-          <p class="redeem-caption">Für Spielerlisten, Statistiken und Dropmaps (24 Std.)</p>
-          <button class="redeem-btn" data-redeem="Snipe" data-cost="3">Einlösen</button>
-        </div>
 
       </div>
 
@@ -4815,12 +4802,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
         </div>
 
         <div class="ref-milestones">
-          <div class="ref-milestone next">
-            <div class="ref-milestone-icon">🎯</div>
-            <div class="ref-milestone-target">2 FREUNDE</div>
-            <div class="ref-milestone-reward">5 Snipes</div>
-            <div class="ref-milestone-status">Noch 2 Freunde einladen</div>
-          </div>
           <div class="ref-milestone locked">
             <div class="ref-milestone-icon"><span class="ref-milestone-emoji">🪙</span><span class="ref-milestone-lock">🔒</span></div>
             <div class="ref-milestone-target">5 FREUNDE</div>
@@ -5044,7 +5025,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
 
         <div class="dmx-ways">
           <div class="dmx-way"><span class="ic"><span class="credit-icon"></span></span><div><b>5 Tokens</b><span>dauerhaft</span></div></div>
-          <div class="dmx-way"><span class="ic">🎯</span><div><b>2 Snipes</b><span>24 Std.</span></div></div>
           <div class="dmx-way plan" id="dmx-way-plan"><span class="ic">🎓</span><div><b>Masterclass</b><span id="dmx-plan-sub">alle Maps</span></div></div>
         </div>
 
@@ -5105,7 +5085,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
             <ul class="plan-features">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>7 Tage</b> Zugriff auf Masterclass</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>Alle</b> Dropmaps <span class="mini-icon">🗺️</span></span></li>
-              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>2</b> Snipes <span class="mini-icon">🎯</span></span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Zugriff auf kompletten Shop</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens gegen <b>echtes Geld</b> auszahlen</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Erhalte <b>6 Tokens</b></span></li>
@@ -5120,7 +5099,6 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
             <ul class="plan-features">
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>10 Tage</b> Zugriff auf Masterclass</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>Alle</b> Dropmaps <span class="mini-icon">🗺️</span></span></li>
-              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span><b>5</b> Snipes <span class="mini-icon">🎯</span></span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Zugriff auf kompletten Shop</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Tokens gegen <b>echtes Geld</b> auszahlen</span></li>
               <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> <span>Erhalte <b>10 Tokens</b></span></li>
@@ -9142,8 +9120,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         : '<span class="dmx-status">🔒</span>';
       const actions = m.owned
         ? `<button class="dmx-view-btn" data-dm-view="${id}">Map ansehen</button>`
-        : `<button class="redeem-btn" data-dm-unlock="${id}">Freischalten · ${dropmapState.cost} <span class="credit-icon"></span></button>
-           <button class="dm-snipe-btn" data-dm-rent="${id}" title="${dropmapState.snipeHours || 24} Std. freischalten">🎯 ${dropmapState.snipeCost || 2} <span class="t">${dropmapState.snipeHours || 24}h</span></button>`;
+        : `<button class="redeem-btn" data-dm-unlock="${id}">Freischalten · ${dropmapState.cost} <span class="credit-icon"></span></button>`;
       return `
         <div class="dmx-card ${m.owned ? 'owned' : ''}" data-dm-id="${id}">
           <div class="dmx-img" data-dm-zoom="${id}" title="Vorschau vergrößern">
@@ -11441,7 +11418,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="sub-old"><s>${formatEuro(p.regularCents)}</s>bei Kartenzahlung</div>
         <ul class="sub-list">
           <li>🗺️ <span><b>Alle</b> Dropmaps</span></li>
-          ${p.snipes ? `<li>🎯 <span><b>${p.snipes}</b> Snipes</span></li>` : ''}
           <li>🪙 <span><b>${p.credits}</b> Tokens</span></li>
           <li>📅 <span><b>${p.days}</b> Tage aktiv</span></li>
         </ul>
@@ -11996,7 +11972,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div>
               <div class="myplan-badge">Free</div>
               <div class="myplan-title display">Kein aktiver Masterclass-Plan</div>
-              <p class="myplan-sub">Du spielst aktuell im Free-Tier. Schalte ein Angebot frei, um Dropmaps, Snipes und die Auszahlung deiner Tokens gegen echtes Geld zu erhalten.</p>
+              <p class="myplan-sub">Du spielst aktuell im Free-Tier. Schalte ein Angebot frei, um Dropmaps und die Auszahlung deiner Tokens gegen echtes Geld zu erhalten.</p>
             </div>
             <div class="myplan-icon">🔓</div>
           </div>
@@ -12032,10 +12008,6 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
             <div>
               <div class="stats-label">DROPMAPS</div>
               <div class="stats-value gold">Alle 🗺️</div>
-            </div>
-            <div>
-              <div class="stats-label">SNIPES</div>
-              <div class="stats-value gold">${myPlan.snipes} 🎯</div>
             </div>
             <div>
               <div class="stats-label">SHOP</div>

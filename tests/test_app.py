@@ -342,21 +342,12 @@ def test_free_join_round_win_credits_go_to_free_pool(app_module, client):
 
 
 def test_shop_redeem_spends_free_credits_before_paid_credits(app_module, client):
+    """Snipes gibt es nicht mehr: der Shop verkauft keinen Snipe, die Tokens bleiben unberührt."""
     make_user(app_module, "sr1", credits=10)
-    conn = sqlite3.connect(app_module.DB_PATH)
-    conn.execute("UPDATE users SET free_credits = 1 WHERE id='sr1'")
-    conn.commit()
-    conn.close()
-
     login_as(client, "sr1")
-    # "Snipe" kostet 3 Credits (siehe SHOP_ITEMS) -- 1 davon aus free_credits,
-    # der Rest (2) aus den auszahlungsfähigen credits.
     res = client.post("/api/shop/redeem", json={"item": "Snipe"})
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["freeCredits"] == 0
-    assert data["credits"] == 8  # 10 - 2
-    assert data["snipes"] == 1
+    assert res.status_code == 400
+    assert db_one(app_module, "SELECT credits FROM users WHERE id='sr1'")["credits"] == 10
 
 
 def test_shop_convert_is_gone_tokens_stay(app_module, client):
@@ -1596,7 +1587,7 @@ def test_plan_purchase_keeps_existing_tokens(app_module, client):
 
 
 def test_second_plan_purchase_while_active_stacks_credits(app_module, client):
-    """Zweiter Plan während der erste läuft: Tokens und Snipes werden addiert, nichts wird zurückgesetzt."""
+    """Zweiter Plan während der erste läuft: Tokens werden addiert, nichts wird zurückgesetzt (keine Snipes mehr)."""
     make_user(app_module, "gu3", credits=0)
     conn = app_module.get_db()
     app_module.grant_plan(conn, "gu3", "Kleines Angebot", "sess_gu3a")
@@ -1605,7 +1596,7 @@ def test_second_plan_purchase_while_active_stacks_credits(app_module, client):
     app_module.grant_plan(conn, "gu3", "Kleines Angebot", "sess_gu3b")
     conn.commit(); conn.close()
     assert db_one(app_module, "SELECT credits FROM users WHERE id='gu3'")["credits"] == 12
-    assert db_one(app_module, "SELECT snipes FROM users WHERE id='gu3'")["snipes"] == 4
+    assert db_one(app_module, "SELECT snipes FROM users WHERE id='gu3'")["snipes"] == 0
 
 
 def test_startup_moves_guthaben_back_to_tokens(app_module, client):
@@ -2248,16 +2239,18 @@ def test_referral_link_sets_cookie_and_stats(app_module, client):
 
 
 def test_referral_rewards_are_granted_once(app_module, client):
+    """Erste Belohnung ab 5 Freunden (2 Tokens) -- die frühere Stufe "5 Snipes" bei 2 Freunden gibt es nicht mehr."""
     make_user(app_module, "rf_main", free_credits=0, snipes=0)
-    make_referred_friend(app_module, "rf_main", "rf_f1", "epic-1")
-    make_referred_friend(app_module, "rf_main", "rf_f2", "epic-2")
-    make_referred_friend(app_module, "rf_main", "rf_f3")  # noch ohne Epic -> nur wartend
+    for i in range(5):
+        make_referred_friend(app_module, "rf_main", f"rf_f{i}", f"epic-{i}")
+    make_referred_friend(app_module, "rf_main", "rf_fx")  # noch ohne Epic -> nur wartend
     login_as(client, "rf_main")
     data = client.get("/api/referrals").get_json()
-    assert data["qualified"] == 2 and data["pending"] == 1
-    assert db_one(app_module, "SELECT snipes FROM users WHERE id='rf_main'")["snipes"] == 5
+    assert data["qualified"] == 5 and data["pending"] == 1
+    assert db_one(app_module, "SELECT free_credits FROM users WHERE id='rf_main'")["free_credits"] == 2
     client.get("/api/referrals")  # erneuter Aufruf bucht nichts doppelt
-    assert db_one(app_module, "SELECT snipes FROM users WHERE id='rf_main'")["snipes"] == 5
+    assert db_one(app_module, "SELECT free_credits FROM users WHERE id='rf_main'")["free_credits"] == 2
+    assert db_one(app_module, "SELECT snipes FROM users WHERE id='rf_main'")["snipes"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='rf_main' AND type='referral'")["c"] == 1
 
 
@@ -2289,15 +2282,17 @@ def test_link_epic_rejects_account_already_linked_elsewhere(app_module):
 
 
 def test_epic_link_grants_referrer_reward_immediately(app_module):
-    # Werbender bekommt die Stufe, sobald der zweite Freund Epic verknüpft --
-    # ohne dass er dafür erst seine Referrals-Seite öffnen muss.
-    make_user(app_module, "rf_boss", snipes=0)
-    make_referred_friend(app_module, "rf_boss", "rf_k1", "epic-k1")
-    make_referred_friend(app_module, "rf_boss", "rf_k2")  # noch ohne Epic
+    # Werbender bekommt die Stufe, sobald der fünfte Freund Epic verknüpft --
+    # ohne dass er dafür erst seine Referrals-Seite öffnen muss (Snipes-Stufe bei 2 Freunden gibt es nicht mehr).
+    make_user(app_module, "rf_boss", snipes=0, free_credits=0)
+    for i in range(4):
+        make_referred_friend(app_module, "rf_boss", f"rf_k{i}", f"epic-k{i}")
+    make_referred_friend(app_module, "rf_boss", "rf_k4")  # noch ohne Epic
     conn = sqlite3.connect(app_module.DB_PATH); conn.row_factory = sqlite3.Row
-    assert app_module.link_epic_account(conn, "rf_k2", "epic-k2", "K2") == "linked"
+    assert app_module.link_epic_account(conn, "rf_k4", "epic-k4", "K4") == "linked"
     conn.close()
-    assert db_one(app_module, "SELECT snipes FROM users WHERE id='rf_boss'")["snipes"] == 5
+    assert db_one(app_module, "SELECT free_credits FROM users WHERE id='rf_boss'")["free_credits"] == 2
+    assert db_one(app_module, "SELECT snipes FROM users WHERE id='rf_boss'")["snipes"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM notifications WHERE user_id='rf_boss' AND type='referral'")["c"] == 1
 
 
@@ -2879,51 +2874,37 @@ def test_outdated_client_data_is_not_used_and_the_player_is_told(app_module, cli
 # Snipes: Spielerliste einer Runde (1) und Statistiken anderer Spieler (2).
 # ---------------------------------------------------------------------------
 
-def test_player_list_hidden_until_unlocked_with_one_snipe(app_module, client):
-    make_user(app_module, "sn_a", snipes=1)
+def test_player_list_always_visible_without_snipes(app_module, client):
+    """Snipes gibt es nicht mehr: die Spielerliste einer Runde ist für alle sichtbar."""
+    make_user(app_module, "sn_a")
     make_user(app_module, "sn_b", username="SnipeTarget")
     link_epic(app_module, "sn_b", "8" * 32)
     round_id = make_round(app_module, entry_fee=1)
     login_as(client, "sn_b")
     client.post(f"/api/matches/{round_id}/join")
-
     login_as(client, "sn_a")
-    data = client.get(f"/api/matches/{round_id}").get_json()
-    assert data["match"]["playersVisible"] is False and data["participants"] == []
-
-    res = client.post(f"/api/matches/{round_id}/unlock-players")
-    assert res.status_code == 200 and res.get_json()["snipes"] == 0
     data = client.get(f"/api/matches/{round_id}").get_json()
     assert data["match"]["playersVisible"] is True
     assert [p["username"] for p in data["participants"]] == ["SnipeTarget"]
-    # Bleibt freigeschaltet, kostet nicht nochmal.
+    # alter Knopf "freischalten" kostet nichts mehr
     assert client.post(f"/api/matches/{round_id}/unlock-players").status_code == 200
 
 
-def test_player_list_unlock_needs_a_snipe(app_module, client):
+def test_player_list_unlock_costs_nothing(app_module, client):
     make_user(app_module, "sn_c", snipes=0)
     round_id = make_round(app_module)
     login_as(client, "sn_c")
-    res = client.post(f"/api/matches/{round_id}/unlock-players")
-    assert res.status_code == 400 and res.get_json()["code"] == "not_enough_snipes"
+    assert client.post(f"/api/matches/{round_id}/unlock-players").status_code == 200
 
 
-def test_player_stats_cost_one_snipe(app_module, client):
-    make_user(app_module, "st_a", snipes=1)
+def test_player_stats_are_free(app_module, client):
+    """Statistiken anderer Spieler sind für alle frei (früher 1 Snipe)."""
+    make_user(app_module, "st_a")
     make_user(app_module, "st_b", username="StatsTarget")
     login_as(client, "st_a")
     data = client.get("/api/players/st_b/stats").get_json()
-    assert data["unlocked"] is False and data["stats"] is None and data["cost"] == 1
-
-    res = client.post("/api/players/st_b/unlock-stats")
-    assert res.status_code == 200 and res.get_json()["snipes"] == 0
-    data = client.get("/api/players/st_b/stats").get_json()
     assert data["unlocked"] is True and data["stats"]["matchesTotal"] == 0
-    # Keine Snipes mehr: der nächste Spieler lässt sich nicht freischalten.
-    make_user(app_module, "st_c")
-    assert client.post("/api/players/st_c/unlock-stats").status_code == 400
-    # Eigene Statistiken sind immer frei.
-    assert client.get("/api/players/st_a/stats").get_json()["unlocked"] is True
+    assert client.post("/api/players/st_b/unlock-stats").status_code == 200
 
 
 def test_team_match_request_creates_notification(app_module, client):
@@ -3047,7 +3028,7 @@ def test_round_reminder_late_join_skips_missed_stage_and_shows_real_time(app_mod
     assert _reminders(app_module, "rm3") == []          # nur bestätigte Teilnehmer
 
 
-def test_player_list_stays_hidden_even_with_many_players(app_module, client):
+def test_player_list_visible_with_many_players(app_module, client):
     round_id = make_round(app_module, max_players=40)
     conn = sqlite3.connect(app_module.DB_PATH)
     for i in range(35):
@@ -3057,20 +3038,15 @@ def test_player_list_stays_hidden_even_with_many_players(app_module, client):
     make_user(app_module, "many_view")
     login_as(client, "many_view")
     data = client.get(f"/api/matches/{round_id}").get_json()
-    assert data["match"]["playersVisible"] is False and data["participants"] == []
+    assert data["match"]["playersVisible"] is True and len(data["participants"]) == 35
 
 
-def test_dropmap_rent_with_snipes_for_24h(app_module, client):
+def test_dropmap_rent_with_snipes_is_gone_tokens_still_work(app_module, client):
     make_user(app_module, "dr1", snipes=3, credits=10)
     login_as(client, "dr1")
-    res = client.post("/api/dropmaps/dine-n-docks/rent")
-    assert res.status_code == 200 and res.get_json()["snipes"] == 1
-    dm = next(d for d in client.get("/api/dropmaps").get_json()["dropmaps"] if d["id"] == "dine-n-docks")
-    assert dm["owned"] is True and dm["rentedUntil"]
-    # Noch 1 Snipe: zweite Dropmap geht nicht.
-    other = client.post("/api/dropmaps/collider-corridor/rent")
-    assert other.status_code == 400 and other.get_json()["code"] == "not_enough_snipes"
-    # Befristete Map lässt sich trotzdem dauerhaft mit Tokens kaufen.
+    assert client.post("/api/dropmaps/dine-n-docks/rent").status_code == 410
+    assert db_one(app_module, "SELECT snipes FROM users WHERE id='dr1'")["snipes"] == 3
+    # Dauerhaft mit Tokens kaufen geht weiter
     assert client.post("/api/dropmaps/dine-n-docks/unlock").status_code == 200
     dm = next(d for d in client.get("/api/dropmaps").get_json()["dropmaps"] if d["id"] == "dine-n-docks")
     assert dm["owned"] is True and dm["rentedUntil"] is None
@@ -3187,9 +3163,8 @@ def test_invite_decline_search_and_transactions(app_module, client):
     assert client.post(f"/api/invites/{inv_id}/decline").status_code == 404
     names = [p["username"] for p in client.get("/api/players/search?q=invite").get_json()["players"]]
     assert names == ["InviteOwner"]          # sich selbst findet man nicht
-    client.post("/api/shop/redeem", json={"item": "Snipe"})
-    tx = client.get("/api/transactions").get_json()["transactions"]
-    assert tx[0]["currency"] == "credits" and tx[0]["amount"] == -3
+    assert client.post("/api/shop/redeem", json={"item": "Snipe"}).status_code == 400     # Snipes gibt es nicht mehr
+    assert not [t for t in client.get("/api/transactions").get_json()["transactions"] if t["amount"] == -3]
 
 
 def test_team_prize_is_split_even_when_owner_paid_for_mate(app_module, client):
@@ -10303,7 +10278,7 @@ def test_plan_purchase_is_idempotent_and_keeps_free_and_paid_tokens(app_module, 
     app_module.grant_plan(conn, "tx4", "Großes Angebot", "cs_test_tx4")     # Webhook + Rückkehr
     conn.commit(); conn.close()
     row = db_one(app_module, "SELECT credits, free_credits, plan_credits, snipes FROM users WHERE id='tx4'")
-    assert row["credits"] == 15 and row["free_credits"] == 12 and row["plan_credits"] == 10 and row["snipes"] == 5
+    assert row["credits"] == 15 and row["free_credits"] == 12 and row["plan_credits"] == 10 and row["snipes"] == 0
     assert db_one(app_module, "SELECT COUNT(*) AS c FROM user_plans WHERE user_id='tx4'")["c"] == 1
 
 
