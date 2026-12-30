@@ -1667,3 +1667,6 @@ span.st-bk-live{cursor:default;}
 .st-pay-chip i{display:inline-grid; place-items:center; color:#6b3fd1;}
 .st-pay-chip i svg{width:13px; height:13px;}
 .st-btn:disabled .st-pay-chip{opacity:.7;}
+/* "Suchen" + Gewinn kompakt in einer Zeile */
+.st-q-mgo{white-space:nowrap; gap:7px;}
+.st-q-mgo .st-pay-chip{margin-left:4px;}

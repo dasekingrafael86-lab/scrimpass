@@ -234,7 +234,7 @@
     const team = teams[tIdx];
     // Der Suchen-Knopf sitzt direkt im gewählten Modus – ohne Scrollen sichtbar
     const goBtn = !state.loggedIn ? `<a class="st-btn st-q-mgo" href="/login">${I.lock}Anmelden</a>`
-      : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}Match suchen${payChip()}</button>`
+      : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}${L('Suchen', 'Search')}${payChip()}</button>`
       : `<button class="st-btn st-q-mgo" data-st-conn>${I.lock}Epic verknüpfen</button>`;
     const checksSec = cls => `
         <div class="st-q-sec ${cls}">
