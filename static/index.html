@@ -1753,6 +1753,15 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   .mc-day-sep{grid-column:1 / -1; display:flex; align-items:center; gap:12px; margin:6px 0 -4px; font-size:12px; font-weight:800;
     letter-spacing:.6px; text-transform:uppercase; color:var(--text-dim);}
   .mc-day-sep::after{content:''; flex:1; height:1px; background:var(--border-strong, rgba(255,255,255,.12));}
+  /* Tage als Blöcke nebeneinander: füllt die Zeile, der Strich gehört nur zu den Runden des Tages */
+  .match-grid.mc-grouped{display:flex; flex-wrap:wrap; align-items:flex-start; gap:26px 22px;}
+  .match-grid.mc-grouped > :not(.mc-day){flex:1 1 100%;}
+  .mc-day{flex:var(--n) 1 calc(var(--n) * 300px + (var(--n) - 1) * 22px); min-width:min(300px, 100%); max-width:100%; display:flex; flex-direction:column; gap:14px;}
+  .mc-day .mc-day-sep{margin:0;}
+  .mc-day .mc-day-sep::after{background:linear-gradient(90deg, rgba(124,92,255,0.55), rgba(124,92,255,0.12) 70%, transparent);}
+  .mc-day .mc-day-sep span{color:var(--text);}
+  .mc-day-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:22px;}
+  .mc-day-cards > .match-card{height:100%;}
   .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
     color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .mc-phase.cancelled-red small{font-size:10.5px; font-weight:600; letter-spacing:0; color:rgba(255,140,130,0.85); white-space:nowrap;}
@@ -6486,21 +6495,27 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
           <div class="profile-empty-sub">Schau bald wieder vorbei — neue Money Rounds werden laufend eröffnet.</div>
         </div>`;
     } else {
-      // Nach Tagen gegliedert: kleine Überschrift "Dienstag, 22.12." mit Strich, darunter die Runden des Tages
-      let lastDay = null;
+      // Nach Tagen gegliedert: jeder Tag ist ein eigener Block mit kleiner Überschrift ("Dienstag, 22.12.")
+      // und einem Strich nur über seinen Runden. Die Blöcke stehen nebeneinander -- so bleibt keine Zeile
+      // halb leer, nur weil ein Tag nur eine Runde hat.
       const todayKey = new Date().toDateString();
-      grid.innerHTML = banner + list.map(m => {
+      const tomorrow = new Date(Date.now() + 86400000).toDateString();
+      const days = [];
+      list.forEach(m => {
         const d = m.startsAt ? new Date(m.startsAt.replace(' ', 'T') + 'Z') : null;
         const key = d ? d.toDateString() : '';
-        let head = '';
-        if(d && key !== lastDay){
-          lastDay = key;
-          const tomorrow = new Date(Date.now() + 86400000).toDateString();
-          const rel = key === todayKey ? t('Heute') : key === tomorrow ? t('Morgen') : '';
-          const label = d.toLocaleDateString(UI_LOCALE, {weekday: 'long', day: '2-digit', month: '2-digit'});
-          head = `<div class="mc-day-sep"><span>${escapeHtml(rel ? rel + ' · ' + label : label)}</span></div>`;
-        }
-        return head + matchCardHtml(m);
+        let g = days[days.length - 1];
+        if(!g || g.key !== key){ g = {key, d, items: []}; days.push(g); }
+        g.items.push(m);
+      });
+      grid.classList.add('mc-grouped');
+      grid.innerHTML = banner + days.map(g => {
+        const rel = g.key === todayKey ? t('Heute') : g.key === tomorrow ? t('Morgen') : '';
+        const label = g.d ? g.d.toLocaleDateString(UI_LOCALE, {weekday: 'long', day: '2-digit', month: '2-digit'}) : '';
+        return `<section class="mc-day" style="--n:${Math.min(g.items.length, 4)}">
+          ${label ? `<div class="mc-day-sep"><span>${escapeHtml(rel ? rel + ' · ' + label : label)}</span></div>` : ''}
+          <div class="mc-day-cards">${g.items.map(matchCardHtml).join('')}</div>
+        </section>`;
       }).join('');
     }
     bindMatchCards(grid);

@@ -1644,3 +1644,15 @@ span.st-bk-live{cursor:default;}
 .st-ttabs button.on{background:var(--st-gold-soft); color:var(--st-gold); box-shadow:inset 0 0 0 1px var(--st-gold-line);}
 .st-grid.c1{grid-template-columns:1fr;}
 @media (max-width:560px){ .st-ttabs{width:auto;} .st-ttabs button{flex:1; padding:9px 6px; font-size:12.5px;} }
+/* Turnier-Reiter wie bei ScrimPass: über die ganze Breite, gleich breit, größer */
+.st-ttabs{display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:6px; width:100%; max-width:none; margin:18px 0 22px; padding:6px;
+  border-radius:14px; background:var(--bg-elev, rgba(255,255,255,0.04)); border:1px solid var(--border-strong, var(--border));}
+.st-ttabs button{padding:14px 0; font-size:15px; font-weight:800; border-radius:10px; display:flex; align-items:center; justify-content:center;}
+.st-ttabs button.on{background:var(--st-grad); color:var(--st-ink); box-shadow:0 0 20px rgba(79,227,181,0.28);}
+@media (max-width:520px){ .st-ttabs button{font-size:13px; padding:11px 6px;} }
+/* Preispool groß und übersichtlich (Kacheln wie bei der ScrimPass-Preisverteilung) */
+.st-tprizes{display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px;}
+.st-tprize{flex-direction:column; align-items:flex-start; justify-content:center; gap:6px; padding:16px 18px; border-radius:14px; min-height:92px;}
+.st-tprize span{font-size:13px; font-weight:800; color:var(--text-dim); text-transform:uppercase; letter-spacing:.4px;}
+.st-tprize b{font-size:26px; font-weight:900; line-height:1.1;}
+.st-tprize.gold b{font-size:30px;}

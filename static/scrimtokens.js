@@ -993,6 +993,7 @@
     </button>`;
   }
   R['st-tourney'] = () => {
+    if(!state.tourTab) state.tourTab = 'prize';
     const t = state.tourId && state.tour && state.tour.id === state.tourId ? state.tour : null;
     if(!t){
       const list = state.tours || [];
@@ -1013,8 +1014,8 @@
       <div class="st-thero-pool"><span class="st-label">${L('Preisgeld', 'Prize money')}</span><b>${fmtN(t.prizeTotal)} €</b><small>${t.currency === 'sp' ? L('in ScrimPass-Tokens · 1 Token = 1 €', 'in ScrimPass tokens · 1 token = €1') : L('in Scrim Tokens', 'in Scrim Tokens')}</small></div>
     </div>
     <div class="st-ttabs">${[['ov', L('Übersicht', 'Overview')], ['prize', L('Preispool', 'Prize pool')], ['board', 'Leaderboard']].map(([k, l]) =>
-      `<button class="${(state.tourTab || 'ov') === k ? 'on' : ''}" data-st-ttab="${k}">${l}</button>`).join('')}</div>
-    ${(state.tourTab || 'ov') === 'ov' ? `
+      `<button class="${(state.tourTab || 'prize') === k ? 'on' : ''}" data-st-ttab="${k}">${l}</button>`).join('')}</div>
+    ${state.tourTab === 'ov' ? `
     <div class="st-tfacts">
       <div class="st-stat"><span class="st-label">${L('Angemeldet', 'Signed up')}</span><b>${de(t.entries)}</b><small>${L('unbegrenzt Plätze', 'unlimited spots')}</small></div>
       <div class="st-stat"><span class="st-label">${L('Eingecheckt', 'Checked in')}</span><b>${de(t.checkedIn)}</b><small>${L(`Check-in ab ${tClock(t.checkinOpensAt)}`, `check-in from ${tClock(t.checkinOpensAt)}`)}</small></div>
@@ -1037,7 +1038,7 @@
     ${t.status === 'signup' && (t.players || []).length ? `<div class="st-card"><div class="st-h2"><h2>${L('Dabei', 'Signed up')}</h2><span class="aside">${de(t.entries)}</span></div>
       <div class="st-tplayers">${t.players.slice(0, 300).map(p => `<span class="st-tchip">${av(p.name, 'sm')}${esc(p.name)}</span>`).join('')}${t.players.length > 300 ? `<span class="st-tchip">+${de(t.players.length - 300)}</span>` : ''}</div></div>` : ''}
 ` : ''}
-    ${state.tourTab === 'prize' ? `<div class="st-grid c1">
+    ${(state.tourTab || 'prize') === 'prize' ? `<div class="st-grid c1">
       <div class="st-card"><div class="st-h2"><h2>${L('Preisgeld', 'Prize money')}</h2><span class="aside">${L('wird automatisch ausgezahlt', 'paid out automatically')}</span></div>
         <div class="st-tprizes">${groups.map(g => `<div class="st-tprize ${g.from === 1 ? 'gold' : g.from === 2 ? 'silver' : g.from <= 4 ? 'bronze' : ''}"><span>${g.from === g.to ? L(`${g.from}. Platz`, `Place ${g.from}`) : L(`${g.from}.–${g.to}. Platz`, `Places ${g.from}–${g.to}`)}</span><b>${g.from === g.to ? '' : L('je ', 'each ')}${tAmount(t, g.v)}</b></div>`).join('')}</div>
         <small class="st-dim" style="display:block; margin-top:10px">${L('Wer in derselben Runde ausscheidet, wird danach sortiert, wie weit der kam, gegen den er verloren hat.', 'Players knocked out in the same round are ranked by how far the player who beat them got.')}</small>
@@ -1297,7 +1298,7 @@
       const fd = new FormData(nt), invite = [...fd.keys()].filter(k => /^m\d$/.test(k)).map(k => String(fd.get(k)).trim()).filter(Boolean);
       if(await api('/api/st/teams', {mode:state.teamSize, name:String(fd.get('name')).trim(), invite})){ stNote(L('✅ Team erstellt – Einladungen sind raus', '✅ Team created – invites sent')); await loadTeams(); render(name); } });
     on('[data-st-tour]', async b => { state.tourId = +b.dataset.stTour; state.tour = null; state.tourTab = null; await loadTours();
-      if(state.tour && state.tour.status !== 'signup') state.tourTab = 'board'; render(name, true); window.scrollTo(0, 0); });
+      state.tourTab = 'prize'; render(name, true); window.scrollTo(0, 0); });
     on('[data-st-tback]', () => { state.tourId = null; state.tour = null; render(name, true); });
     on('[data-st-ttab]', b => { state.tourTab = b.dataset.stTtab; render(name, true); });
     on('[data-st-tlogin]', () => needLogin());
@@ -1391,6 +1392,7 @@
     if(state.spectate && !openingWatch) { clearTimeout(specT); state.spectate = null; }
     if(name === 'st-live' && !state.isAdmin && !state.spectate) name = 'st-play';          // Zuschauen bei fremden Matches: nur noch für den Support
     if(name === 'st-wallet'){ openConv(); return; }      // Token-Konto gibt es nicht mehr -- direkt Auszahlen
+    if(name === 'st-tourney') state.tourTab = 'prize';   // Turniere öffnen immer mit dem Preispool
     if(String(name).startsWith('st-')){ setWorld('tokens'); render(name); }
     else if(PASS_VIEWS.has(name)) setWorld('pass');
     const r = baseShow.apply(this, [name].concat([].slice.call(arguments, 1)));
