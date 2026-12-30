@@ -10383,3 +10383,17 @@ def test_bank_payout_done_popup_shows_iban_end_after_approval(app_module, client
     assert len(po) == 1 and po[0]["method"] == "bank" and po[0]["ibanLast4"] == "3000" and po[0]["giftCode"] is None
     n = db_one(app_module, "SELECT title, body FROM notifications WHERE user_id='po2' AND type='payout_paid'")
     assert "überwiesen" in n["title"] and "Werktagen" in n["body"]
+
+
+def test_finished_final_stays_listed_but_old_qualifier_days_drop_out(app_module, client):
+    """Let's Max: nach dem Turnier bleibt das Finale (mit seinen Spieltagen) im Turniere-Tab,
+    beendete Quali-Tage fallen nach TOURNAMENT_LIST_KEEP heraus."""
+    ft, days = _series(app_module, client)
+    old = (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%d %H:%M:%S")
+    with app_module.get_db() as conn:
+        conn.execute("UPDATE scrim_rounds SET status = 'completed', completed_at = ?, starts_at = ? WHERE tournament_id IS NOT NULL",
+                     (old, old))
+        conn.commit()
+    matches = client.get("/api/matches?status=tournaments").get_json()["matches"]
+    formats = [m["tournament"]["format"] for m in matches]
+    assert formats == ["final"]

@@ -6682,6 +6682,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     const quals = g.items.filter(m => m.tournament.format === 'qualifier')
       .sort((a, b) => (a.tournament.series.dayNo || 0) - (b.tournament.series.dayNo || 0));
     const final = g.items.find(m => m.tournament.format === 'final');
+    // Quali-Tage schon raus (beendet): nur noch das Finale mit seinen Spieltagen -- ohne großen Preisgeld-Kasten
+    if(final && !quals.length){
+      return `<section class="tz-series">
+        <div class="tz-sub"><h3>🏆 ${escapeHtml(g.series.title || t('Turnier'))} · ${t('Finale')}</h3></div>
+        <div class="tz-grid ${finalDayCards(final).length > 1 ? '' : 'tz-grid-final'}">${finalDayCards(final).join('')}</div>
+      </section>`;
+    }
     const ref = final || quals[0];
     const teamWord = ref.teamSize === 2 ? t('Duos') : ref.teamSize === 3 ? t('Trios') : t('Spieler');
     const perGame = (quals[0] && quals[0].tournament.qualifyPerGame) || 2;
