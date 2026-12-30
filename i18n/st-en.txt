@@ -1,0 +1,775 @@
+# Scrim Tokens (nur lokal) – Deutsch ||| Englisch, {n} = Zahl, ~ = kein Leerzeichen davor
+# --- Leisten / Seitenleiste
+online · ||| online ·
+Matches live ||| matches live
+1v1 · 2v2 · 3v3 · jeder Sieg zahlt ||| 1v1 · 2v2 · 3v3 · every win pays
+WETTBEWERB ||| COMPETITION
+MEIN BEREICH ||| MY AREA
+HILFE ||| HELP
+Wettbewerb ||| Competition
+Mein Bereich ||| My area
+Mein bereich ||| My area
+Hilfe ||| Help
+Spielen ||| Play
+Turniere & Money Rounds ||| Tournaments & Money Rounds
+Zu ScrimPass wechseln ||| Switch to ScrimPass
+Vorschau · Beispieldaten ||| Preview · sample data
+Live-Matches ||| Live matches
+Winter-Saison ||| Winter Season
+Ränge ||| Ranks
+Aufgaben ||| Challenges
+Meine Matches ||| My matches
+Teams ||| Teams
+Token-Konto ||| Token account
+Mein Token-Konto ||| My token account
+Zum Token-Konto ||| To the token account
+So funktioniert's ||| How it works
+Aktiv ||| Active
+# --- Startseite
+1v1, 2v2 und 3v3 auf der Realistics-Map – kostenlos und ohne Einsatz. Jeder Sieg bringt dir Tokens – ab 10 Tokens auszahlbar. ||| 1v1, 2v2 and 3v3 on the Realistics map – free, no stakes. Every win earns you tokens – withdrawable from 10 tokens.
+Bis {n} Tokens pro Sieg ||| Up to {n} tokens per win
+Auszahlbar ab {n} Tokens ||| Withdrawable from {n} tokens
+Auszahlbar ab {n} ||| Withdrawable from {n}
+Match finden ||| Find match
+Winter-Saison · Woche {n} läuft ||| Winter Season · week {n} is live
+Jede Woche {n} € in drei Ranglisten · bis {n}. Januar ||| €{n} every week in three leaderboards · until January {n}
+Kein Einsatz ||| No stakes
+Match läuft ||| Match in progress
+Realistics · EU · First to {n} ||| Realistics · EU · first to {n}
+seit {n} Min. ||| for {n} min
+Spielen, gewinnen, ||| Play, win,
+Tokens kassieren ||| collect tokens
+Gegner auf deinem Niveau in unter einer Minute ||| Opponents at your level in under a minute
+Beide melden das Ergebnis – fair und schnell ||| Both report the result – fair and fast
+Ab {n} Tokens auszahlbar – aufs Konto oder als Guthabenkarte ||| Withdrawable from {n} tokens – to your bank account or as a gift card
+So läuft ein Match ||| How a match works
+Vom Klick bis zu den Tokens meist {n}–{n} Minuten. ||| From click to tokens, usually {n}–{n} minutes.
+meist {n}–{n} Minuten vom Klick bis zu den Tokens ||| usually {n}–{n} minutes from click to tokens
+SCHRITT {n} ||| STEP {n}
+Gegner finden ||| Find an opponent
+Modus wählen – wir suchen jemanden auf deinem Niveau. ||| Pick a mode – we find someone at your level.
+Adden & Lobby ||| Add & lobby
+Du siehst ScrimPass- und Epic-Namen. Adden, der Host öffnet die Map. ||| You see ScrimPass and Epic names. Add each other, the host opens the map.
+First to {n} ||| First to {n}
+Wer zuerst {n} Runden holt, gewinnt das Match. ||| Whoever wins {n} rounds first wins the match.
+Melden & kassieren ||| Report & collect
+Ab {n} Min. meldet ihr Sieg oder Niederlage – dann gibt's Tokens. ||| After {n} min you report win or loss – then you get tokens.
+Was ein Sieg bringt ||| What a win earns
+Mitspielen kostet nie etwas – verlieren auch nicht. ||| Playing never costs anything – neither does losing.
+Bonus-Siege ||| Bonus wins
+Bonus-Siege {n} ||| Bonus wins {n}
+Tokens je Sieg ||| tokens per win
+Deine ersten {n} Siege. ||| Your first {n} wins.
+Gilt in ||| Applies to
+1v1, 2v2 und 3v3 ||| 1v1, 2v2 and 3v3
+Sofort auf deinem ||| Straight to your
+nötig ||| needed
+Jetzt spielen ||| Play now
+🎄 Winter-Saison ||| 🎄 Winter Season
+Saison-Preise ||| Season prizes
+Jede Woche {n} € – {n} Plätze bekommen Geld. ||| €{n} every week – {n} places win money.
+Meiste Siege ||| Most wins
+Längste Siegesserie ||| Longest win streak
+Meiste Matches ||| Most matches
+Rangliste ansehen ||| View leaderboard
+Jeder weitere Sieg ||| Every further win
+jeder weitere Sieg ||| every further win
+Ab deinem {n}. Sieg. ||| From your {n}th win.
+Bis zu ||| Up to
+pro Tag ||| per day
+Aufs Konto oder als ||| To your bank account or as a
+# --- Match finden
+Kostenlos und ohne Einsatz – First to {n} auf der Realistics-Map. ||| Free, no stakes – first to {n} on the Realistics map.
+{n} suchen gerade ||| {n} searching now
+{n} in der Suche · ~{n} s ||| {n} searching · ~{n} s
+Match suchen ||| Find match
+Epic verknüpfen ||| Link Epic
+Du spielst ||| You play
+Dein Team ||| Your team
+Vor dem Start ||| Before you start
+Epic-Konto verknüpft ||| Epic account linked
+Epic-Konto fehlt ||| Epic account missing
+Ohne Epic-Namen kann dein Gegner dich nicht adden. ||| Without an Epic name your opponent can't add you.
+Verknüpfen ||| Link
+Übernommen aus deinem ScrimPass-Konto – diesen Namen sieht dein Gegner zum Adden. ||| Taken from your ScrimPass account – your opponent sees this name to add you.
+Nicht angemeldet ||| Not logged in
+Dein ScrimPass-Konto gilt auch hier – einmal anmelden, dann bist du auf beiden Seiten eingeloggt. ||| Your ScrimPass account works here too – log in once and you're logged in on both sides.
+Anmelden ||| Log in
+Kopieren ||| Copy
+Kopiert ||| Copied
+Twitch (optional) ||| Twitch (optional)
+Twitch verbunden ||| Twitch connected
+Verbinden ||| Connect
+Trennen ||| Disconnect
+Ab {n} Zuschauern auf deinem Stream gibt's ||| With {n}+ viewers on your stream you get
+{n} statt {n} Tokens ||| {n} instead of {n} tokens
+pro Sieg. ||| per win.
+pro Sieg ||| per win
+Dein nächster Sieg ||| Your next win
+Heute verdient ||| Earned today
+Nur Siege zählen ||| Only wins count
+Niederlagen kosten nichts ||| Losses cost nothing
+Gerade beendet ||| Just finished
+Ergebnisse, sobald beide gemeldet haben ||| Results once both have reported
+gewinnt gegen ||| beats
+vor {n} Min. · bestätigt ||| {n} min ago · confirmed
+vor {n} Min. · automatisch ||| {n} min ago · automatic
+vor {n} Min. · Support ||| {n} min ago · support
+Live auf Twitch ||| Live on Twitch
+{n} Spieler streamen ihr Match ||| {n} players are streaming their match
+Neues Team ||| New team
+Mates per ScrimPass-Namen einladen ||| Invite mates by ScrimPass name
+{n} online ||| {n} online
+Du hast ein laufendes Match ||| You have a match in progress
+Zum Match ||| To the match
+Du hast schon ein laufendes Match ||| You already have a match in progress
+# --- Live
+{n} Matches laufen gerade. ||| {n} matches in progress.
+Du spielst gerade kein Match ||| You're not in a match right now
+Sobald ein Gegner gefunden ist, läuft hier dein Match – mit Epic-Namen, Chat und Ergebnis-Meldung. ||| Once an opponent is found, your match runs here – with Epic names, chat and result reporting.
+Gerade am Laufen ||| In progress now
+Weitere Matches ||| More matches
+Alle ||| All
+Läuft · {n} Min. ||| Running · {n} min
+Ergebnis wird gemeldet ||| Reporting result
+Wartet auf Bestätigung ||| Awaiting confirmation
+Beim Support ||| With support
+Spielstände werden nicht live erfasst – das Ergebnis melden die Spieler selbst nach dem Match. ||| Scores aren't tracked live – players report the result themselves after the match.
+Demo – öffnet später den Stream ||| Demo – will open the stream later
+# --- Saison
+Winter-Saison · {n}.{n}. – {n}.{n}. ||| Winter Season · Dec {n} – Jan {n}
+🎄 {n} € Preisgeld ||| 🎄 €{n} prize money
+Jede Woche {n} € in drei Kategorien – jede Woche startet bei null. ||| €{n} every week in three categories – every week starts from zero.
+Woche {n} endet in ||| Week {n} ends in
+TAGE ||| DAYS
+STD ||| HRS
+MIN ||| MIN
+SEK ||| SEC
+WOCHE {n} ||| WEEK {n}
+WOCHE {n} · LIVE ||| WEEK {n} · LIVE
+pro Woche ||| per week
+Wer in der Woche die meisten Matches gewinnt. ||| Whoever wins the most matches in the week.
+Du: ||| You:
+{n} Siege ||| {n} wins
+{n} Sieg ||| {n} win
+Siegesserie ||| Win streak
+Die meisten Siege hintereinander – eine Niederlage beendet die Serie. ||| The most wins in a row – a loss ends the streak.
+{n} am Stück ||| {n} in a row
+Alle Matches mit gemeldetem Ergebnis – Sieg oder Niederlage. ||| All matches with a reported result – win or loss.
+{n} Matches ||| {n} matches
+Meiste Siege · Woche {n} ||| Most wins · week {n}
+Siegesserie · Woche {n} ||| Win streak · week {n}
+Meiste Matches · Woche {n} ||| Most matches · week {n}
+Gleichstand: weniger gespielte Matches gewinnt ||| Tie: fewer matches played wins
+Gleichstand: wer die Serie zuerst erreicht hat ||| Tie: whoever reached the streak first
+Gleichstand: mehr Siege gewinnt ||| Tie: more wins wins
+Preis ||| Prize
+Spieler ||| Player
+Siege ||| Wins
+Serie ||| Streak
+Bedingung fehlt ||| Condition missing
+Nicht in der Wertung ||| Not ranked
+Die Plätze dahinter sind nachgerückt ||| The places behind moved up
+{n} € dort – ein Preis pro Woche ||| €{n} there – one prize per week
+nur {n} von {n} Matches ||| only {n} of {n} matches
+Rang Bronze fehlt ||| Bronze rank missing
+Bist du dabei? ||| Are you in?
+Bedingungen für Preisgeld · {n} von {n} erfüllt ||| Prize money conditions · {n} of {n} met
+Mindestens Rang Bronze ||| At least Bronze rank
+{n} Matches diese Woche ||| {n} matches this week
+{n} verschiedene Gegner ||| {n} different opponents
+Fair Play – keine Verwarnung ||| Fair play – no warning
+sauber ||| clean
+fehlt ||| missing
+Noch ||| Another
+diese Woche – dann spielst du um Preisgeld mit. ||| this week – then you're playing for prize money.
+Du bist bei allen Preisen dabei. ||| You're in for all prizes.
+So rückt das Preisgeld nach ||| How prize money moves up
+An jedem Platz steht immer sein Preis ||| Every place always shows its prize
+Der Spieler erfüllt eine Bedingung noch nicht – z. B. {n} Matches in der Woche. Er bekommt kein Preisgeld, alle dahinter rücken einen Platz auf. ||| The player doesn't meet a condition yet – e.g. {n} matches in the week. They get no prize money and everyone behind moves up one place.
+Jeder bekommt pro Woche nur ||| Everyone gets only
+einen ||| one
+Preis – seinen höchsten. Wer schon in einer anderen Liste Geld bekommt, macht hier Platz für den Nächsten. So verteilt sich das Geld auf mehr Spieler. ||| prize per week – their highest. Anyone already winning money in another list makes room for the next player here. That spreads the money across more players.
+So wird gezählt ||| How it's counted
+Damit es fair bleibt ||| To keep it fair
+Nur bestätigte Ergebnisse zählen – auch automatisch nach {n} Minuten. ||| Only confirmed results count – including automatically after {n} minutes.
+Gegen denselben Gegner zählen höchstens {n} Matches pro Tag. ||| At most {n} matches per day against the same opponent count.
+Matches beim Support zählen erst nach der Entscheidung. ||| Matches with support only count after the decision.
+Preisgeld kommt als Tokens auf dein Token-Konto ({n} Token = {n} €). ||| Prize money arrives as tokens in your token account ({n} token = €{n}).
+Absprachen oder Falschmeldungen: Ausschluss aus der Saison. ||| Collusion or false reports: exclusion from the season.
+# --- Ränge
+Dein Rang zählt nur deine Siege – je höher, desto länger der Weg. Niederlagen kosten nichts. ||| Your rank only counts your wins – the higher, the longer the road. Losses cost nothing.
+Dein Rang ||| Your rank
+Platin ab {n} ||| Platinum from {n}
+bei {n} Siegen am Tag ≈ {n} Tage ||| at {n} wins a day ≈ {n} days
+Siegquote ||| Win rate
+Alle Ränge ||| All ranks
+Prozent = so viele Spieler haben den Rang erreicht ||| Percent = share of players who reached the rank
+Holz ||| Wood
+Silber ||| Silver
+Platin ||| Platinum
+Diamant ||| Diamond
+Start ||| Start
+ab {n} Siegen ||| from {n} wins
+Jeder bestätigte Sieg bringt dich weiter – Niederlagen ziehen nichts ab. ||| Every confirmed win moves you up – losses take nothing away.
+Dein Rang bleibt ||| Your rank stays
+Kein Reset: Was du dir erspielt hast, behältst du – auch über Saisons hinweg. ||| No reset: what you've earned you keep – across seasons too.
+Fair erspielt ||| Earned fairly
+Gegen denselben Gegner zählen höchstens {n} Siege pro Tag. ||| At most {n} wins per day against the same opponent count.
+# --- Aufgaben
+Kleine Ziele mit Extra-Tokens – zusätzlich zu jedem Sieg. ||| Small goals with extra tokens – on top of every win.
+{n} Belohnungen bereit ||| {n} rewards ready
+{n} Belohnung bereit ||| {n} reward ready
+{n} Tage am Stück gespielt: +{n} Tokens ||| Played {n} days in a row: +{n} tokens
+Mo ||| Mon
+Di ||| Tue
+Mi ||| Wed
+Do ||| Thu
+Fr ||| Fri
+Sa ||| Sat
+So ||| Sun
+neu in {n}:{n} Std. ||| new in {n}:{n} h
+Spiel {n} Matches ||| Play {n} matches
+Gewinn {n} Matches ||| Win {n} matches
++{n} abholen ||| Claim +{n}
+Abgeholt ||| Claimed
+Spiel ein 2v2 oder 3v3 ||| Play a 2v2 or 3v3
+neu am Montag ||| new on Monday
+Schlag einen höheren Rang ||| Beat a higher rank
+Spiel an {n} verschiedenen Tagen ||| Play on {n} different days
+Lade einen Freund ein ||| Invite a friend
+Täglich ||| Daily
+Wöchentlich ||| Weekly
+Heute ||| Today
+Diese Woche ||| This week
+# --- Meine Matches
+Dein Verlauf. Stimmt ein Ergebnis nicht, meldest du es direkt am Match – am besten mit Clip. ||| Your history. If a result is wrong, report it right at the match – ideally with a clip.
+diese Saison ||| this season
+{n} % Siegquote ||| {n}% win rate
+Tokens insgesamt ||| Tokens in total
+am {n}.{n}. ||| on {n}/{n}
+Gegner ||| Opponent
+Ergebnis ||| Result
+Bestätigt ||| Confirmed
+Automatisch ||| Automatic
+Gegner hat noch nicht bestätigt ||| Opponent hasn't confirmed yet
+Wartet auf Gegner ||| Waiting for opponent
+Heute, {n}:{n} ||| Today, {n}:{n}
+Gestern, {n}:{n} ||| Yesterday, {n}:{n}
+Siege & Niederlagen ||| Wins & losses
+Offen ||| Open
+# --- Teams
+Feste Teams für 2v2 und 3v3: Ihr sucht gemeinsam und sammelt zusammen Siege. ||| Fixed teams for 2v2 and 3v3: you search together and collect wins together.
+Zusammen suchen ||| Search together
+lädt dich ins 2v2-Team ||| invites you to the 2v2 team
+lädt dich ins 3v3-Team ||| invites you to the 3v3 team
+ein ||| ~
+Annehmen ||| Accept
+Ablehnen ||| Decline
+Mitspieler bekommen eine Einladung ||| Teammates get an invite
+Mitspieler ||| Teammates
+Mitspieler {n} ||| Teammate {n}
+Team erstellen ||| Create team
+Team-Name ||| Team name
+# --- Token-Konto
+Deine Tokens bei Scrim Tokens – getrennt von deinen ScrimPass-Tokens. Ab {n} Tokens kannst du sie auszahlen. ||| Your Scrim Tokens tokens – separate from your ScrimPass tokens. From {n} tokens you can withdraw them.
+Bereit zum Auszahlen ||| Ready to withdraw
+{n} Tokens verfügbar ||| {n} tokens available
+Sieg {n}–{n} ||| Win {n}–{n}
+Ab Sieg {n} ||| From win {n}
+Höchstens {n} Tokens pro Tag aus Matches ||| At most {n} tokens per day from matches
+/ {n} Tokens ||| / {n} tokens
+Streamen ||| Streaming
+ab {n} Zuschauern: {n} statt {n} Tokens pro Sieg ||| from {n} viewers: {n} instead of {n} tokens per win
+Freund einladen ||| Invite a friend
+wenn er sein erstes Match spielt ||| when they play their first match
+Was du mit Tokens machen kannst ||| What you can do with tokens
+jeweils ab {n} Tokens ||| each from {n} tokens
+Empfohlen ||| Recommended
+{n} Token = {n} € · wie bei ScrimPass ||| {n} token = €{n} · just like ScrimPass
+Aufs Konto ( ||| To your bank account (
+{n} % Gebühr ||| {n}% fee
+) oder als Guthabenkarte ( ||| ) or as a gift card (
++{n} Token ||| +{n} token
+) – davon kannst du dir z. B. einen ||| ) – with it you can get e.g. a
+Masterclass-Plan ||| Masterclass plan
+bei ScrimPass holen, der ScrimPass-Tokens obendrauf bringt. ||| at ScrimPass, which adds ScrimPass tokens on top.
+{n} € aufs Konto ||| €{n} to your bank account
+In ScrimPass-Tokens ||| Into ScrimPass tokens
+für Money Rounds und Finals ||| for Money Rounds and finals
+Direkt rüber auf dein ScrimPass-Konto – dabei behalten wir ||| Straight over to your ScrimPass account – we keep
+ein. Geht in {n}er-Schritten: {n} Tokens werden zu {n} ScrimPass-Tokens. ||| ~. Works in steps of {n}: {n} tokens become {n} ScrimPass tokens.
+{n} SP-Tokens ||| {n} SP tokens
+Buchungen ||| Transactions
+nur dein Token-Konto ||| your token account only
+Wann ||| When
+Wofür ||| What for
+gegen ||| vs
+wird bestätigt ||| being confirmed
+Winter-Saison · Woche {n} · ||| Winter Season · week {n} ·
+Siegesserie Platz {n} ||| Win streak place {n}
+Aufgabe ||| Challenge
+
+Niederlage ||| Loss
+Auszahlen ||| Withdraw
+Umwandeln ||| Convert
+Tokens auszahlen ||| Withdraw tokens
+Auf deinem Token-Konto: ||| In your token account:
+Aufs Bankkonto auszahlen ||| Withdraw to bank account
+{n} Token = {n} € · Guthabenkarte geht auch (+{n} Token) ||| {n} token = €{n} · gift card works too (+{n} token)
+Empfohlen · {n} % ||| Recommended · {n}%
+Für Money Rounds und Finals · in {n}er-Schritten ||| For Money Rounds and finals · in steps of {n}
+Betrag ||| Amount
+Du gibst ||| You give
+Gebühr ({n} %) ||| Fee ({n}%)
+− {n} Tokens ||| − {n} tokens
+🏦 {n} € aufs Konto ||| 🏦 €{n} to your bank account
+Du bekommst ||| You get
+Ich habe verstanden, dass dabei {n} % Gebühr abgezogen werden. ||| I understand that a {n}% fee is deducted.
+Abbrechen ||| Cancel
+# --- So funktioniert's
+Kostenlos spielen, gewinnen, Tokens bekommen – in vier Schritten. ||| Play for free, win, get tokens – in four steps.
+Kein Einsatz. Nie. ||| No stakes. Ever.
+Mitspielen ist immer kostenlos – verlieren kostet nichts. ||| Playing is always free – losing costs nothing.
+{n} → {n} pro Sieg ||| {n} → {n} per win
+Deine ersten {n} Siege bringen je {n} Tokens, danach jeder Sieg {n} Tokens. ||| Your first {n} wins earn {n} tokens each, after that every win earns {n} tokens.
+Auszahlen ab {n} Tokens ||| Withdraw from {n} tokens
+Aufs Konto oder als Guthabenkarte – oder in ScrimPass-Tokens mit {n} % Gebühr. ||| To your bank account or as a gift card – or into ScrimPass tokens with a {n}% fee.
+Fair-Play-Regeln ||| Fair play rules
+Melden ab {n} Min. ||| Report after {n} min
+Danach hat der andere {n} Minuten – ohne Antwort zählt die erste Meldung. ||| Then the other side has {n} minutes – without an answer the first report counts.
+Max. {n} Siege pro Tag ||| Max. {n} wins per day
+gegen denselben Gegner zählen. ||| against the same opponent count.
+Tageslimit {n} Tokens ||| Daily limit {n} tokens
+aus Matches – Saison-Preise kommen obendrauf. ||| from matches – season prizes come on top.
+Streitfall? ||| Dispute?
+Unser Team entscheidet – ein Clip hilft am meisten. ||| Our team decides – a clip helps most.
+Absprachen & Falschmeldungen ||| Collusion & false reports
+führen zum Verlust der Tokens und zur Sperre. ||| lead to loss of tokens and a ban.
+Häufige Fragen ||| FAQ
+Sind das dieselben Tokens wie bei ScrimPass? ||| Are these the same tokens as on ScrimPass?
+Nein – die Tokens aus Scrim Tokens sammelst du getrennt von deinen ScrimPass-Tokens. Ab {n} Tokens lässt du sie dir auszahlen wie bei ScrimPass: aufs Konto ({n} % Gebühr) oder als Guthabenkarte. Direkt in ScrimPass-Tokens umwandeln geht auch, kostet aber {n} % Gebühr. ||| No – you collect Scrim Tokens tokens separately from your ScrimPass tokens. From {n} tokens you can withdraw them just like on ScrimPass: to your bank account ({n}% fee) or as a gift card. Converting them straight into ScrimPass tokens works too, but costs a {n}% fee.
+Was, wenn wir unterschiedliche Ergebnisse melden? ||| What if we report different results?
+Dann geht das Match automatisch an den Support. Ladet beide euer Replay direkt im Match hoch – wer falsch meldet, verliert die Tokens und kann gesperrt werden. ||| Then the match goes to support automatically. Both of you upload your replay right in the match – whoever reports falsely loses the tokens and can be banned.
+Muss ich den SP-Client installieren? ||| Do I need to install the SP client?
+Nein. Der SP-Client ist nur für Turniere nötig. Bei Scrim Tokens meldet ihr das Ergebnis selbst. ||| No. The SP client is only needed for tournaments. On Scrim Tokens you report the result yourselves.
+Wie finde ich ein Team für 2v2 oder 3v3? ||| How do I find a team for 2v2 or 3v3?
+Lege unter „Teams“ ein festes Team an und lade deine Mates mit ihrem ScrimPass-Namen ein. Danach sucht ihr gemeinsam. ||| Create a fixed team under "Teams" and invite your mates by their ScrimPass name. Then you search together.
+Wann bekomme ich meine Tokens? ||| When do I get my tokens?
+Sobald dein Gegner bestätigt – spätestens {n} Minuten nach deiner Meldung. Meldet er Niederlage, sofort. ||| As soon as your opponent confirms – at the latest {n} minutes after your report. If they report a loss, right away.
+# --- Matchsuche
+Suche läuft ||| Searching
+{n}v{n} Realistics ||| {n}v{n} Realistics
+üblich ~{n} s · EU ||| usually ~{n} s · EU
+Suche abbrechen ||| Cancel search
+Match gefunden ||| Match found
+Bestätige innerhalb von ||| Confirm within
+Sekunden · dein Gegner bleibt verborgen, bis ihr beide bereit seid. ||| seconds · your opponent stays hidden until you're both ready.
+Verborgen ||| Hidden
+Bereit ||| Ready
+Nicht bestätigt ||| Not confirmed
+Bestätigt ✓ ||| Confirmed ✓
+Du ||| You
+Match annehmen ||| Accept match
+Ablehnen und Suche verlassen ||| Decline and leave the search
+Wer nicht annimmt, kommt {n} Minuten nicht in die Suche. ||| If you don't accept, you can't search for {n} minutes.
+# --- Match-Raum
+Gewertetes Match ||| Ranked match
+Gestartet heute · {n}:{n} ||| Started today · {n}:{n}
+Region ||| Region
+Modus ||| Mode
+First to ||| First to
+Link kopieren ||| Copy link
+Adden ||| Add
+Melden ||| Report
+REALISTICS ||| REALISTICS
+Map-Code · Realistics ||| Map code · Realistics
+Regeln ||| Rules
+Host ||| Host
+Siege gesamt ||| Total wins
+Pro Sieg ||| Per win
+Noch nicht geaddet ||| Not added yet
+Hab geaddet ||| I added them
+Erledigt ||| Done
+Melden ab {n}:{n} ||| Report from {n}:{n}
+Problem melden ||| Report a problem
+Gegner-Team ||| Opponent team
+Hat dich noch nicht geaddet ||| Hasn't added you yet
+Hat dich als Freund geaddet ||| Added you as a friend
+Gegner adden ||| Add opponent
+Die Epic-Namen stehen in der Gegner-Karte – einer pro Team reicht. ||| The Epic names are on the opponent card – one per team is enough.
+Alle Epic-Namen stehen oben – einer pro Team reicht. ||| All Epic names are above – one per team is enough.
+Epic-Namen kopieren und in Fortnite als Freund hinzufügen. ||| Copy the Epic name and add them as a friend in Fortnite.
+Du bist Host ||| You're the host
+Realistics-Map öffnen und ||| Open the Realistics map and invite
+in deine Party einladen. ||| to your party.
+Nimm die Party-Einladung von ||| Accept the party invite from
+an. ||| ~.
+Wer zuerst {n} Runden gewinnt, hat das Match gewonnen. ||| Whoever wins {n} rounds first wins the match.
+Wer zuerst {n} Runden gewinnt, hat das Match gewonnen. Danach meldet ihr hier. ||| Whoever wins {n} rounds first wins the match. Then you report here.
+Regeln für dieses Match ||| Rules for this match
+First to {n} · Melden ab {n} Min. · {n} Min. zum Bestätigen ||| First to {n} · report after {n} min · {n} min to confirm
+Map: ||| Map:
+Realistics (Code oben), Region EU, kein Einsatz. ||| Realistics (code above), region EU, no stakes.
+Melden: ||| Reporting:
+ab {n} Minuten nach dem Start. Meldet einer „gewonnen“, hat der andere {n} Minuten – ohne Antwort zählt die Meldung. ||| from {n} minutes after the start. If one side reports "won", the other has {n} minutes – without an answer the report counts.
+Niederlage melden ||| Reporting a loss
+beendet das Match sofort – der andere gewinnt. ||| ends the match right away – the other side wins.
+Beide melden Sieg? ||| Both report a win?
+Dann prüft der Support das Match. Ladet eure Replays hoch. ||| Then support reviews the match. Upload your replays.
+Fair Play: ||| Fair play:
+Absprachen, Falschmeldungen oder Cheats führen zum Verlust der Tokens und zur Sperre. ||| Collusion, false reports or cheats lead to loss of tokens and a ban.
+Demo ||| Demo
+⏩ {n} Minuten vorspulen ||| ⏩ Skip {n} minutes
+Match-Chat ||| Match chat
+{n} Nachrichten ||| {n} messages
+{n} Nachricht ||| {n} message
+Nachricht schreiben … ||| Write a message …
+Senden ||| Send
+Der Chat ist nach dem Match geschlossen. ||| The chat is closed after the match.
+Was ist passiert? ||| What happened?
+Der Support schaut sich das Match an – meist innerhalb von {n} Std. ||| Support will look at the match – usually within {n} h.
+Gegner ist nicht erschienen ||| Opponent didn't show up
+Gegner meldet ein falsches Ergebnis ||| Opponent is reporting a false result
+Regelverstoß oder Cheating ||| Rule violation or cheating
+Technisches Problem / Abbruch ||| Technical problem / disconnect
+Etwas anderes ||| Something else
+Ergebnis melden ||| Report result
+Läuft ||| Running
+Beendet ||| Finished
+Wer hat gewonnen? ||| Who won?
+Ich habe gewonnen ||| I won
+Ich habe verloren ||| I lost
+„Verloren“ beendet das Match sofort ||| "Lost" ends the match right away
+Melden ist jetzt freigeschaltet. ||| Reporting is now unlocked.
+Warte auf Bestätigung ||| Waiting for confirmation
+Bitte bestätigen ||| Please confirm
+Stimmt, ich habe verloren ||| Correct, I lost
+Stimmt nicht – ich habe gewonnen ||| Not true – I won
+Ohne Antwort zählt sein Sieg in ||| Without an answer their win counts in
+⏩ {n} Minuten vorspulen ||| ⏩ Skip {n} minutes
+Nächstes Match ||| Next match
+Schließen ||| Close
+Sieg! +{n} Tokens ||| Win! +{n} tokens
+Sieg für dich – +{n} Tokens gutgeschrieben. ||| Win for you – +{n} tokens credited.
+GG ||| GG
+GG – Niederlage eingetragen ||| GG – loss recorded
+Automatisch – du hast nicht innerhalb von {n} Minuten geantwortet. Niederlagen kosten nichts – dein Rang zählt nur Siege. ||| Automatic – you didn't answer within {n} minutes. Losses cost nothing – your rank only counts wins.
+Niederlagen kosten nichts – dein Rang zählt nur Siege. ||| Losses cost nothing – your rank only counts wins.
+Entscheidung des Supports nach Replay-Prüfung. Niederlagen kosten nichts – dein Rang zählt nur Siege. ||| Support decision after reviewing the replays. Losses cost nothing – your rank only counts wins.
+Fall #{n} ||| Case #{n}
+Replays hochgeladen ||| Replays uploaded
+Support-Fall #{n} ||| Support case #{n}
+In Prüfung ||| Under review
+Fall eröffnet ||| Case opened
+Replays {n}/{n} ||| Replays {n}/{n}
+Support prüft ||| Support reviews
+Entscheidung ||| Decision
+Dein Replay hochladen ||| Upload your replay
+Fortnite speichert es unter %LOCALAPPDATA%\FortniteGame\Saved\Demos ||| Fortnite saves it under %LOCALAPPDATA%\FortniteGame\Saved\Demos
+Datei wählen ||| Choose file
+Dein Replay ||| Your replay
+Replay des Gegners ||| Opponent's replay
+wartet … ||| waiting …
+hochgeladen ||| uploaded
+Bis zur Entscheidung – meist innerhalb von {n} Std. – ist das Match eingefroren. Schreib dem Support gern im Chat, was passiert ist. ||| Until the decision – usually within {n} h – the match is frozen. Feel free to tell support in the chat what happened.
+Support gibt dir den Sieg ||| Support gives you the win
+Support gibt den Sieg dem Gegner ||| Support gives the win to the opponent
+Melden ist jetzt freigeschaltet. ||| Reporting is now unlocked.
+Du hast dein Replay hochgeladen. ||| You uploaded your replay.
+Beide haben einen Sieg gemeldet. ||| Both reported a win.
+Beide haben einen Sieg gemeldet ||| Both reported a win
+Entscheidung des Supports nach Replay-Prüfung ||| Support decision after reviewing the replays
+Du hast die Niederlage gemeldet ||| You reported the loss
+Du hast den Sieg deines Gegners bestätigt ||| You confirmed your opponent's win
+· {n} Siege ||| · {n} wins
+Höchster Rang erreicht ||| Highest rank reached
+Spiel-Serie ||| Play streak
+Mitspielen kostet nichts ||| Playing costs nothing
+1v1s spielen, pro Sieg Tokens ||| Play 1v1s, earn tokens per win
+Dein Token-Konto ||| Your token account
+Deine Matches ||| Your matches
+Deine Aufgaben ||| Your challenges
+Deine Teams ||| Your teams
+Melde dich an ||| Log in
+Ein Konto für ScrimPass und Scrim Tokens: Einmal anmelden – dann bist du auf beiden Seiten eingeloggt, mit deinem Epic-Konto, deinen Tokens und Auszahlungsdaten. ||| One account for ScrimPass and Scrim Tokens: log in once and you're logged in on both sides, with your Epic account, your tokens and payout details.
+# --- Regeln, Hinweise, neue Fenster
+Tokens · kein Tageslimit ||| tokens · no daily limit
+Kein Tageslimit – spiel so viel du willst ||| No daily limit – play as much as you like
+Kein Tageslimit ||| No daily limit
+– spiel so viel du willst ||| – play as much as you like
+Spiel so viel du willst ||| Play as much as you like
+Kein Tageslimit – jeder bestätigte Sieg auf unserer Realistics-Map zählt. ||| No daily limit – every confirmed win on our Realistics map counts.
+Es zählen nur Matches auf unserer Realistics-Map. ||| Only matches on our Realistics map count.
+Nur auf unserer Map. ||| Only on our map.
+Tokens gibt's nur für Matches auf unserer Realistics-PvP-Map (Code {n}-{n}-{n}) – auf anderen Maps können wir nichts auszahlen. ||| Tokens are only paid for matches on our Realistics PvP map (code {n}-{n}-{n}) – we can't pay out for matches on other maps.
+Zufällige Gegner. ||| Random opponents.
+Aussuchen kann man sich niemanden – die Suche bringt dich bevorzugt gegen Spieler, gegen die du zuletzt nicht gespielt hast. Wartest du länger als eine Minute, kann derselbe Gegner höchstens zweimal hintereinander kommen. ||| You can't pick who you play – the search prefers players you haven't played recently. If you wait longer than a minute, the same opponent can come up at most twice in a row.
+Spiel so viel du willst – jeder Sieg zählt, Saison-Preise kommen obendrauf. ||| Play as much as you like – every win counts, season prizes come on top.
+Tokens gibt's nur für Matches auf dieser Map. ||| Tokens are only paid for matches on this map.
+Bitte nur auf dieser Map spielen – nur dann gibt's Tokens. ||| Please only play on this map – that's the only way to earn tokens.
+Realistics (Code oben), Region EU, kein Einsatz. Tokens gibt's nur für Matches auf dieser Map. ||| Realistics (code above), region EU, no stakes. Tokens are only paid for matches on this map.
+Kann ich mir meinen Gegner aussuchen? ||| Can I pick my opponent?
+Nein, Gegner werden zufällig zugelost. Damit es abwechslungsreich und fair bleibt, sucht das System zuerst Spieler, gegen die du zuletzt nicht gespielt hast. Wartest du länger als eine Minute, kann derselbe Gegner auch mal wieder kommen – höchstens zweimal hintereinander. ||| No, opponents are drawn at random. To keep it varied and fair, the system first looks for players you haven't played recently. If you wait longer than a minute, the same opponent can come up again – at most twice in a row.
+Match ansehen ||| Watch match
+Stream auf Twitch öffnen ||| Open stream on Twitch
+Ansehen ||| Watch
+Spieler · Scrim Tokens ||| Player · Scrim Tokens
+Statistik · Scrim Tokens ||| Stats · Scrim Tokens
+Letzte Matches ||| Recent matches
+Niederlagen ||| Losses
+Matches ||| Matches
+Aktuelle Serie ||| Current streak
+Beste Serie ||| Best streak
+Verlassen ||| Left
+Zuverlässig ||| Reliability
+Fair Play ||| Fair play
+{n} Verwarnung ||| {n} warning
+Dabei seit Okt. {n} ||| Playing since Oct {n}
+Dabei seit Nov. {n} ||| Playing since Nov {n}
+Dabei seit Dez. {n} ||| Playing since Dec {n}
+Live · {n} Zuschauer ||| Live · {n} viewers
+Twitch-Kanal ||| Twitch channel
+„Verlassen“ = Matches, die der Spieler ohne Ergebnis verlassen hat oder zu denen er nicht erschienen ist. ||| "Left" = matches the player left without a result or didn't show up for.
+Live-Match · zuschauen ||| Live match · watching
+EU · First to {n} · seit {n} Min. ||| EU · first to {n} · for {n} min
+Team {n} ||| Team {n}
+Spieler {n} ||| Player {n}
+{n} Zuschauer · Stream öffnen ||| {n} viewers · open stream
+Nur lesen ||| Read only
+Zuschauen kann jeder – schreiben können nur die Spieler im Match. ||| Anyone can watch – only the players in the match can write.
+Mit Scrim Tokens verdient ||| Earned with Scrim Tokens
+Rang ||| Rank
+Bis {n} ||| To {n}
+Saison-Preise ||| Season prizes
+ScrimPass-Statistik ||| ScrimPass stats
+
+Sieg ||| Win
+Kein Tageslimit. ||| No daily limit.
+Neues {n}v{n}-Team ||| New {n}v{n} team
+{n} € ||| €{n}
+Gerade nicht live – starte deinen Stream, dann zählt der Bonus automatisch. ||| Not live right now – start your stream and the bonus counts automatically.
+{n} Zuschauer – der Bonus ist aktiv: ||| {n} viewers – the bonus is active:
+{n} Zuschauer – ab {n} Zuschauern gibt's den Bonus. ||| {n} viewers – the bonus starts at {n} viewers.
+Der Bonus zählt nur, wenn dein Stream Fortnite zeigt. ||| The bonus only counts if your stream shows Fortnite.
+# --- Match-Server: Nachrichten und Fehlermeldungen
+Hi ihr, hier ist der ScrimPass-Support 👋 Ladet bitte beide euer Replay hoch – damit geht es am schnellsten. Bis zur Entscheidung (meist innerhalb von 24 Std.) ist das Match eingefroren. ||| Hi, this is ScrimPass support 👋 Please both upload your replay – that's the fastest way. Until the decision (usually within 24 h) the match is frozen.
+Das Match wurde annulliert – es gibt keine Tokens. ||| The match was voided – no tokens are paid.
+Match annulliert ||| Match voided
+Annulliert ||| Voided
+Dieses Match zählt nicht – es gibt keine Tokens. Bei Fragen hilft dir der Support. ||| This match doesn't count – no tokens are paid. Support can help if you have questions.
+Unbekannter Modus. ||| Unknown mode.
+Verknüpfe zuerst dein Epic-Konto – sonst kann dein Gegner dich nicht adden. ||| Link your Epic account first – otherwise your opponent can't add you.
+Du hast ein Match nicht angenommen – du kannst gleich wieder suchen. ||| You didn't accept a match – you can search again in a moment.
+Du bist nicht in diesem Team. ||| You're not on this team.
+Du hast schon ein laufendes Match. ||| You already have a match in progress.
+Du suchst schon. ||| You're already searching.
+Match nicht gefunden. ||| Match not found.
+Das Match ist schon gestartet oder abgelaufen. ||| The match has already started or expired.
+Das Match läuft schon. ||| The match is already running.
+Das Match läuft nicht. ||| The match isn't running.
+Melden geht nur bei einem laufenden Match. ||| You can only report a running match.
+Du hast schon gemeldet. ||| You've already reported.
+Bitte „gewonnen“ oder „verloren“ melden. ||| Please report "won" or "lost".
+Bitte wähle, was passiert ist. ||| Please choose what happened.
+Für dieses Match geht das nicht mehr. ||| That's no longer possible for this match.
+Leere Nachricht. ||| Empty message.
+Der Chat ist nach dem Match geschlossen. ||| The chat is closed after the match.
+Nicht so schnell 🙂 ||| Not so fast 🙂
+Keine Datei. ||| No file.
+Bitte die .replay-Datei aus Fortnite hochladen. ||| Please upload the .replay file from Fortnite.
+Für dieses Match ist kein Support-Fall offen. ||| There's no open support case for this match.
+Die Datei ist zu groß (max. 200 MB). ||| The file is too large (max. 200 MB).
+Spieler nicht gefunden. ||| Player not found.
+So viele Tokens hast du nicht. ||| You don't have that many tokens.
+Verknüpfe zuerst dein Epic-Konto. ||| Link your Epic account first.
+Bestätige vor deiner ersten Auszahlung, dass das Epic-Konto dir gehört. ||| Before your first payout, confirm that the Epic account is yours.
+Bitte hinterlege zuerst deine Bankdaten (Profil → Auszahlung) – oder wähle eine Guthabenkarte. ||| Please add your bank details first (Profile → Payout) – or choose a gift card.
+Bitte wähle eine Guthabenkarte und das Land deines Store-Kontos. ||| Please choose a gift card and your store account's country.
+Diesen Kartenwert gibt es nicht. ||| That card value doesn't exist.
+Unbekannte Auszahlungsart. ||| Unknown payout method.
+Unbekannte Aufgabe. ||| Unknown challenge.
+Diese Aufgabe ist noch nicht geschafft. ||| This challenge isn't done yet.
+Schon abgeholt. ||| Already claimed.
+Teams gibt es für 2v2 und 3v3. ||| Teams exist for 2v2 and 3v3.
+Bitte gib deinem Team einen Namen. ||| Please give your team a name.
+Du hast schon 10 Teams. ||| You already have 10 teams.
+Das Team ist schon voll. ||| The team is already full.
+Team nicht gefunden. ||| Team not found.
+Nur Mitglieder können einladen. ||| Only members can invite.
+Unbekannte Aktion. ||| Unknown action.
+Keine Verbindung – bitte gleich nochmal. ||| No connection – please try again.
+Wirklich? ||| Are you sure?
+Einladen ||| Invite
+eingeladen ||| invited
+noch nicht vollständig ||| not complete yet
+Team auflösen ||| Disband team
+Team verlassen ||| Leave team
+Einladung verschickt ||| Invite sent
+✅ Team erstellt – Einladungen sind raus ||| ✅ Team created – invites sent
+Du hast noch kein Team. Leg rechts eins an – deine Mates bekommen eine Einladung. ||| You have no team yet. Create one on the right – your mates get an invite.
+Teamname ||| Team name
+Suche abbrechen ||| Cancel search
+Bevorzugt neue Gegner – nach über einer Minute kann auch ein bekannter kommen. ||| New opponents first – after a minute a known one can come up too.
+in der Suche ||| searching
+Wir suchen einen Gegner auf deinem Niveau – du spielst mit deinem Team. ||| We're finding an opponent at your level – you're playing with your team.
+Angenommen – warte auf Gegner … ||| Accepted – waiting for opponent …
+Match startet … ||| Match starting …
+Das Match wurde nicht von allen angenommen. ||| Not everyone accepted the match.
+Niederlage melden? Das Match ist dann sofort entschieden. ||| Report a loss? The match is decided right away.
+Replay wird hochgeladen … ||| Uploading replay …
+Upload hat nicht geklappt. ||| Upload failed.
+Gerade läuft kein Match – starte eins! ||| No match running right now – start one!
+Suche ||| Search
+Lädt … ||| Loading …
+Noch keine Nachrichten. ||| No messages yet.
+Wird geladen … ||| Loading …
+Ranglisten werden geladen … ||| Loading leaderboards …
+Diese Woche hat noch niemand gespielt – sei der Erste! ||| Nobody has played this week yet – be the first!
+Erfülle die offenen Bedingungen – dann spielst du um Preisgeld mit. ||| Meet the open conditions – then you're playing for prize money.
+Noch keine Buchungen – dein erster Sieg landet hier. ||| No transactions yet – your first win shows up here.
+Stream-Bonus (Twitch) ||| Stream bonus (Twitch)
+Winter-Saison · Preisgeld ||| Winter Season · prize money
+Freund eingeladen ||| Friend invited
+Auszahlung beantragt ||| Payout requested
+Auszahlung abgelehnt – zurückgebucht ||| Payout rejected – refunded
+In ScrimPass-Tokens umgewandelt ||| Converted into ScrimPass tokens
+Gutschrift vom Support ||| Credit from support
+Stream-Bonus zurückgezogen ||| Stream bonus revoked
+Als Guthabenkarte ||| As a gift card
+PlayStation, Xbox, Steam, Amazon … · Kartenwert + 1 Token ||| PlayStation, Xbox, Steam, Amazon … · card value + 1 token
+Karte ||| Card
+Kartenwert ||| Card value
+Store-Land ||| Store country
+Gebühr ||| Fee
++ 1 Token ||| + 1 token
+Den Stand siehst du unter Token-Konto → Buchungen. ||| You can see the status under Token account → Transactions.
+Masterclass-Pläne ansehen ||| View Masterclass plans
+Zu ScrimPass ||| To ScrimPass
+Umgewandelt ||| Converted
+Auszahlung beantragt ||| Payout requested
+✅ Belohnung abgeholt ||| ✅ Reward claimed
++0,50 Tokens, sobald er sein erstes Match gespielt hat – automatisch ||| +0.50 tokens once they have played their first match – automatic
+insgesamt ||| in total
+Siege am Stück ||| wins in a row
+läuft noch ||| in progress
+Match läuft – Ergebnis offen ||| Match running – result open
+Zum Match ||| To the match
+Nicht angenommen ||| Not accepted
+Rang ||| Rank
+Du ||| You
+Dein Gegner ||| Your opponent
+Spiel-Serie · {n} Tage ||| Play streak · {n} days
+neu in {n}:{n} Std. ||| new in {n}:{n} h
+Token-Konto ||| Token account
+Nächstes Match ||| Next match
+Spiel-Serie · {n} Tag ||| Play streak · {n} day
+{n} in der Suche · EU ||| {n} searching · EU
+Bis zum Auszahlen ||| Until you can withdraw
+Frühlings-Saison ||| Spring Season
+Sommer-Saison ||| Summer Season
+Herbst-Saison ||| Autumn Season
+🏆 Saison ||| 🏆 Season
+Die Saison startet bald – jede Woche {n} € in drei Kategorien. ||| The season starts soon – €{n} every week in three categories.
+🏆 {n} € Preisgeld ||| 🏆 €{n} prize money
+Jede Woche {n} € in drei Ranglisten · bis {n}.{n}. ||| €{n} every week in three leaderboards · until {n}.{n}.
+Finale ||| Final
+Mein Match ||| My match
+Match wird geladen … ||| Loading match …
+Zurück zu den Live-Matches ||| Back to live matches
+LIVE · Zuschauen ||| LIVE · Watching
+Team {n} ||| Team {n}
+Spieler {n} ||| Player {n}
+Hat den Gegner geaddet ||| Added the opponent
+Ergebnis wird gemeldet ||| Reporting result
+Die Spieler melden gleich, wer gewonnen hat. ||| The players will report the winner shortly.
+Der Support prüft das Match ||| Support is reviewing the match
+Beendet ||| Finished
+Dieses Match ist nicht mehr live. ||| This match is no longer live.
+Das Match ist vorbei. ||| The match is over.
+Läuft · gerade ||| Running · just started
+First to {n} +{n} ||| First to {n} +{n}
+Loot ||| Loot
+ScrimPass Loot ||| ScrimPass loot
+Kostenlos und ohne Einsatz – First to {n} +{n} auf der Realistics-Map. ||| Free, no stakes – first to {n} +{n} on the Realistics map.
+Wer zuerst {n} Runden holt – mit {n} Runden Vorsprung –, gewinnt das Match. ||| Whoever wins {n} rounds first – with a {n}-round lead – wins the match.
+First to {n} +{n} spielen ||| Play first to {n} +{n}
+Wer zuerst {n} Runden gewinnt – mit {n} Runden Vorsprung –, hat das Match gewonnen. ||| Whoever wins {n} rounds first – with a {n}-round lead – wins the match.
+Wer zuerst {n} Runden gewinnt – mit {n} Runden Vorsprung –, hat das Match gewonnen. Loot: ScrimPass Loot. Danach meldet ihr hier. ||| Whoever wins {n} rounds first – with a {n}-round lead – wins the match. Loot: ScrimPass loot. Then you report here.
+First to {n} +{n} · ScrimPass Loot · Melden ab {n} Min. · {n} Min. zum Bestätigen ||| First to {n} +{n} · ScrimPass loot · report after {n} min · {n} min to confirm
+Modus: ||| Mode:
+First to {n} +{n} – gewonnen hat, wer zuerst {n} Runden holt und dabei {n} Runden vorne liegt (z. B. {n}:{n} oder {n}:{n}). Loot: ScrimPass Loot. ||| First to {n} +{n} – the winner is whoever gets to {n} rounds first while leading by {n} (e.g. {n}:{n} or {n}:{n}). Loot: ScrimPass loot.
+Realistics · EU · First to {n} +{n} ||| Realistics · EU · first to {n} +{n}
+Wartet … ||| Waiting …
+Aussuchen kann man sich niemanden. Deine letzten {n} Gegner kommen nicht direkt wieder – alle anderen schon, auch wenn du früher schon gegen sie gespielt hast. Wartest du länger als eine Minute, kann auch einer der letzten beiden kommen, aber nie dreimal hintereinander. ||| You can't pick who you play. Your last {n} opponents won't come up right away – everyone else can, even if you've played them before. If you wait longer than a minute, one of the last two can come up too, but never three times in a row.
+Nein, Gegner werden zufällig zugelost. Damit es abwechslungsreich bleibt, kommen deine letzten {n} Gegner nicht direkt wieder – alle anderen schon, egal ob du schon mal gegen sie gespielt hast. Wartest du länger als eine Minute, kann auch einer der letzten beiden kommen, aber nie dreimal hintereinander. ||| No, opponents are drawn at random. To keep it varied, your last {n} opponents won't come up right away – everyone else can, whether or not you've played them before. If you wait longer than a minute, one of the last two can come up too, but never three times in a row.
+Spiel {n} × 2v2 oder 3v3 ||| Play {n} × 2v2 or 3v3
+Schlag {n} × einen höheren Rang ||| Beat a higher rank {n} ×
++{n} abgeholt ||| +{n} claimed
+bis zu +{n} Tokens · neu in {n}:{n} Std. ||| up to +{n} tokens · new in {n}:{n} h
+bis zu +{n} Tokens · neu am Montag ||| up to +{n} tokens · new on Monday
+Alle Stufen geschafft – morgen geht es wieder bei Stufe 1 los. ||| All levels done – tomorrow it starts again at level 1.
+Alle Stufen geschafft – am Montag geht es wieder los. ||| All levels done – it starts again on Monday.
+Kleine Ziele mit Extra-Tokens – zusätzlich zu jedem Sieg. Jede Aufgabe hat 3 Stufen: abholen, dann geht es mit der nächsten weiter. ||| Small goals with extra tokens – on top of every win. Each challenge has 3 levels: claim one and the next one starts.
+Alle Stufen sind für heute geschafft. ||| All levels are done for today.
+Alle Stufen sind für diese Woche geschafft. ||| All levels are done for this week.
+Spiel {n}v{n} oder {n}v{n} ({n}×) ||| Play {n}v{n} or {n}v{n} ({n}×)
+Gewinn gegen einen höheren Rang ({n}×) ||| Win against a higher rank ({n}×)
+# --- Hinweise & Glocke
+Abholen ||| Claim
+Rangliste ||| Leaderboard
+Verknüpfen ||| Link
+Streamst du? ||| Do you stream?
+Verknüpf Twitch: ab {n} Zuschauern gibt's {n} statt {n} Tokens pro Sieg. ||| Link Twitch: with {n}+ viewers you get {n} instead of {n} tokens per win.
+Dein erstes Match ||| Your first match
+Kostenlos, ohne Einsatz – deine ersten {n} Siege bringen je {n} Tokens. ||| Free, no stakes – your first {n} wins earn {n} tokens each.
+Halte deine Spiel-Serie ||| Keep your play streak
+Spiel heute noch ein Match – sonst beginnt deine Serie morgen wieder bei {n}. ||| Play one more match today – otherwise your streak starts at {n} again tomorrow.
+Aufs Konto, als Guthabenkarte oder in ScrimPass-Tokens. ||| To your bank account, as a gift card or into ScrimPass tokens.
+Mit {n} Matches diese Woche spielst du um die {n} € der Woche mit. ||| With {n} matches this week you're playing for the week's €{n}.
+✅ Aufgabe geschafft ||| ✅ Challenge done
+💶 Du kannst jetzt auszahlen ||| 💶 You can withdraw now
+🤝 Dein Freund hat gespielt ||| 🤝 Your friend played
+Dein Rang · diese Rang-Runde ||| Your rank · this rank round
+Siege gesamt ||| Total wins
+Rang-Belohnungen ||| Rank rewards
+Rang-Belohnung ||| Rank reward
+Belohnung einmal pro Rang-Runde · Prozent = so viele Spieler haben den Rang erreicht ||| Reward once per rank round · percent = share of players who reached the rank
+Reset alle {n} Wochen ||| Reset every {n} weeks
+Zusammen mit dem Saisonende geht es für alle wieder bei Holz los – und jeder Rang bringt wieder seine Belohnung. ||| Together with the end of the season everyone starts again at Wood – and every rank pays its reward again.
+pro Rang-Runde – die Belohnung kommt automatisch, sobald du den Rang erreichst. ||| per rank round – the reward arrives automatically as soon as you reach the rank.
++{n} Tokens ||| +{n} tokens
+Alle Ränge zusammen: ||| All ranks together:
+Zum Team ||| Open team
+Meldung gesendet ||| Result sent
+Wird gewertet ||| Being counted
+Rückgängig machen ||| Undo
+Rückgängig ||| Undo
+Die Meldung zählt jetzt – einen Moment … ||| The result counts now – one moment …
+Die Meldung zählt jetzt … ||| The result counts now …
+Du hast „gewonnen“ gemeldet ||| You reported "won"
+Du hast „verloren“ gemeldet ||| You reported "lost"
+Die Rang-Belohnungen gibt es dann wieder neu. ||| The rank rewards are paid again then.
+Der Sieg zählt jetzt. Das andere Team hat {n} Minuten zum Bestätigen. ||| The win counts now. The other team has {n} minutes to confirm.
+# --- Turniere
+Turniere ||| Tournaments
+Weiter ||| Advance
+Match ||| Match
+Keiner war bereit – beide scheiden aus. ||| Neither was ready – both are eliminated.
+Das Match wurde annulliert – ihr spielt es neu. ||| The match was voided – you'll replay it.
+Keine Antwort innerhalb von 1 Minute – die Meldung zählt. ||| No answer within 1 minute – the report counts.
+Der Sieg zählt jetzt. Das andere Team hat 1 Minute zum Bestätigen – sonst gewinnt die Meldung automatisch. ||| The win counts now. The other team has 1 minute to confirm – otherwise the report wins automatically.
+Der Support hat das Match entschieden. ||| Support has decided the match.
+🏆 Freilos in Runde {n} ||| 🏆 Bye in round {n}
+Für dich war in dieser Runde kein Gegner übrig – du bist automatisch in der nächsten Runde. ||| There was no opponent left for you this round – you're automatically in the next round.
+🏆 Weiter! Runde {n} gewonnen ||| 🏆 Through! Round {n} won
+Sobald alle Matches dieser Runde fertig sind, wird deine nächste Runde ausgelost – bleib in der Nähe. ||| As soon as all matches of this round are done, your next round is drawn – stay close.
+🏆 Dein Turnier-Match ist da (Runde {n}) ||| 🏆 Your tournament match is ready (round {n})
+Es haben sich zu wenige Spieler eingecheckt. ||| Too few players checked in.
+Das Turnier findet leider nicht statt. ||| Unfortunately the tournament is not taking place.
+Du spielst gerade ein Turnier – die normale Suche geht danach wieder. ||| You're playing a tournament right now – normal search works again afterwards.
+Die Anmeldung ist geschlossen – das Turnier läuft schon. ||| Sign-up is closed – the tournament is already running.
+Du bist schon angemeldet. ||| You're already signed up.
+Abmelden geht nur vor dem Start. ||| You can only withdraw before the start.
+Check-in geht nur vor dem Start, wenn du angemeldet bist. ||| Check-in only works before the start and if you're signed up.
+Der Check-in öffnet {n} Minuten vor dem Start. ||| Check-in opens {n} minutes before the start.

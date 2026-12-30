@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<defs>
+<radialGradient id="stBg" cx="0.22" cy="0.12" r="1.1"><stop offset="0" stop-color="#7fd9b9"/><stop offset="0.35" stop-color="#23876a"/><stop offset="0.7" stop-color="#14614b"/><stop offset="1" stop-color="#0b3b2e"/></radialGradient>
+<radialGradient id="stGlow" cx="0.85" cy="0.55" r="0.45"><stop offset="0" stop-color="#3cc49b" stop-opacity="0.45"/><stop offset="1" stop-color="#4fe3b5" stop-opacity="0"/></radialGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9e8d2"/><stop offset="1" stop-color="#1e9672"/></linearGradient>
+<path id="sp" d="M409 -477H276V-528Q276 -536 270.5 -542.0Q265 -548 257 -548H202Q194 -548 188.5 -542.0Q183 -536 183 -528V-413Q183 -405 188.5 -399.0Q194 -393 202 -393H292Q416 -391 416 -261V-122Q416 10 292 10H174Q50 10 50 -122V-189H183V-117Q183 -109 188.5 -103.0Q194 -97 202 -97H264Q272 -97 277.5 -103.0Q283 -109 283 -117V-244Q283 -252 277.5 -258.0Q272 -264 264 -264H174Q50 -264 50 -396V-525Q50 -657 174 -657H285Q409 -657 409 -525ZM487 -647H884V-531H756V0H616V-531H487Z"/>
+</defs>
+<rect width="900" height="900" rx="90" fill="url(#stBg)"/>
+<rect width="900" height="900" rx="90" fill="url(#stGlow)"/>
+<g transform="translate(128.34 660.30) scale(0.66237) skewX(-8)"><use href="#sp" x="-22.00" y="30.00" fill="url(#edge)"/><use href="#sp" x="-20.62" y="28.12" fill="url(#edge)"/><use href="#sp" x="-19.25" y="26.25" fill="url(#edge)"/><use href="#sp" x="-17.88" y="24.38" fill="url(#edge)"/><use href="#sp" x="-16.50" y="22.50" fill="url(#edge)"/><use href="#sp" x="-15.12" y="20.62" fill="url(#edge)"/><use href="#sp" x="-13.75" y="18.75" fill="url(#edge)"/><use href="#sp" x="-12.38" y="16.88" fill="url(#edge)"/><use href="#sp" x="-11.00" y="15.00" fill="url(#edge)"/><use href="#sp" x="-9.62" y="13.12" fill="url(#edge)"/><use href="#sp" x="-8.25" y="11.25" fill="url(#edge)"/><use href="#sp" x="-6.88" y="9.38" fill="url(#edge)"/><use href="#sp" x="-5.50" y="7.50" fill="url(#edge)"/><use href="#sp" x="-4.12" y="5.62" fill="url(#edge)"/><use href="#sp" x="-2.75" y="3.75" fill="url(#edge)"/><use href="#sp" x="-1.38" y="1.88" fill="url(#edge)"/><use href="#sp" fill="#fff"/></g>
+</svg>

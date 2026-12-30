@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <script src="/i18n-en.js"></script>
 <script src="/i18n.js"></script>
+<script src="/scrimtokens-en.js"></script>
 <script>
 // Beim Laden / Neuladen immer oben starten (der Browser würde sonst die alte Scroll-Position wiederherstellen)
 if('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -39,6 +40,7 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/Manrope-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/scrimtokens.css">
 <style>
   :root{
     --content-max:1600px;
@@ -3716,9 +3718,10 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   <aside class="sidebar" id="app-sidebar">
     <div class="brand" data-view="home">
       <div class="brand-mark" role="img" aria-label="ScrimPass"></div>
-      <div class="brand-name">ScrimPass</div>
+      <div class="brand-name"><span class="bn-pass">ScrimPass</span><span class="bn-tok" data-i18n-skip>Scrim Tokens</span></div>
     </div>
 
+    <div class="world-nav" data-world-nav="pass">
     <button class="sp-client-tab" data-view="spclient">
       <span class="sp-client-tab-icon">🖥️</span> SP-Client
     </button>
@@ -3787,10 +3790,49 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
       </a>
     </div>
 
+    </div>
+
+    <!-- Scrim Tokens: eigene Reiter -->
+    <div class="world-nav" data-world-nav="tokens">
+    <button class="st-side-pill" data-view="st-live"><i></i><span><b data-st-online>0</b> online</span><span class="sep"></span><span><b data-st-inplay>0</b> Matches live</span></button>
+
+    <div class="nav-label">SPIELEN</div>
+    <div class="nav-group">
+      <button class="nav-item nav-item-lg" data-view="st-play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>Match finden</button>
+      <button class="nav-item nav-item-lg st-mynav" data-view="st-match" data-st-mynav hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>Mein Match<span class="st-nb red" data-st-mynb><i></i>LIVE</span></button>
+      <button class="nav-item nav-item-lg" data-view="st-live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>Live-Matches<span class="st-nb live">0</span></button>
+    </div>
+    <div class="nav-label">WETTBEWERB</div>
+    <div class="nav-group">
+      <button class="nav-item" data-view="st-tourney"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h4v4H4zM4 15h4v4H4zM8 7h3v10H8M11 12h4M15 10h5v4h-5z"/></svg>Turniere<span class="st-nb gold" data-st-tour-nb hidden></span></button>
+      <button class="nav-item" data-view="st-season"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Winter-Saison<span class="st-nb gold">200 €</span></button>
+      <button class="nav-item" data-view="st-ranks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Ränge</button>
+      <button class="nav-item" data-view="st-tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Aufgaben<span class="st-nb" data-st-tasks-nb hidden></span></button>
+    </div>
+    <div class="nav-label">MEIN BEREICH</div>
+    <div class="nav-group">
+      <button class="nav-item" data-view="st-wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg>Token-Konto</button>
+      <button class="nav-item" data-view="st-history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Meine Matches</button>
+      <button class="nav-item" data-view="st-teams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Teams</button>
+    </div>
+    <div class="nav-label">HILFE</div>
+    <div class="nav-group">
+      <button class="nav-item" data-view="st-guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>So funktioniert's</button>
+    </div>
+    </div>
+
     <div class="sidebar-spacer"></div>
 
     <!-- bleibt unten in der Leiste immer sichtbar, auch wenn die Leiste scrollt -->
     <div class="sidebar-cta">
+      <button class="st-cross-card" data-world-go="pass">
+        <span class="st-cross-ico sp"></span>
+        <span><b>Turniere & Money Rounds</b><small>Zu ScrimPass wechseln</small></span><span class="go">→</span>
+      </button>
+      <button class="st-cross-card tok" data-world-go="tokens">
+        <span class="st-cross-ico st"></span>
+        <span><b>Scrim Tokens</b><small>1v1s spielen, pro Sieg Tokens</small></span><span class="go">→</span>
+      </button>
       <div class="elite-pass-card" data-scroll="pricing">
         <div class="elite-pass-icon">🎓</div>
         <div>
@@ -3814,6 +3856,21 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
 
   <!-- MAIN -->
   <div class="main">
+
+    <!-- Zwei Welten in einer Seite: ScrimPass (Turniere) und Scrim Tokens (1v1/2v2/3v3) -->
+    <nav class="world-bar" aria-label="Bereich wählen">
+      <button class="world-tab tokens" data-world-go="tokens">
+        <span class="wt-ico st"></span>
+        <span class="wt-txt"><b>Scrim Tokens</b><small>1v1 · 2v2 · 3v3 · jeder Sieg zahlt</small></span>
+        <span class="wt-live"><i></i><span data-st-online>0</span> online</span>
+      </button>
+      <span class="world-swap" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg></span>
+      <button class="world-tab pass" data-world-go="pass">
+        <span class="wt-ico sp"></span>
+        <span class="wt-txt"><b>ScrimPass</b><small>Turniere · Money Rounds</small></span>
+        <span class="wt-live sp" data-sp-open-wrap hidden><i></i><span data-sp-open>0</span> offene Runden</span>
+      </button>
+    </nav>
 
     <!-- TOPBAR -->
     <header class="topbar">
@@ -4087,6 +4144,20 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
     </section>
 
     <!-- ==================== VIEW: MATCHES ==================== -->
+    <!-- ==================== SCRIM TOKENS (Inhalt: /scrimtokens.js) ==================== -->
+    <section class="view st-view" id="view-st-home"></section>
+    <section class="view st-view" id="view-st-play"></section>
+    <section class="view st-view" id="view-st-live"></section>
+    <section class="view st-view" id="view-st-match"></section>
+    <section class="view st-view" id="view-st-tourney"></section>
+    <section class="view st-view" id="view-st-season"></section>
+    <section class="view st-view" id="view-st-ranks"></section>
+    <section class="view st-view" id="view-st-tasks"></section>
+    <section class="view st-view" id="view-st-history"></section>
+    <section class="view st-view" id="view-st-teams"></section>
+    <section class="view st-view" id="view-st-wallet"></section>
+    <section class="view st-view" id="view-st-guide"></section>
+
     <section class="view" id="view-matches">
       <div class="page-head" style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
         <div>
@@ -9339,7 +9410,8 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   loadDropmaps();
 
   // ---------- View switching ----------
-  const views = ['home','matches','tournaments','matchdetail','history','profile','redeem','myplan','dropmaps','referrals','settings','spclient'];
+  const views = ['home','matches','tournaments','matchdetail','history','profile','redeem','myplan','dropmaps','referrals','settings','spclient',
+                 'st-home','st-play','st-match','st-live','st-tourney','st-season','st-ranks','st-tasks','st-history','st-teams','st-wallet','st-guide'];
   // ---------- Menü (drei Balken) für schmale Fenster ----------
   function setMenu(open){
     document.getElementById('app-sidebar').classList.toggle('open', open);
@@ -13259,6 +13331,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
   });
 </script>
 <script src="/footer.js" defer></script>
+<script src="/scrimtokens.js"></script>
 <script>
 // Wartungskarte auch bei frischem Seitenaufruf während eines Updates (siehe /sw.js)
 if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

@@ -1,0 +1,559 @@
+"""Scrim Tokens (lokale Vorschau): Twitch-Verknüpfung, Live-Prüfung, Stream-Bonus und Admin-Ansicht.
+Die echten Twitch-Aufrufe (OAuth, Helix) werden nicht getestet – nur die Logik drumherum."""
+import sqlite3
+
+import pytest
+
+from conftest import login_as
+
+
+def _user(app_module, uid, name):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO users (id, username) VALUES (?, ?)", (uid, name))
+    conn.commit()
+    conn.close()
+
+
+@pytest.fixture()
+def st(app_module, monkeypatch):
+    import scrimtokens_backend as stb
+    stb._live_cache.clear()
+    stb._app_token.update(value=None, exp=0)
+    _user(app_module, "u1", "Rafi")
+    _user(app_module, "u2", "Phil")
+    return app_module
+
+
+def test_twitch_channel_belongs_to_one_account(st):
+    assert st.st_save_twitch_connection("u1", "tw1", "rafi_tv", "Rafi_TV") == "ok"
+    # derselbe Kanal an einem zweiten Konto -> abgelehnt
+    assert st.st_save_twitch_connection("u2", "tw1", "rafi_tv", "Rafi_TV") == "taken"
+    # neu verknüpfen am eigenen Konto geht
+    assert st.st_save_twitch_connection("u1", "tw1", "rafi_tv", "Rafi_TV") == "ok"
+
+
+def test_twitch_status_without_app_and_disconnect(st, client, monkeypatch):
+    monkeypatch.delenv("TWITCH_CLIENT_ID", raising=False)
+    login_as(client, "u1")
+    d = client.get("/api/twitch").get_json()
+    assert d["configured"] is False and d["connected"] is False
+    st.st_save_twitch_connection("u1", "tw1", "rafi_tv", "Rafi_TV")
+    d = client.get("/api/twitch").get_json()
+    assert d["connected"] is True and d["login"] == "rafi_tv" and d["url"] == "https://www.twitch.tv/rafi_tv"
+    assert client.post("/api/twitch/disconnect").get_json()["ok"] is True
+    assert client.get("/api/twitch").get_json()["connected"] is False
+    # Login ohne eingetragene Twitch-App führt freundlich zurück
+    r = client.get("/auth/twitch/login")
+    assert r.status_code == 302 and "st_twitch=not_configured" in r.headers["Location"]
+
+
+def test_bonus_rules(st):
+    ok = st.st_twitch_bonus_ok
+    assert ok({"live": True, "viewers": 5, "game": "Fortnite"})
+    assert not ok({"live": True, "viewers": 4, "game": "Fortnite"})       # zu wenige Zuschauer
+    assert not ok({"live": True, "viewers": 50, "game": "Just Chatting"})  # kein Fortnite
+    assert not ok({"live": False, "viewers": 0, "game": None})
+    assert not ok(None)
+
+
+def test_stream_bonus_is_logged_for_admin(st, client, monkeypatch):
+    import scrimtokens_backend as stb
+    monkeypatch.setenv("TWITCH_CLIENT_ID", "cid")
+    monkeypatch.setenv("TWITCH_CLIENT_SECRET", "sec")
+    st.st_save_twitch_connection("u1", "tw1", "rafi_tv", "Rafi_TV")
+
+    class Resp:
+        def __init__(self, code, data): self.status_code, self._d = code, data
+        def json(self): return self._d
+
+    def fake_post(url, **kw):
+        return Resp(200, {"access_token": "app", "expires_in": 3600})
+
+    viewers = {"n": 12}
+    def fake_get(url, **kw):
+        assert kw["params"]["user_login"] == "rafi_tv"
+        return Resp(200, {"data": [{"viewer_count": viewers["n"], "game_name": "Fortnite", "started_at": "2026-12-28T17:00:00Z"}]})
+
+    monkeypatch.setattr(stb.requests, "post", fake_post)
+    monkeypatch.setattr(stb.requests, "get", fake_get)
+
+    assert st.st_stream_bonus("u1", 0.20, "SC-1") == pytest.approx(0.10)  # 0,20 -> 0,30
+    viewers["n"] = 3
+    assert st.st_stream_bonus("u1", 0.20, "SC-2") == 0                    # unter 5 Zuschauern kein Bonus
+    assert st.st_stream_bonus("u2", 0.20, "SC-3") == 0                    # kein Twitch verknüpft
+
+    login_as(client, "admin_test_user")
+    d = client.get("/api/st/admin/twitch").get_json()
+    assert [r["matchRef"] for r in d["rewards"]] == ["SC-1"]
+    r = d["rewards"][0]
+    assert r["viewers"] == 12 and r["game"] == "Fortnite" and r["bonus"] == pytest.approx(0.10) and r["status"] == "auto"
+    assert d["accounts"][0]["login"] == "rafi_tv"
+    # Admin markiert den Bonus als geprüft
+    assert client.post(f"/api/st/admin/stream-reward/{r['id']}", json={"status": "checked"}).get_json()["ok"]
+    assert client.get("/api/st/admin/twitch").get_json()["rewards"][0]["status"] == "checked"
+    assert client.post(f"/api/st/admin/stream-reward/{r['id']}", json={"status": "weg"}).status_code == 400
+
+
+def test_admin_endpoints_need_admin(st, client):
+    login_as(client, "u1")
+    assert client.get("/api/st/admin/twitch").status_code in (302, 401, 403)
+    r = client.get("/admin/scrimtokens")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/")
+
+
+# ---------------------------------------------------------------- Match-Server
+def _epic(app_module, uid, name):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.execute("INSERT INTO epic_connections (user_id, epic_account_id, display_name, verified_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+                 (uid, "e_" + uid, name))
+    conn.commit()
+    conn.close()
+
+
+def _sql(app_module, q, *a):
+    conn = sqlite3.connect(app_module.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    r = conn.execute(q, a).fetchall()
+    conn.commit()
+    conn.close()
+    return r
+
+
+def _as(app_module, uid):
+    c = app_module.app.test_client()
+    login_as(c, uid)
+    return c
+
+
+def _match_1v1(st, a="u1", b="u2"):
+    ca, cb = _as(st, a), _as(st, b)
+    assert "error" not in ca.post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    sb = cb.post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    m = sb["match"]
+    assert m and m["status"] == "accept"
+    ca.post(f"/api/st/match/{m['id']}/accept")
+    s = cb.post(f"/api/st/match/{m['id']}/accept").get_json()
+    assert s["match"]["status"] == "live"
+    return ca, cb, m["id"]
+
+
+@pytest.fixture()
+def mm(st, monkeypatch):
+    monkeypatch.setenv("ST_UNDO_SEC", "0")          # die meisten Tests: Meldungen zählen sofort (eigener Test für die 30 s)
+    _epic(st, "u1", "RafiEpic")
+    _epic(st, "u2", "PhilEpic")
+    for i in range(3, 8):
+        _user(st, f"u{i}", f"Gegner{i}")
+        _epic(st, f"u{i}", f"Gegner{i}Epic")
+    return st
+
+
+def test_full_match_win_confirmed_pays_bonus(mm):
+    ca, cb, mid = _match_1v1(mm)
+    # Melden erst nach 10 Minuten
+    assert "error" in ca.post(f"/api/st/match/{mid}/report", json={"result": "win"}).get_json()
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    ca.post(f"/api/st/match/{mid}/chat", json={"text": "gg"})
+    ca.post(f"/api/st/match/{mid}/report", json={"result": "win"})
+    s = cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"}).get_json()
+    assert s["match"] is None and s["lastMatch"]["status"] == "done"
+    me = ca.get("/api/st/state").get_json()["me"]
+    assert me["wallet"] == pytest.approx(0.50) and me["wins"] == 1 and me["bonusUsed"] == 1
+    assert cb.get("/api/st/state").get_json()["me"]["losses"] == 1
+    assert ca.get(f"/api/st/watch/{mid}").status_code == 404          # Zuschauen bei fremden Matches gibt es nicht mehr
+    assert ca.get("/api/st/history").get_json()["matches"][0]["res"] == "w"
+
+
+def test_bonus_then_normal_pay_and_no_daily_limit(mm):
+    for i in range(5):
+        ca, cb, mid = _match_1v1(mm, "u1", f"u{i + 2}")      # jedes Mal ein neuer Gegner
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    me = _as(mm, "u1").get("/api/st/state").get_json()["me"]
+    assert me["wins"] == 5 and me["wallet"] == pytest.approx(2 * 0.50 + 3 * 0.20)     # nur die ersten 2 Matches 0,50
+
+
+def test_bonus_counts_matches_not_wins_and_is_per_player(mm):
+    """0,50 gibt es für einen Sieg in den ersten 2 MATCHES (eine Niederlage verbraucht eins);
+    der erfahrene Gegner eines Neuen bekommt nur seinen eigenen Satz."""
+    def play(win, lose):
+        cw, cl, mid = _match_1v1(mm, win, lose)
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        cl.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+        return _sql(mm, "SELECT amount FROM st_ledger WHERE reason = 'win' AND ref = ?", mid)[0]["amount"]
+    assert play("u2", "u1") == pytest.approx(0.50)        # u1: 1. Match verloren
+    assert play("u1", "u3") == pytest.approx(0.50)        # u1: 2. Match gewonnen -> noch 0,50
+    assert play("u1", "u4") == pytest.approx(0.20)        # u1: 3. Match -> 0,20, obwohl u4 neu ist
+    assert play("u5", "u1") == pytest.approx(0.50)        # u5 ist neu -> 0,50, egal wie erfahren u1 ist
+    assert _as(mm, "u1").get("/api/st/state").get_json()["me"]["bonusUsed"] == 2
+
+
+def test_same_opponent_only_after_a_minute_and_never_three_in_a_row(mm):
+    ca, cb, mid = _match_1v1(mm)
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    ca.post("/api/st/queue", json={"mode": "1v1"})
+    s = cb.post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    assert s["match"] is None and s["queue"]          # gerade erst gegeneinander gespielt -> erst mal nicht
+    _sql(mm, "UPDATE st_queue SET joined_at = datetime('now', '-2 minutes')")
+    s = cb.get("/api/st/state").get_json()["me"]
+    assert s["match"] and s["match"]["status"] == "accept"   # nach über einer Minute: ok
+    mid2 = s["match"]["id"]
+    ca.post(f"/api/st/match/{mid2}/accept"); cb.post(f"/api/st/match/{mid2}/accept")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid2)
+    cb.post(f"/api/st/match/{mid2}/report", json={"result": "loss"})
+    ca.post("/api/st/queue", json={"mode": "1v1"}); cb.post("/api/st/queue", json={"mode": "1v1"})
+    _sql(mm, "UPDATE st_queue SET joined_at = datetime('now', '-5 minutes')")
+    assert cb.get("/api/st/state").get_json()["me"]["match"] is None   # ein drittes Mal in Folge nicht
+
+
+def test_vote_timeout_counts_and_both_win_goes_to_support(mm):
+    ca, cb, mid = _match_1v1(mm)
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    ca.post(f"/api/st/match/{mid}/report", json={"result": "win"})
+    _sql(mm, "UPDATE st_matches SET vote_deadline = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    assert ca.get("/api/st/state").get_json()["me"]["wins"] == 1      # ohne Antwort zählt die Meldung
+    ca, cb, mid = _match_1v1(mm, "u1", "u3")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    ca.post(f"/api/st/match/{mid}/report", json={"result": "win"})
+    s = cb.post(f"/api/st/match/{mid}/report", json={"result": "win"}).get_json()
+    assert s["match"]["status"] == "support" and s["match"]["ticket"]["reason"] == "Beide haben einen Sieg gemeldet"
+    admin = _as(mm, "admin_test_user")
+    t = admin.get("/api/st/admin/tickets").get_json()["tickets"][0]
+    assert t["matchId"] == mid and t["status"] == "open"
+    assert admin.post(f"/api/st/admin/tickets/{t['id']}/decide", json={"winner": "b"}).get_json()["ok"]
+    assert cb.get("/api/st/state").get_json()["me"]["wins"] == 1
+    assert "error" in admin.post(f"/api/st/admin/tickets/{t['id']}/decide", json={"winner": "a"}).get_json()
+
+
+def test_not_accepting_bans_and_requeues_the_other(mm):
+    ca, cb = _as(mm, "u1"), _as(mm, "u2")
+    ca.post("/api/st/queue", json={"mode": "1v1"})
+    m = cb.post("/api/st/queue", json={"mode": "1v1"}).get_json()["match"]
+    ca.post(f"/api/st/match/{m['id']}/accept")
+    _sql(mm, "UPDATE st_matches SET accept_deadline = '2000-01-01 00:00:00'")
+    sa = ca.get("/api/st/state").get_json()["me"]
+    sb = cb.get("/api/st/state").get_json()["me"]
+    assert sa["queue"] and not sa["match"]          # wer angenommen hat, sucht weiter
+    assert sb["banUntil"] and "error" in cb.post("/api/st/queue", json={"mode": "1v1"}).get_json()
+
+
+def test_payouts_convert_bank_and_reject_refund(mm, monkeypatch):
+    mm.st_credit_direct = None
+    conn = mm.get_db()
+    mm.st_credit(conn, "u1", 30, "admin")
+    conn.commit(); conn.close()
+    c = _as(mm, "u1")
+    assert "error" in c.post("/api/st/payout", json={"kind": "convert", "tokens": 12}).get_json()   # nur 5er-Schritte
+    r = c.post("/api/st/payout", json={"kind": "convert", "tokens": 10}).get_json()
+    assert r["spTokens"] == 8 and r["me"]["wallet"] == pytest.approx(20)
+    assert _sql(mm, "SELECT credits FROM users WHERE id = 'u1'")[0]["credits"] == 8
+    assert c.post("/api/st/payout", json={"kind": "bank", "tokens": 10}).get_json().get("code") == "no_bank"
+    card = next(k for k, v in mm.GIFT_CARDS.items() if not v.get("free") and 10 in v["values"])
+    r = c.post("/api/st/payout", json={"kind": "giftcard", "amountCents": 1000, "giftBrand": card, "giftRegion": "DE"}).get_json()
+    assert r["tokens"] == 11 and r["me"]["wallet"] == pytest.approx(9)
+    admin = _as(mm, "admin_test_user")
+    p = admin.get("/api/st/admin/payouts").get_json()["payouts"][0]
+    assert "error" in admin.post(f"/api/st/admin/payouts/{p['id']}", json={"status": "paid"}).get_json()  # Code fehlt
+    assert admin.post(f"/api/st/admin/payouts/{p['id']}", json={"status": "rejected", "note": "Test"}).get_json()["ok"]
+    assert c.get("/api/st/state").get_json()["me"]["wallet"] == pytest.approx(20)
+    assert "error" in admin.post(f"/api/st/admin/payouts/{p['id']}", json={"status": "rejected"}).get_json()   # nicht doppelt
+
+
+def test_tasks_claim_once_and_player_stats(mm):
+    for opp in ("u2", "u3", "u4"):
+        ca, cb, mid = _match_1v1(mm, "u1", opp)
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    ca = _as(mm, "u1")
+    t = {x["id"]: x for x in ca.get("/api/st/tasks").get_json()["tasks"]}
+    assert t["d1"]["progress"] == 3 and t["d2"]["progress"] == 2
+    assert ca.post("/api/st/tasks/d1/claim").get_json()["ok"]
+    assert "error" in ca.post("/api/st/tasks/d1/claim").get_json()
+    assert "error" in ca.post("/api/st/tasks/d3/claim").get_json()
+    p = ca.get("/api/st/player/Rafi").get_json()
+    assert p["wins"] == 3 and p["losses"] == 0 and p["epic"] == "RafiEpic" and p["form"] == ["w", "w", "w"] and p["streak"] == 3
+    assert ca.get("/api/st/player/Phil").get_json()["losses"] == 1
+
+
+def test_teams_2v2_match(mm):
+    c1, c3 = _as(mm, "u1"), _as(mm, "u3")
+    t1 = c1.post("/api/st/teams", json={"mode": "2v2", "name": "Rafi & Phil", "invite": ["Phil"]}).get_json()["id"]
+    t2 = c3.post("/api/st/teams", json={"mode": "2v2", "name": "Night Owls", "invite": ["Gegner4"]}).get_json()["id"]
+    assert "error" in c1.post("/api/st/queue", json={"mode": "2v2", "teamId": t1}).get_json()     # Phil hat noch nicht angenommen
+    _as(mm, "u2").post(f"/api/st/teams/{t1}/accept"); _as(mm, "u4").post(f"/api/st/teams/{t2}/accept")
+    c1.post("/api/st/queue", json={"mode": "2v2", "teamId": t1})
+    m = c3.post("/api/st/queue", json={"mode": "2v2", "teamId": t2}).get_json()["match"]
+    assert m and len(m["a"]) == 2 and len(m["b"]) == 2
+    for u in ("u1", "u2", "u3", "u4"):
+        _as(mm, u).post(f"/api/st/match/{m['id']}/accept")
+    assert _as(mm, "u2").get("/api/st/state").get_json()["me"]["match"]["status"] == "live"
+
+
+def test_season_starts_on_launch_day_in_7_day_cycles(st, client, monkeypatch):
+    from datetime import datetime, timedelta
+    start = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
+    monkeypatch.setenv("ST_SEASON_START", start)
+    d = client.get("/api/st/season").get_json()
+    assert d["weekNo"] == 2 and d["current"] == 1 and len(d["weeks"]) == 4
+    assert d["weeks"][0]["from"] == start and d["weeks"][3]["tag"] == "Finale"
+    # ohne Einstellung: der Tag des ersten Starts (also der Online-Gang) ist Tag 1
+    monkeypatch.delenv("ST_SEASON_START")
+    d = client.get("/api/st/season").get_json()
+    assert d["weekNo"] == 1 and d["weeks"][0]["from"] == datetime.now(__import__("zoneinfo").ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+
+
+def test_replay_upload_in_support_case(mm):
+    import io
+    ca, cb, mid = _match_1v1(mm)
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    ca.post(f"/api/st/match/{mid}/problem", json={"reason": "noshow"})
+    r = ca.post(f"/api/st/match/{mid}/replay", data={"file": (io.BytesIO(b"x" * 3 * 1024 * 1024), "match.replay")}, content_type="multipart/form-data")
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["match"]["ticket"]["replays"]["mine"] == "match.replay"
+    bad = ca.post(f"/api/st/match/{mid}/replay", data={"file": (io.BytesIO(b"x"), "bild.png")}, content_type="multipart/form-data")
+    assert bad.status_code == 400
+    admin = _as(mm, "admin_test_user")
+    t = admin.get("/api/st/admin/tickets").get_json()["tickets"][0]
+    assert t["replays"][0]["name"] == "match.replay"
+    assert admin.get(f"/api/st/admin/replay/{t['replays'][0]['id']}").status_code == 200
+
+
+def test_account_delete_removes_scrim_tokens_personal_data(mm):
+    mm.st_save_twitch_connection("u2", "tw2", "phil_tv", "Phil_TV")
+    c = _as(mm, "u2")
+    c.post("/api/st/queue", json={"mode": "1v1"})
+    r = c.post("/api/account/delete", json={"confirm": mm.ACCOUNT_DELETE_CONFIRM_WORD})
+    assert r.status_code == 200, r.get_json()
+    assert not _sql(mm, "SELECT 1 FROM twitch_connections WHERE user_id = 'u2'")
+    assert not _sql(mm, "SELECT 1 FROM st_queue WHERE lead_id = 'u2'")
+
+
+def test_only_last_two_opponents_are_skipped(mm):
+    def play(a, b):
+        ca, cb, mid = _match_1v1(mm, a, b)
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    play("u1", "u2"); play("u1", "u3")
+    c1, c2 = _as(mm, "u1"), _as(mm, "u2")
+    c1.post("/api/st/queue", json={"mode": "1v1"})
+    assert c2.post("/api/st/queue", json={"mode": "1v1"}).get_json()["match"] is None   # u2 ist einer der letzten 2
+    c1.post("/api/st/queue/leave", json={}); c2.post("/api/st/queue/leave", json={})
+    play("u1", "u4"); play("u2", "u5"); play("u2", "u6")
+    c1.post("/api/st/queue", json={"mode": "1v1"})
+    assert c2.post("/api/st/queue", json={"mode": "1v1"}).get_json()["match"]           # vor 3 Matches -> darf direkt kommen
+
+
+def test_task_chain_steps_restart_counting_after_claim(mm):
+    def win_vs(opp):
+        ca, cb, mid = _match_1v1(mm, "u1", opp)
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    win_vs("u2"); win_vs("u3")
+    c = _as(mm, "u1")
+    t = {x["id"]: x for x in c.get("/api/st/tasks").get_json()["tasks"]}
+    assert t["d2"]["step"] == 0 and t["d2"]["need"] == 2 and t["d2"]["progress"] == 2 and t["d2"]["reward"] == pytest.approx(0.10)
+    r = c.post("/api/st/tasks/d2/claim").get_json()
+    d2 = next(x for x in r["tasks"] if x["id"] == "d2")
+    assert d2["step"] == 1 and d2["need"] == 5 and d2["progress"] == 0 and d2["reward"] == pytest.approx(0.20)   # Stufe 2 beginnt bei 0
+    _sql(mm, "UPDATE st_ledger SET created_at = datetime(created_at, '-1 minute') WHERE reason = 'task'")
+    _user(mm, "u8", "Gegner8"); _epic(mm, "u8", "Gegner8Epic")
+    for o in ("u4", "u5", "u6", "u7", "u8"):
+        win_vs(o)
+    d2 = next(x for x in c.get("/api/st/tasks").get_json()["tasks"] if x["id"] == "d2")
+    assert d2["progress"] == 5
+    assert c.post("/api/st/tasks/d2/claim").get_json()["ok"]
+    d2 = next(x for x in c.get("/api/st/tasks").get_json()["tasks"] if x["id"] == "d2")
+    assert d2["step"] == 2 and d2["need"] == 10 and d2["reward"] == pytest.approx(0.40) and d2["total"] == pytest.approx(0.70)
+    earned = _sql(mm, "SELECT SUM(amount) s FROM st_ledger WHERE user_id = 'u1' AND reason = 'task'")[0]["s"]
+    assert earned == pytest.approx(0.30)
+
+
+def test_notifications_and_nudges(mm):
+    c = _as(mm, "u1")
+    n = {x["kind"] for x in c.get("/api/st/nudges").get_json()["nudges"]}
+    assert "start" in n                                   # noch nie gespielt -> "Dein erstes Match"
+    # 9 Siege: knapp vor Bronze (10) -> Hinweis "Fast Bronze!"
+    conn = sqlite3.connect(mm.DB_PATH)
+    for k in range(9):
+        conn.execute("INSERT INTO st_matches (id, mode, status, created_at, winner, resolved_at) VALUES (?, '1v1', 'done', datetime('now', '-1 hour'), 'a', datetime('now', '-1 hour'))", (f"SC-T{k}",))
+        conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES (?, 'u1', 'a', 1, 'Rafi')", (f"SC-T{k}",))
+        conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES (?, ?, 'b', 1, 'X')", (f"SC-T{k}", f"u{3 + k % 5}"))
+    conn.commit(); conn.close()
+    ns = c.get("/api/st/nudges").get_json()["nudges"]
+    assert any(x["kind"] == "rank" and x["rank"] == "Bronze" for x in ns)
+    # 10. Sieg -> Glocke "Neuer Rang: Bronze" (genau einmal)
+    ca, cb, mid = _match_1v1(mm, "u1", "u2")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    titles = [r["title"] for r in _sql(mm, "SELECT title FROM notifications WHERE user_id = 'u1'")]
+    assert titles.count("🏅 Neuer Rang: Bronze") == 1
+    # Kontostand über 10 -> "Du kannst jetzt auszahlen"
+    conn = mm.get_db(); mm.st_credit(conn, "u1", 10, "admin"); conn.commit(); conn.close()
+    assert _sql(mm, "SELECT COUNT(*) c FROM notifications WHERE user_id = 'u1' AND title = '💶 Du kannst jetzt auszahlen'")[0]["c"] == 1
+    assert any(x["kind"] == "payout" for x in c.get("/api/st/nudges").get_json()["nudges"])
+    # Rang-Belohnung für Bronze gutgeschrieben (einmal pro Rang-Runde)
+    assert _sql(mm, "SELECT COUNT(*) c FROM st_ledger WHERE user_id = 'u1' AND reason = 'rank_reward'")[0]["c"] == 1
+
+
+def test_rank_reset_every_8_weeks_with_season(st, client, monkeypatch):
+    from datetime import datetime, timedelta
+    monkeypatch.setenv("ST_SEASON_START", (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"))
+    d = client.get("/api/st/ranks").get_json()
+    assert d["period"]["no"] == 2 and d["period"]["weeks"] == 8           # Tag 60 -> zweite Rang-Runde (Reset nach 56 Tagen)
+    assert [r["reward"] for r in d["ranks"]][1] == pytest.approx(0.20) and d["totalRewards"] == pytest.approx(207.7)
+    s = client.get("/api/st/season").get_json()
+    assert s["weekNo"] == 9 and s["current"] == 0                          # neue Saison startet zeitgleich mit dem Rang-Reset
+
+
+def test_report_without_confirm_has_30s_undo_then_pays(mm, monkeypatch):
+    monkeypatch.setenv("ST_UNDO_SEC", "30")
+    ca, cb, mid = _match_1v1(mm, "u1", "u2")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    bal = lambda u: (_sql(mm, "SELECT balance FROM st_wallets WHERE user_id = ?", u) or [{"balance": 0}])[0]["balance"]
+    before = bal("u1")
+    # Phil drückt aus Versehen "verloren": noch nichts entschieden, kein Geld, Rafi sieht die Meldung noch nicht
+    s = cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"}).get_json()
+    assert s["match"]["status"] == "live" and s["match"]["myVoteUntil"]
+    assert ca.get("/api/st/state").get_json()["me"]["match"]["aVote" if s["match"]["mySide"] == "b" else "bVote"] is None
+    # ... und nimmt es zurück
+    s = cb.post(f"/api/st/match/{mid}/undo").get_json()
+    assert s["match"]["status"] == "live" and not s["match"]["myVoteUntil"]
+    assert bal("u1") == before
+    # jetzt ehrlich: Rafi meldet Sieg, Phil Niederlage -> erst nach 30 s entschieden und ausgezahlt
+    ca.post(f"/api/st/match/{mid}/report", json={"result": "win"})
+    cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    assert _sql(mm, "SELECT status FROM st_matches WHERE id = ?", mid)[0]["status"] == "live" and bal("u1") == before
+    _sql(mm, "UPDATE st_matches SET a_vote_at = datetime('now', '-40 seconds'), b_vote_at = datetime('now', '-35 seconds') WHERE id = ?", mid)
+    assert "error" in cb.post(f"/api/st/match/{mid}/undo").get_json()          # zu spät
+    m = _sql(mm, "SELECT status, how FROM st_matches WHERE id = ?", mid)[0]
+    assert m["status"] == "done" and m["how"] == "confirmed" and bal("u1") > before
+
+
+# ---------------------------------------------------------------- Turniere (K.-o.-Baum)
+def _tour(mm, n_players, prizes=None, admin="admin_test_user"):
+    from datetime import datetime, timedelta, timezone
+    ca = _as(mm, admin)
+    start = (datetime.now(timezone.utc) + timedelta(minutes=20)).strftime("%Y-%m-%d %H:%M:%S")      # Check-in läuft schon
+    t = ca.post("/api/st/admin/tournaments", json={"title": "Max Cup", "host": "Let's Max", "mode": "1v1", "startsAt": start,
+                                                   "prizes": prizes or [5, 4, 3, 3, 2, 2, 2, 2]}).get_json()
+    assert "error" not in t, t
+    users = []
+    for i in range(n_players):
+        u = f"tp{i}"
+        _user(mm, u, f"Spieler{i}")
+        _epic(mm, u, f"Epic{i}")
+        r = _as(mm, u).post(f"/api/st/tournaments/{t['id']}/join").get_json()
+        assert "error" not in r, r
+        assert r["me"]["checkedIn"]                     # Check-in offen -> beim Anmelden gleich eingecheckt
+        users.append(u)
+    return t["id"], users, ca
+
+
+def _play_round(mm, tid, loser_of=lambda a, b: b):
+    """Alle offenen Matches der laufenden Runde: beide bereit, Sieger meldet gewonnen, Verlierer verloren."""
+    import json as _j
+    for m in _sql(mm, "SELECT * FROM st_matches WHERE tournament_id = ? AND status = 'accept'", tid):
+        ps = _sql(mm, "SELECT user_id, side FROM st_match_players WHERE match_id = ? ORDER BY side", m["id"])
+        a = next(p["user_id"] for p in ps if p["side"] == "a"); b = next(p["user_id"] for p in ps if p["side"] == "b")
+        _as(mm, a).post(f"/api/st/match/{m['id']}/accept"); _as(mm, b).post(f"/api/st/match/{m['id']}/accept")
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", m["id"])
+        lose = loser_of(a, b); win = a if lose == b else b
+        _as(mm, win).post(f"/api/st/match/{m['id']}/report", json={"result": "win"})
+        _as(mm, lose).post(f"/api/st/match/{m['id']}/report", json={"result": "loss"})
+    _as(mm, "u1").get("/api/st/state")          # Takt
+
+
+def test_tournament_bracket_with_byes_places_and_prizes(mm):
+    tid, users, admin = _tour(mm, 5)
+    assert "error" not in admin.post(f"/api/st/admin/tournaments/{tid}/start").get_json()
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    assert d["status"] == "running" and d["round"] == 1
+    r1 = d["rounds"][0]["slots"]
+    assert len(r1) == 3 and sum(1 for s in r1 if s["how"] == "bye") == 1      # 5 Spieler: 2 Matches + 1 Freilos
+    # Normale Suche ist im Turnier gesperrt
+    bye = next(s for s in r1 if s["how"] == "bye")["a"]["members"][0]
+    bye_u = _sql(mm, "SELECT id FROM users WHERE username = ?", bye)[0]["id"]
+    assert "Turnier" in _as(mm, bye_u).post("/api/st/queue", json={"mode": "1v1"}).get_json()["error"]
+    for _ in range(5):
+        _play_round(mm, tid)
+        d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+        if d["status"] == "done":
+            break
+    assert d["status"] == "done"
+    places = sorted(e["place"] for e in d["standings"])
+    assert places == [1, 2, 3, 4, 5]
+    # Preisgeld in ScrimPass-Tokens, genau einmal
+    won = {r["user_id"]: r["s"] for r in _sql(mm, "SELECT user_id, SUM(amount) s FROM credit_transactions WHERE reason = 'st_tournament' GROUP BY user_id")}
+    assert sorted(won.values(), reverse=True) == [5, 4, 3, 3, 2]
+    # keine Sieg-Tokens für Turnier-Matches
+    assert not _sql(mm, "SELECT 1 FROM st_ledger WHERE reason = 'win'")
+
+
+def test_tournament_not_ready_loses_and_win_claim_counts_after_one_minute(mm, monkeypatch):
+    monkeypatch.setenv("ST_UNDO_SEC", "0")
+    tid, users, admin = _tour(mm, 4)
+    admin.post(f"/api/st/admin/tournaments/{tid}/start")
+    ms = _sql(mm, "SELECT * FROM st_matches WHERE tournament_id = ? ORDER BY id", tid)
+    assert len(ms) == 2
+    # Match 1: nur A bereit -> nach 1 Minute kommt A kampflos weiter
+    m1 = ms[0]
+    a1 = _sql(mm, "SELECT user_id FROM st_match_players WHERE match_id = ? AND side = 'a'", m1["id"])[0]["user_id"]
+    _as(mm, a1).post(f"/api/st/match/{m1['id']}/accept")
+    _sql(mm, "UPDATE st_matches SET accept_deadline = '2000-01-01 00:00:00' WHERE id = ?", m1["id"])
+    # Match 2: beide bereit, A meldet Sieg, B (AFK) antwortet nicht -> nach 1 Minute zählt der Sieg
+    m2 = ms[1]
+    ps = _sql(mm, "SELECT user_id, side FROM st_match_players WHERE match_id = ?", m2["id"])
+    a2 = next(p["user_id"] for p in ps if p["side"] == "a"); b2 = next(p["user_id"] for p in ps if p["side"] == "b")
+    _as(mm, a2).post(f"/api/st/match/{m2['id']}/accept"); _as(mm, b2).post(f"/api/st/match/{m2['id']}/accept")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", m2["id"])
+    _as(mm, a2).post(f"/api/st/match/{m2['id']}/report", json={"result": "win"})
+    dl = _sql(mm, "SELECT vote_deadline FROM st_matches WHERE id = ?", m2["id"])[0]["vote_deadline"]
+    assert dl                                                   # Frist läuft (1 Minute)
+    _sql(mm, "UPDATE st_matches SET vote_deadline = '2000-01-01 00:00:00' WHERE id = ?", m2["id"])
+    _as(mm, "u1").get("/api/st/state")
+    st = {r["id"]: (r["status"], r["how"]) for r in _sql(mm, "SELECT id, status, how FROM st_matches WHERE tournament_id = ?", tid)}
+    assert st[m1["id"]] == ("done", "no_show") and st[m2["id"]] == ("done", "auto")
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    assert d["round"] == 2 and len(d["rounds"][1]["slots"]) == 1       # Finale ausgelost
+
+
+def test_tournament_needs_checkin_and_min_players(mm):
+    from datetime import datetime, timedelta, timezone
+    ca = _as(mm, "admin_test_user")
+    start = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S")
+    t = ca.post("/api/st/admin/tournaments", json={"title": "Später", "mode": "1v1", "startsAt": start, "prizes": [5]}).get_json()
+    r = _as(mm, "u1").post(f"/api/st/tournaments/{t['id']}/join").get_json()
+    assert not r["me"]["checkedIn"]
+    assert "öffnet" in _as(mm, "u1").post(f"/api/st/tournaments/{t['id']}/checkin").get_json()["error"]
+    ca.post(f"/api/st/admin/tournaments/{t['id']}/start")          # nur 0 Eingecheckte -> abgesagt
+    assert _sql(mm, "SELECT status FROM st_tournaments WHERE id = ?", t["id"])[0]["status"] == "cancelled"
+
+
+def test_admin_joins_match_writes_and_decides_and_clips(mm):
+    """Support-Ablauf: Problem gemeldet -> Admin tritt bei (Chat-Hinweis), schreibt, sieht Clips und entscheidet."""
+    import io
+    ca, cb, mid = _match_1v1(mm, "u1", "u2")
+    ca.post(f"/api/st/match/{mid}/problem", json={"reason": "false"})
+    # Clip als Beweis vom Spieler
+    r = ca.post(f"/api/st/match/{mid}/clip", data={"file": (io.BytesIO(b"\x00\x00\x00\x18ftypmp42" + b"0" * 1000), "beweis.mp4")},
+                content_type="multipart/form-data")
+    assert r.status_code == 200, r.get_json()
+    assert ca.post(f"/api/st/match/{mid}/clip", data={"file": (io.BytesIO(b"x"), "virus.exe")}, content_type="multipart/form-data").status_code == 400
+    cid = _sql(mm, "SELECT id FROM st_clips WHERE match_id = ?", mid)[0]["id"]
+    assert cb.get(f"/api/st/clip/{cid}").status_code == 200           # der Gegner sieht ihn
+    _user(mm, "u9", "Fremd"); assert _as(mm, "u9").get(f"/api/st/clip/{cid}").status_code == 403
+    # Spieler dürfen nicht zuschauen, der Admin schon -- mit Hinweis im Chat
+    assert _as(mm, "u9").get(f"/api/st/watch/{mid}").status_code == 404
+    adm = _as(mm, "admin_test_user")
+    v = adm.get(f"/api/st/watch/{mid}?join=1").get_json()
+    assert v["admin"] and any("Admin" in c["text"] for c in v["chat"] if c["kind"] == "support")
+    adm.get(f"/api/st/watch/{mid}?join=1")                                # zweites Mal: kein doppelter Hinweis
+    assert _sql(mm, "SELECT COUNT(*) c FROM st_chat WHERE match_id = ? AND kind = 'support' AND text LIKE '%beigetreten%'", mid)[0]["c"] == 1
+    assert adm.post(f"/api/st/admin/match/{mid}/chat", json={"text": "Schickt mir bitte eure Clips"}).status_code == 200
+    assert adm.post(f"/api/st/admin/match/{mid}/decide", json={"winner": "a", "note": "Clip zeigt den Sieg."}).status_code == 200
+    m = _sql(mm, "SELECT status, how, winner FROM st_matches WHERE id = ?", mid)[0]
+    assert m["status"] == "done" and m["how"] == "support"
+    assert _sql(mm, "SELECT status FROM st_tickets WHERE match_id = ?", mid)[0]["status"] == "decided"
+    # normale Spieler kommen an die Admin-Aktionen nicht ran
+    assert ca.post(f"/api/st/admin/match/{mid}/decide", json={"winner": "a"}).status_code == 403

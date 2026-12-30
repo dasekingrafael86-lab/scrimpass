@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Scrim Tokens · Admin</title>
+<link rel="icon" href="/media/logo-st.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  :root{--bg:#0b1120; --card:#121b2e; --card2:#0e1627; --line:rgba(255,255,255,0.08); --line2:rgba(255,255,255,0.14); --text:#eef2ff; --dim:#aab3cc; --faint:#77819e;
+    --st:#4fe3b5; --st-soft:rgba(79,227,181,0.12); --gold:#f6c453; --red:#e2596b; --violet:#a995ff; --tw:#9146ff;}
+  *{box-sizing:border-box;}
+  html,body{margin:0; background:var(--bg); color:var(--text); font-family:'Manrope',sans-serif; -webkit-font-smoothing:antialiased;}
+  a{color:inherit;}
+  button{font-family:inherit; cursor:pointer;}
+  .wrap{max-width:1320px; margin:0 auto; padding:26px 28px 80px;}
+  header{display:flex; align-items:center; gap:14px; margin-bottom:22px;}
+  header img{width:38px; height:38px; border-radius:10px;}
+  header h1{margin:0; font-family:'Space Grotesk',sans-serif; font-size:24px;}
+  header small{display:block; color:var(--faint); font-weight:700; font-size:12.5px;}
+  header .sp{flex:1;}
+  .btn{height:36px; padding:0 14px; border-radius:10px; border:1px solid var(--line2); background:rgba(255,255,255,0.04); color:var(--text); font-weight:800; font-size:13px; display:inline-flex; align-items:center; gap:7px; text-decoration:none;}
+  .btn:hover{border-color:var(--st);}
+  .btn.pri{background:linear-gradient(90deg,#3fd3a5,#7ef0cb); color:#06281d; border:0;}
+  .btn.sm{height:30px; padding:0 10px; font-size:12px;}
+  .btn.red{color:#ffb3bd; border-color:rgba(226,89,107,0.5);}
+  .btn.tw{color:#d6c2ff; border-color:rgba(145,70,255,0.55);}
+  .demo{display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; color:var(--gold); background:rgba(246,196,83,0.1); border:1px solid rgba(246,196,83,0.35);}
+  .real{display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; color:var(--st); background:var(--st-soft); border:1px solid rgba(79,227,181,0.35);}
+  .tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px;}
+  .tabs button{height:38px; padding:0 16px; border-radius:11px; border:1px solid var(--line2); background:transparent; color:var(--dim); font-weight:800; font-size:13.5px;}
+  .tabs button.on{background:var(--st-soft); color:#fff; border-color:var(--st);}
+  .tabs button b{margin-left:6px; padding:1px 7px; border-radius:999px; background:var(--red); color:#fff; font-size:11px;}
+  .kpis{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:18px;}
+  .kpi{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px;}
+  .kpi span{display:block; font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--faint);}
+  .kpi b{display:block; font-family:'Space Grotesk',sans-serif; font-size:24px; margin-top:6px;}
+  .kpi small{color:var(--faint); font-weight:700; font-size:12px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 20px; margin-bottom:16px;}
+  .card h2{margin:0; font-family:'Space Grotesk',sans-serif; font-size:18px; display:flex; align-items:center; gap:10px;}
+  .card .head{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap;}
+  .card p.sub{margin:4px 0 0; color:var(--faint); font-size:12.5px; font-weight:600;}
+  .grid2{display:grid; grid-template-columns:1.4fr 1fr; gap:16px;}
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  th{text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:800; padding:8px 10px; border-bottom:1px solid var(--line);}
+  td{padding:10px; border-bottom:1px solid var(--line); vertical-align:middle;}
+  td.num, th.num{text-align:right; font-variant-numeric:tabular-nums;}
+  tr:last-child td{border-bottom:0;}
+  .pill{display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800; white-space:nowrap;}
+  .p-open{color:var(--gold); background:rgba(246,196,83,0.12);} .p-ok{color:var(--st); background:var(--st-soft);} .p-red{color:#ffb3bd; background:rgba(226,89,107,0.14);} .p-vio{color:#d6c2ff; background:rgba(145,70,255,0.16);} .p-mut{color:var(--dim); background:rgba(255,255,255,0.06);}
+  .live{display:inline-flex; align-items:center; gap:5px; color:#ff8fa0; font-weight:800; font-size:12px;} .live i{width:7px; height:7px; border-radius:50%; background:#ff4d6a;}
+  .mint{color:var(--st);} .faint{color:var(--faint);} .gold{color:var(--gold);}
+  .ticket{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; padding:14px 0; border-bottom:1px solid var(--line);}
+  .ticket:last-child{border-bottom:0;}
+  .ticket h3{margin:0 0 4px; font-size:15px;} .ticket .meta{color:var(--faint); font-size:12.5px; font-weight:700;}
+  .ticket .chat{margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--card2); border:1px solid var(--line); font-size:12.5px; color:var(--dim); display:grid; gap:4px; max-height:140px; overflow:auto;}
+  .ticket .chat b{color:var(--text);}
+  .ticket .acts{display:flex; flex-direction:column; gap:6px; align-items:stretch; min-width:210px;}
+  .reps{display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;}
+  .info{display:flex; gap:12px; padding:14px 16px; border-radius:14px; background:rgba(145,70,255,0.1); border:1px solid rgba(145,70,255,0.35); font-size:13px; color:var(--dim); line-height:1.55;}
+  .info b{color:var(--text);} .info code{background:rgba(0,0,0,0.3); padding:1px 6px; border-radius:6px; color:#e8deff;}
+  .bal{display:grid; gap:8px;}
+  .bal div{display:flex; justify-content:space-between; gap:10px; padding:9px 12px; border-radius:11px; background:var(--card2); font-size:13.5px;}
+  .bal div.tot{background:var(--st-soft); font-weight:800;}
+  .bal b{font-variant-numeric:tabular-nums;}
+  .empty{padding:18px; text-align:center; color:var(--faint); font-weight:700; font-size:13px;}
+  .search{height:36px; border-radius:10px; border:1px solid var(--line2); background:var(--card2); color:var(--text); padding:0 12px; font:inherit; font-size:13px; min-width:220px;}
+  @media (max-width:1100px){ .kpis{grid-template-columns:repeat(3,1fr);} .grid2{grid-template-columns:1fr;} }
+  @media (max-width:640px){ .kpis{grid-template-columns:repeat(2,1fr);} .ticket{grid-template-columns:1fr;} .wrap{padding:18px 14px 60px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/media/logo-st.svg" alt="">
+    <div><h1>Scrim Tokens · Admin</h1><small>Support-Fälle, Belohnungen, Stream-Boni und Bilanz</small></div>
+    <span class="sp"></span>
+    <a class="btn" href="/admin">ScrimPass-Admin</a>
+    <a class="btn" href="/">Zur Seite</a>
+  </header>
+
+  <div id="sup-alert"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="tabs" id="tabs">
+    <button data-tab="support" class="on">Support-Fälle <b id="t-sup"></b></button>
+    <button data-tab="stream">Stream-Boni</button>
+    <button data-tab="rewards">Belohnungen & Bilanz</button>
+    <button data-tab="payouts">Auszahlungen <b id="t-pay"></b></button>
+    <button data-tab="twitch">Twitch-Konten</button>
+    <button data-tab="tours">Turniere</button>
+  </div>
+
+  <section data-pane="support"></section>
+  <section data-pane="stream" hidden></section>
+  <section data-pane="rewards" hidden></section>
+  <section data-pane="payouts" hidden></section>
+  <section data-pane="twitch" hidden></section>
+  <section data-pane="tours" hidden></section>
+</div>
+
+<script>
+(function(){
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const eur = v => (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ',');
+  const tw = l => 'https://www.twitch.tv/' + encodeURIComponent(l);
+  const when = s => { if(!s) return '–'; const d = new Date(String(s).replace(' ', 'T') + (/[zZ+]/.test(String(s).slice(10)) ? '' : 'Z')); return isNaN(d) ? s : d.toLocaleString('de-DE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}); };
+  async function api(path, body){
+    const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok || j.error){ alert(j.error || 'Hat nicht geklappt.'); return null; }
+    return j;
+  }
+  let O = {}, T = [], P = [], TW = {configured:false, accounts:[], rewards:[]}, TO = [], TD = {};
+  const REASON_DE = {win:'Siege', stream_bonus:'Stream-Bonus', task:'Aufgaben', season_prize:'Saison-Preise', referral:'Freunde eingeladen', streak:'Spiel-Serie', admin:'Gutschriften vom Support',
+    payout:'Auszahlungen (beantragt)', payout_refund:'Abgelehnte Auszahlungen (zurück)', convert:'Umgewandelt in ScrimPass-Tokens', stream_bonus_revoked:'Stream-Bonus zurückgezogen'};
+
+  let lastOpen = null;
+  function supAlert(){
+    const open = T.filter(t => t.status === 'open');
+    const el = $('#sup-alert');
+    el.innerHTML = open.length ? `<div class="card" style="border-color:var(--red); background:rgba(229,72,77,0.10); display:flex; gap:14px; align-items:center; flex-wrap:wrap">
+        <b style="font-size:16px">🚨 ${open.length} ${open.length === 1 ? 'Spieler braucht' : 'Matches brauchen'} Hilfe</b>
+        ${open.slice(0, 4).map(t => `<a class="btn sm pri" href="/#st-join-${esc(t.matchId)}" target="_blank" rel="noopener">🛡️ ${esc(t.a[0])} vs ${esc(t.b[0])} · ${esc(t.reason)}</a>`).join('')}
+      </div>` : '';
+    if(lastOpen !== null && open.length > lastOpen){
+      try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = 0.08; o.start(); o.stop(a.currentTime + 0.25); } catch(e){}
+      document.title = `(${open.length}) Hilfe gesucht – Scrim Tokens Admin`;
+    } else if(!open.length) document.title = 'Scrim Tokens – Admin';
+    lastOpen = open.length;
+  }
+  function kpis(){
+    const openT = T.filter(t => t.status === 'open').length;
+    $('#t-sup').textContent = openT || ''; $('#t-sup').hidden = !openT;
+    $('#t-pay').textContent = O.openPayouts || ''; $('#t-pay').hidden = !O.openPayouts;
+    const given = Object.entries(O.byReason || {}).filter(([k]) => !['payout', 'payout_refund', 'convert', 'stream_bonus_revoked'].includes(k)).reduce((a, [, v]) => a + v.sum, 0);
+    $('#kpis').innerHTML = [
+      ['Online', O.online, `${O.queue} in der Suche`], ['Matches 24 h', O.matches24h, `${O.live} laufen gerade`], ['Spieler 24 h', O.players24h, 'haben gespielt'],
+      ['Offene Fälle', openT, 'Support'], ['Ausgeschüttet', eur(given), 'Tokens insgesamt'], ['Auszahlungen offen', O.openPayouts, eur((O.openPayoutCents || 0) / 100) + ' €'],
+    ].map(([l, v, s]) => `<div class="kpi"><span>${l}</span><b>${v == null ? '–' : v}</b><small>${s}</small></div>`).join('');
+  }
+
+  function support(){
+    const list = T.map(t => `<div class="ticket">
+      <div>
+        <h3>Fall #${t.id} · ${esc(t.reason)} ${t.status === 'open' ? '<span class="pill p-open">offen</span>' : `<span class="pill p-ok">${t.decision === 'void' ? 'annulliert' : 'Sieg an ' + esc((t.decision === 'a' ? t.a : t.b).join(' · '))}</span>`}</h3>
+        <div class="meta">${t.mode} · Match #${esc(t.matchId)} · seit ${when(t.at)}${t.decidedAt ? ' · entschieden ' + when(t.decidedAt) : ''}</div>
+        <div class="meta" style="margin-top:6px"><b style="color:var(--text)">${esc(t.a.join(' · '))}</b> (Meldung: ${t.aVote === 'w' ? 'Sieg' : t.aVote === 'l' ? 'Niederlage' : '–'}) gegen <b style="color:var(--text)">${esc(t.b.join(' · '))}</b> (Meldung: ${t.bVote === 'w' ? 'Sieg' : t.bVote === 'l' ? 'Niederlage' : '–'})</div>
+        <div class="reps">${t.replays.length ? t.replays.map(r => `<a class="pill p-ok" href="/api/st/admin/replay/${r.id}" style="text-decoration:none">⬇ Replay von ${esc(r.by)} · ${(r.size / 1048576).toFixed(1)} MB</a>`).join('') : '<span class="pill p-red">noch keine Replays</span>'}</div>
+        <div class="chat">${t.chat.map(c => c.kind === 'sys' ? `<span class="faint">${esc(c.text)}</span>` : `<span><b>${c.kind === 'support' ? 'Support' : esc(c.name)}:</b> ${esc(c.text)}</span>`).join('')}</div>
+      </div>
+      <div class="acts">${t.status !== 'open' ? '<span class="faint" style="font-weight:700; font-size:12.5px">Entschieden</span>' : `
+        <a class="btn sm pri" href="/#st-join-${esc(t.matchId)}" target="_blank" rel="noopener">🛡️ Beitreten (Match-Raum &amp; Chat)</a>
+        <textarea class="search" data-note="${t.id}" placeholder="Nachricht an die Spieler (optional)" style="height:58px; padding:8px; min-width:0"></textarea>
+        <label class="faint" style="font-size:12px; font-weight:700"><input type="checkbox" data-warn="${t.id}"> Verlierer verwarnen</label>
+        <button class="btn sm pri" data-dec="${t.id}" data-v="a">Sieg an ${esc(t.a[0])}</button>
+        <button class="btn sm" data-dec="${t.id}" data-v="b">Sieg an ${esc(t.b[0])}</button>
+        <button class="btn sm red" data-dec="${t.id}" data-v="void">Match annullieren</button>`}
+      </div></div>`).join('');
+    $('[data-pane="support"]').innerHTML = `<div class="card"><div class="head"><div><h2>Support-Fälle</h2>
+      <p class="sub">Kommen rein, wenn beide einen Sieg melden oder jemand „Problem melden“ drückt. Chat und Replays des Matches stehen dabei. Die Spieler bekommen deine Entscheidung als Benachrichtigung.</p></div></div>${list || '<div class="empty">Keine Support-Fälle. 🎉</div>'}</div>`;
+    document.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
+      const t = T.find(x => x.id === +b.dataset.dec), v = b.dataset.v;
+      if(!confirm(v === 'void' ? 'Match annullieren? Niemand bekommt Tokens.' : `Sieg an ${(v === 'a' ? t.a : t.b).join(' · ')} geben?`)) return;
+      const note = document.querySelector(`[data-note="${t.id}"]`).value.trim(), warn = document.querySelector(`[data-warn="${t.id}"]`).checked;
+      const body = {winner:v, note};
+      if(warn && v !== 'void') body.warnSide = v === 'a' ? 'b' : 'a';
+      if(await api(`/api/st/admin/tickets/${t.id}/decide`, body)){ await load(); render(); }
+    });
+  }
+
+  function stream(){
+    const rows = TW.rewards;
+    const st = s => s === 'checked' ? '<span class="pill p-ok">geprüft</span>' : s === 'revoked' ? '<span class="pill p-red">zurückgezogen</span>' : '<span class="pill p-open">automatisch</span>';
+    $('[data-pane="stream"]').innerHTML = `
+      ${TW.configured ? '' : setupInfo()}
+      <div class="card"><div class="head"><div><h2>Stream-Boni</h2>
+        <p class="sub">Jeder Bonus wird beim Sieg automatisch bei Twitch geprüft: live, mindestens ${TW.minViewers || 5} Zuschauer und ${esc(TW.game || 'Fortnite')}. Hier kannst du stichprobenartig nachschauen (Kanal oder VODs).</p></div></div>
+      ${rows.length ? `<table><thead><tr><th>Spieler</th><th>Twitch</th><th>Match</th><th class="num">Zuschauer</th><th>Spiel</th><th>Stream seit</th><th>Wann</th><th class="num">Bonus</th><th>Status</th><th></th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td><b>${esc(r.username || '–')}</b></td><td><a class="btn sm tw" href="${tw(r.login)}" target="_blank" rel="noopener">${esc(r.login)}</a> <a class="faint" href="${tw(r.login)}/videos" target="_blank" rel="noopener" style="font-size:12px">VODs</a></td>
+          <td>#${esc(r.matchRef || '–')}</td><td class="num">${r.viewers}</td><td>${esc(r.game || '–')}</td><td>${when(r.streamStartedAt)}</td><td>${when(r.createdAt)}</td>
+          <td class="num mint">+${eur(r.bonus)}</td><td>${st(r.status)}</td>
+          <td style="white-space:nowrap">${r.status === 'checked' ? '' : `<button class="btn sm" data-rw="${r.id}" data-s="checked">Geprüft ✓</button>`} ${r.status === 'revoked' ? '' : `<button class="btn sm red" data-rw="${r.id}" data-s="revoked">Zurückziehen</button>`}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">Noch keine Stream-Boni.</div>'}</div>`;
+    document.querySelectorAll('[data-rw]').forEach(b => b.onclick = async () => {
+      if(b.dataset.s === 'revoked' && !confirm('Bonus zurückziehen? Die Bonus-Tokens werden dem Spieler wieder abgezogen.')) return;
+      if(await api('/api/st/admin/stream-reward/' + b.dataset.rw, {status:b.dataset.s})){ await load(); render(); }
+    });
+  }
+
+  function setupInfo(){
+    return `<div class="card"><div class="info"><span style="font-size:20px">🟣</span><div><b>Twitch ist noch nicht vollständig eingerichtet.</b> Die App „ScrimPass Scrim Tokens“ ist angelegt – es fehlt noch das Client-Secret:<br>
+      Auf <b>dev.twitch.tv/console/apps</b> → App verwalten → „Neues Geheimnis“ → in die <code>.env</code> als <code>TWITCH_CLIENT_SECRET</code> eintragen (beim Online-Gang auch bei Render).</div></div></div>`;
+  }
+
+  function rewards(){
+    const br = O.byReason || {};
+    const plus = Object.entries(br).filter(([k]) => !['payout', 'payout_refund', 'convert', 'stream_bonus_revoked'].includes(k));
+    const given = plus.reduce((a, [, v]) => a + v.sum, 0);
+    const paid = (O.paidOutCents || 0) / 100, open = (O.openPayoutCents || 0) / 100, fees = (O.feesCents || 0) / 100;
+    $('[data-pane="rewards"]').innerHTML = `<div class="grid2">
+      <div class="card"><div class="head"><div><h2>Ausgeschüttete Belohnungen</h2><p class="sub">Alle Gutschriften seit Start · 1 Token = 1 €</p></div></div>
+        ${plus.length ? `<table><thead><tr><th>Art</th><th class="num">Anzahl</th><th class="num">Tokens</th></tr></thead><tbody>
+        ${plus.map(([k, v]) => `<tr><td>${REASON_DE[k] || k}</td><td class="num">${v.count.toLocaleString('de-DE')}</td><td class="num mint">${eur(v.sum)}</td></tr>`).join('')}
+        <tr><td><b>Summe</b></td><td></td><td class="num"><b>${eur(given)}</b></td></tr></tbody></table>` : '<div class="empty">Noch nichts ausgeschüttet.</div>'}
+        ${(O.seasonPaid || []).length ? `<p class="sub" style="margin-top:12px">Saison-Preisgeld ausgezahlt: ${O.seasonPaid.map(w => `Woche ${w.week}: ${eur(w.total)} €`).join(' · ')}</p>` : ''}</div>
+      <div class="card"><div class="head"><div><h2>Bilanz</h2><p class="sub">Was ausgeschüttet wurde, was ausgezahlt ist und was noch auf Konten liegt</p></div></div>
+        <div class="bal">
+          <div><span>Ausgeschüttet (Tokens = €)</span><b class="mint">${eur(given)} €</b></div>
+          <div><span>Ausgezahlt (Bank / Gutscheine)</span><b>− ${eur(paid)} €</b></div>
+          <div><span>Auszahlungen offen</span><b class="gold">− ${eur(open)} €</b></div>
+          <div><span>In ScrimPass-Tokens umgewandelt</span><b>${O.convertedTokens || 0} Tokens → ${O.convertedSp || 0} SP</b></div>
+          <div><span>Gebühren einbehalten (7 % Bank, +1 Token Karte)</span><b class="mint">+ ${eur(fees)} €</b></div>
+          <div class="tot"><span>Liegt noch auf Spieler-Konten</span><b>${eur(O.balances)} €</b></div>
+        </div>
+        <form class="head" id="grant" style="margin-top:16px; justify-content:flex-start"><input class="search" name="u" placeholder="Spielername" required> <input class="search" name="t" type="number" min="0.1" max="20" step="0.1" placeholder="Tokens" style="min-width:90px; width:90px" required> <input class="search" name="n" placeholder="Grund (sieht der Spieler)"> <button class="btn">Tokens gutschreiben</button></form></div></div>`;
+    $('#grant').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
+      if(await api('/api/st/admin/grant', {username:f.get('u'), tokens:+f.get('t'), note:f.get('n')})){ alert('Gutgeschrieben.'); await load(); render(); } };
+  }
+
+  function payouts(){
+    const kind = p => p.kind === 'bank' ? 'Bank (7 %)' : p.kind === 'giftcard' ? `${esc(p.giftLabel || p.giftBrand)} (${esc(p.giftRegion)})` : 'In ScrimPass-Tokens';
+    $('[data-pane="payouts"]').innerHTML = `<div class="card"><div class="head"><div><h2>Auszahlungsanfragen</h2><p class="sub">Ab 10 Tokens · Bank (7 % Gebühr), Guthabenkarte (+1 Token) oder in ScrimPass-Tokens (sofort, 20 %)</p></div></div>
+      ${P.length ? `<table><thead><tr><th>#</th><th>Spieler</th><th>Art</th><th class="num">Tokens</th><th class="num">Auszahlung</th><th>Wann</th><th>Status</th><th></th></tr></thead><tbody>
+      ${P.map(p => `<tr><td>${p.id}</td><td><b>${esc(p.user)}</b></td><td>${kind(p)}</td><td class="num">${eur(p.tokens)}</td><td class="num">${p.kind === 'convert' ? p.spTokens + ' SP-Tokens' : eur(p.amountCents / 100) + ' €'}</td><td>${when(p.at)}</td>
+        <td>${p.status === 'pending' ? '<span class="pill p-open">offen</span>' : p.status === 'rejected' ? '<span class="pill p-red">abgelehnt</span>' : '<span class="pill p-ok">erledigt</span>'}</td>
+        <td style="white-space:nowrap">${p.status === 'pending' ? `${p.kind === 'bank' ? `<button class="btn sm" data-bank="${p.id}">Bankdaten</button> ` : ''}<button class="btn sm pri" data-po="${p.id}" data-s="paid" data-k="${p.kind}">${p.kind === 'giftcard' ? 'Code eintragen' : 'Ausgezahlt'}</button> <button class="btn sm red" data-po="${p.id}" data-s="rejected">Ablehnen</button>` : esc(p.note || '')}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">Noch keine Auszahlungen.</div>'}</div>`;
+    document.querySelectorAll('[data-bank]').forEach(b => b.onclick = async () => {
+      const d = await api(`/api/st/admin/payouts/${b.dataset.bank}/bank`); if(!d) return;
+      alert(`${d.name}\nIBAN: ${d.iban}\nBIC: ${d.bic}\n${d.address}\n\nBetrag: ${eur(d.amountEur)} €\nVerwendungszweck: ${d.reference}`);
+    });
+    document.querySelectorAll('[data-po]').forEach(b => b.onclick = async () => {
+      const body = {status:b.dataset.s};
+      if(b.dataset.s === 'paid' && b.dataset.k === 'giftcard'){ const c = prompt('Gutscheincode (sieht nur der Spieler):'); if(!c) return; body.giftCode = c; }
+      else if(b.dataset.s === 'rejected'){ const n = prompt('Grund (sieht der Spieler, optional):'); if(n === null) return; body.note = n; }
+      else if(!confirm('Als ausgezahlt markieren?')) return;
+      if(await api('/api/st/admin/payouts/' + b.dataset.po, body)){ await load(); render(); }
+    });
+  }
+
+  function twitch(){
+    const a = TW.accounts;
+    $('[data-pane="twitch"]').innerHTML = `${TW.configured ? '' : setupInfo()}
+      <div class="card"><div class="head"><div><h2>Verknüpfte Twitch-Konten</h2><p class="sub">Live-Status kommt direkt von Twitch (höchstens einmal pro Minute und Kanal abgefragt).</p></div>
+        ${TW.configured ? '<button class="btn" id="tw-refresh">Jetzt bei Twitch prüfen</button>' : ''}</div>
+      ${a.length ? `<table><thead><tr><th>Spieler</th><th>Twitch-Kanal</th><th>Status</th><th class="num">Zuschauer</th><th>Spiel</th><th>Zuletzt geprüft</th><th>Verknüpft</th></tr></thead><tbody>
+        ${a.map(x => `<tr><td><b>${esc(x.username || x.userId)}</b></td><td><a class="btn sm tw" href="${tw(x.login)}" target="_blank" rel="noopener">${esc(x.displayName)}</a></td>
+          <td>${x.live ? '<span class="live"><i></i>LIVE</span>' : '<span class="faint">offline</span>'}</td><td class="num">${x.live ? x.viewers : '–'}</td><td>${esc(x.game || '–')}</td><td>${when(x.lastCheckAt)}</td><td>${when(x.connectedAt)}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">Noch niemand hat sein Twitch-Konto verknüpft.</div>'}</div>`;
+    const r = $('#tw-refresh');
+    if(r) r.onclick = async () => { r.disabled = true; r.textContent = 'Prüfe …'; await api('/api/st/admin/twitch/refresh', {}); await load(); render(); };
+  }
+
+  // ---------- Turniere ----------
+  const DEF_PRIZES = '5, 4, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1';
+  function tours(){
+    const st = {signup:'Anmeldung', running:'Läuft', done:'Beendet', cancelled:'Abgesagt'};
+    const live = TO.filter(t => t.status === 'running');
+    $('[data-pane="tours"]').innerHTML = `
+      <div class="card"><div class="head"><div><h2>Neues Turnier</h2><p class="sub">K.-o.-Baum auf unserer Map · Check-in öffnet 30 Min. vor dem Start · Preise je Platz (1., 2., 3. …), 1 Token = 1 €</p></div></div>
+        <form id="tour-new" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); align-items:end">
+          <label class="faint" style="font-size:12px; font-weight:700">Titel<input class="search" name="title" required placeholder="z. B. Let's Max Turnier"></label>
+          <label class="faint" style="font-size:12px; font-weight:700">Streamer / Host<input class="search" name="host" placeholder="Let's Max"></label>
+          <label class="faint" style="font-size:12px; font-weight:700">Modus<select class="search" name="mode"><option>1v1</option><option>2v2</option><option>3v3</option></select></label>
+          <label class="faint" style="font-size:12px; font-weight:700">Start (deine Uhrzeit)<input class="search" name="start" type="datetime-local" required></label>
+          <label class="faint" style="font-size:12px; font-weight:700">Preise je Platz<input class="search" name="prizes" value="${DEF_PRIZES}"></label>
+          <label class="faint" style="font-size:12px; font-weight:700">Währung<select class="search" name="currency"><option value="sp">ScrimPass-Tokens</option><option value="st">Scrim Tokens</option></select></label>
+          <button class="btn pri">Turnier anlegen</button>
+        </form></div>
+      <div class="card"><div class="head"><div><h2>Turniere</h2><p class="sub">Hängt ein Match (z. B. Streit ohne Replays), entscheidest du es hier mit einem Klick.</p></div></div>
+        ${TO.length ? TO.map(t => `<div class="ticket"><div>
+            <h3>${esc(t.title)} <span class="pill ${t.status === 'running' ? 'p-open' : 'p-ok'}">${st[t.status] || t.status}${t.status === 'running' ? ' · Runde ' + t.round : ''}</span></h3>
+            <div class="meta">${t.mode} · ${when(t.startsAt)} · ${t.entries} angemeldet · ${t.checkedIn} eingecheckt · Preisgeld ${eur(t.prizeTotal)} ${t.currency === 'sp' ? 'ScrimPass-Tokens' : 'Scrim Tokens'}</div>
+            ${(TD[t.id] && TD[t.id].rounds || []).length ? `<div class="meta" style="margin-top:8px">${TD[t.id].rounds.slice(-1)[0].slots.filter(x => x.status !== 'done').map(x => `<div style="display:flex; gap:8px; align-items:center; margin-top:6px">
+                <span>Runde ${TD[t.id].rounds.slice(-1)[0].no}: <b style="color:var(--text)">${esc(x.a && x.a.name)}</b> gegen <b style="color:var(--text)">${esc(x.b && x.b.name)}</b>${x.support ? ' <span class="pill p-red">Support</span>' : ''}</span>
+                ${x.matchId ? `<a class="btn sm" href="/#st-join-${esc(x.matchId)}" target="_blank" rel="noopener">🛡️ Beitreten</a>` : ''}
+                <button class="btn sm" data-tw="${t.id}" data-slot="${x.id}" data-side="a">Sieg ${esc(x.a && x.a.name)}</button>
+                <button class="btn sm" data-tw="${t.id}" data-slot="${x.id}" data-side="b">Sieg ${esc(x.b && x.b.name)}</button></div>`).join('') || 'Alle Matches dieser Runde sind entschieden.'}</div>` : ''}
+          </div><div class="acts">
+            ${t.status === 'signup' ? `<button class="btn sm pri" data-tact="${t.id}" data-a="start">Jetzt starten</button>` : ''}
+            ${['signup', 'running'].includes(t.status) ? `<button class="btn sm red" data-tact="${t.id}" data-a="cancel">Absagen</button>` : ''}
+            <a class="btn sm" href="/#tokens" target="_blank">Ansehen</a>
+          </div></div>`).join('') : '<p class="faint">Noch keine Turniere.</p>'}
+      </div>`;
+    const f = $('#tour-new');
+    f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f);
+      const start = new Date(fd.get('start')); if(isNaN(start)) return alert('Startzeit fehlt.');
+      const prizes = String(fd.get('prizes')).split(/[,; ]+/).filter(Boolean).map(Number);
+      if(prizes.some(isNaN)) return alert('Preise: nur Zahlen, mit Komma getrennt.');
+      const j = await api('/api/st/admin/tournaments', {title:fd.get('title'), host:fd.get('host'), mode:fd.get('mode'), currency:fd.get('currency'), prizes,
+        startsAt:start.toISOString().slice(0, 19).replace('T', ' ')});
+      if(j){ await load(); render(); } };
+    document.querySelectorAll('[data-tact]').forEach(b => b.onclick = async () => {
+      if(b.dataset.a === 'cancel' && !confirm('Turnier wirklich absagen? Alle laufenden Matches werden beendet.')) return;
+      if(await api(`/api/st/admin/tournaments/${b.dataset.tact}/${b.dataset.a}`, {})){ await load(); render(); } });
+    document.querySelectorAll('[data-tw]').forEach(b => b.onclick = async () => {
+      if(await api(`/api/st/admin/tournaments/${b.dataset.tw}/winner`, {slotId:+b.dataset.slot, side:b.dataset.side})){ await load(); render(); } });
+  }
+
+  async function load(){
+    const [o, t, p, w, to] = await Promise.all(['/api/st/admin/overview', '/api/st/admin/tickets', '/api/st/admin/payouts', '/api/st/admin/twitch', '/api/st/admin/tournaments']
+      .map(u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null)));
+    O = o || {}; T = (t && t.tickets) || []; P = (p && p.payouts) || []; TW = w || TW; TO = (to && to.tournaments) || [];
+    await Promise.all(TO.filter(x => x.status === 'running').map(async x => { TD[x.id] = await fetch('/api/st/tournaments/' + x.id).then(r => r.json()).catch(() => ({})); }));
+  }
+  function render(){ supAlert(); kpis(); support(); stream(); rewards(); payouts(); twitch(); tours(); }
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+  });
+  load().then(render);
+  setInterval(() => { if(!document.activeElement.matches('textarea, input')) load().then(render); }, 10000);
+})();
+</script>
+</body>
+</html>

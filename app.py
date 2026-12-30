@@ -18880,6 +18880,16 @@ recover_deleted_nosam_tournament()
 recover_pending_replays()
 cleanup_orphan_verification_videos()
 
+try:
+    import sys as _sys
+    import scrimtokens_backend
+    scrimtokens_backend.init(app, _sys.modules[__name__])
+except ImportError:
+    pass
+except Exception:  # ein Fehler bei Scrim Tokens darf nie ScrimPass selbst lahmlegen
+    app.logger.exception("Scrim Tokens konnte nicht geladen werden")
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     app.run(host="0.0.0.0", port=port, debug=True)
