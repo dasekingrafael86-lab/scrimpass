@@ -2637,6 +2637,10 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   .win-row small{display:block; color:var(--text-dim); font-size:12px; margin-top:2px;}
   .win-row b.p{color:#f6c453; white-space:nowrap;}
   .win-confetti{position:absolute; inset:0; pointer-events:none;}
+  .md-shared-pill{display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:800; vertical-align:middle;
+    color:#0b0f1a; background:linear-gradient(90deg,#ffd76a,#ffb347);}
+  .md-shared-note{margin-top:8px; padding:10px 12px; border-radius:12px; font-size:12.5px; line-height:1.45; color:var(--text-dim);
+    background:rgba(240,180,41,0.08); border:1px solid rgba(240,180,41,0.35);}
   .po-modal .po-icon{background:linear-gradient(135deg,#2fbf73,#46e08a); box-shadow:0 12px 30px rgba(70,224,138,0.3);}
   .po-modal .wl-eyebrow{color:#46e08a;}
   .po-amount{background:linear-gradient(135deg,#7dffb0,#46e08a 50%,#2fbf73); -webkit-background-clip:text; background-clip:text;}
@@ -7963,12 +7967,13 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         <div class="md-my-placement ${e.placement===1?'top1':''}">
           <div class="md-lb-place">${placeBadgeContent(e.placement)}</div>
           <div style="flex:1;">
-            <div class="md-my-placement-name">${escapeHtml(e.username)}</div>
+            <div class="md-my-placement-name">${escapeHtml(e.username)}${e.sharedPlace > 1 ? ` <span class="md-shared-pill">${t('geteilt')}</span>` : ''}</div>
             ${ownIssueHint(e, m, true)}
           </div>
           ${e.creditsWon ? `<div class="md-lb-credits"><span class="credit-icon"></span> ${e.creditsWon}</div>` : ''}
           <span class="md-lb-chevron">→</span>
         </div>
+        ${e.sharedPlace > 1 ? `<div class="md-shared-note">🤝 ${t('Geteilter {p}. Platz: Wegen der geteilten Zone (Split Zone) haben {k} Spieler bzw. Teams diesen Platz erreicht. Ihr teilt euch das Preisgeld der Plätze {p}–{q} zu gleichen Teilen, immer aufgerundet.', {p: e.placement, k: e.sharedPlace, q: e.placement + e.sharedPlace - 1})}</div>` : ''}
       `;
       myPlacementWrap.querySelector('.md-my-placement').addEventListener('click', ev => {
         if(ev.target.closest('.md-issue-actions')) return;

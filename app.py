@@ -5241,6 +5241,20 @@ def uneven_team_prizes(prize_json, team_size):
             f"eintragen ({', '.join(bad[:5])}{' …' if len(bad) > 5 else ''}).")
 
 
+def shared_place_count(conn, round_row, placement):
+    """Wie viele Teams teilen sich diese Platzierung? Aus den Teilnehmern der Runde und -- wenn ein Replay mit
+    Spielplätzen da ist -- aus der Lobby (dort stehen auch nicht angemeldete Mitsieger)."""
+    if not placement or round_row is None:
+        return 1
+    size = round_row["team_size"] or 1
+    teams = {r["k"] for r in conn.execute(
+        "SELECT COALESCE(CAST(team_id AS TEXT), user_id) AS k FROM scrim_participants "
+        "WHERE round_id = ? AND status = 'accepted' AND placement = ?", (round_row["id"], placement)).fetchall()}
+    lobby = conn.execute("SELECT COUNT(*) AS c FROM round_lobby_players WHERE round_id = ? AND place = ?",
+                         (round_row["id"], placement)).fetchone()["c"]
+    return max(1, len(teams), math.ceil(lobby / size) if lobby else 0)
+
+
 def prize_share(conn, round_id, user_id, placement):
     """Preisgeld für einen Teilnehmer. Solo: der volle Betrag der Platzierung.
     Team-Runde: der Betrag der Platzierung wird gleichmäßig auf die bestätigten
@@ -5254,7 +5268,13 @@ def prize_share(conn, round_id, user_id, placement):
     ).fetchone()
     # Preistabelle aus der vollständigen Runde (Standardtabelle hängt an Einsatz/Erstellungsdatum)
     rrow = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
-    total = round_prize_table(rrow).get(placement, 0) if placement and rrow is not None else 0
+    table = round_prize_table(rrow) if placement and rrow is not None else {}
+    total = table.get(placement, 0)
+    shared = shared_place_count(conn, rrow, placement) if placement and rrow is not None else 1
+    if shared > 1:
+        # Geteilter Platz (z. B. geteilte Zone mit zwei Siegern): das Preisgeld aller belegten Plätze
+        # wird gleich geteilt und aufgerundet -- 2 Sieger: (Platz 1 + Platz 2) / 2.
+        total = math.ceil(sum(table.get(placement + i, 0) for i in range(shared)) / shared)
     if not total:
         return 0
     if not row or row["team_size"] <= 1 or row["team_id"] is None:
@@ -8377,6 +8397,7 @@ def api_match_detail_player(round_id):
                 "epicName": (lobby_name_by_epic.get(my_epic) if my_epic else None) or entered_names.get(e["user_id"]),
                 "teamId": e["team_id"], "teamName": e["team_name"],
                 "creditsWon": e["credits_won"],
+                "sharedPlace": (shared_place_count(conn, row, e["placement"]) if e["placement"] else 1),
                 "epicMismatch": unassigned,
                 "issue": own_issue if (e["user_id"] == user_id and not e["placement"]) else None,
                 "issueText": (dq_text(conn, row["id"], user_id) if own_issue == "disqualified" else PLACEMENT_ISSUE_TEXT.get(own_issue))
@@ -12872,6 +12893,18 @@ def _apply_replay_placements(conn, round_id, uploader_user_id, parsed, manual=Fa
                 conn.rollback()
         else:
             app.logger.warning("Lobby-Liste für Runde #%s: nur %s Angemeldete darin -- nicht übernommen.", round_id, known)
+        # Echter Spielplatz je Spieler (aus dem Spielzustand) geht vor der Reihenfolge der Eliminierungen:
+        # Wer das Spiel verlässt, taucht dort nie als "eliminiert" auf -- ohne das rutschen alle hinter ihm
+        # um so viele Plätze nach hinten (30.12.2026: Let's Max Runde 1, vier Abgänge = alle 4 Plätze zu tief).
+        # Geteilte Zone: zwei Sieger haben beide Platz 1, der Nächste Platz 3.
+        for lp in parsed["lobbyPlayers"]:
+            if not isinstance(lp, dict):
+                continue
+            pid = str(lp.get("id") or "").lower()
+            pl = lp.get("place")
+            if EPIC_ID_RE.match(pid) and isinstance(pl, int) and not isinstance(pl, bool) and 1 <= pl <= max(total_players, len(places)):
+                placement_by_identifier[pid] = pl
+                last_elim_time.setdefault(pid, 0)
 
     # Alle Teilnehmer der Runde (nicht nur die mit verknüpftem Epic-Account) —
     # den Uploader kennen wir per Definition schon direkt über seinen eigenen

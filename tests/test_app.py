@@ -10397,3 +10397,29 @@ def test_finished_final_stays_listed_but_old_qualifier_days_drop_out(app_module,
     matches = client.get("/api/matches?status=tournaments").get_json()["matches"]
     formats = [m["tournament"]["format"] for m in matches]
     assert formats == ["final"]
+
+
+def test_shared_place_split_zone_shares_prize_rounded_up(app_module, client):
+    """Geteilte Zone: zwei Sieger auf Platz 1 teilen sich Platz 1 + 2 (5 + 4 = 9 -> je 5, aufgerundet);
+    der Nächste ist Dritter und bekommt das Preisgeld von Platz 3."""
+    login_as(client, "admin_test_user")
+    r = client.post("/api/admin/matches", json={"startsAt": iso(timedelta(hours=2)), "teamSize": 1, "maxPlayers": 100,
+                                                "minPlayers": 1, "entryFee": 0, "title": "Split", "prizeBreakdown": "5, 4, 3"}).get_json()
+    rid = r["id"]
+    for u in ("sz1", "sz2", "sz3"):
+        make_user(app_module, u, credits=0)
+        with app_module.get_db() as conn:
+            conn.execute("INSERT INTO scrim_participants (round_id, user_id, status) VALUES (?, ?, 'accepted')", (rid, u))
+            conn.commit()
+    res = client.post(f"/api/admin/matches/{rid}/results", json={"placements": [
+        {"userId": "sz1", "placement": 1}, {"userId": "sz2", "placement": 1}, {"userId": "sz3", "placement": 3}]})
+    assert res.status_code == 200, res.get_json()
+    won = {u: db_one(app_module, "SELECT credits_won FROM scrim_participants WHERE round_id = ? AND user_id = ?", rid, u)["credits_won"] for u in ("sz1", "sz2", "sz3")}
+    assert won == {"sz1": 5, "sz2": 5, "sz3": 3}
+    with app_module.get_db() as conn:
+        assert app_module.shared_place_count(conn, conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (rid,)).fetchone(), 1) == 2
+        # Drei Sieger: (5 + 4 + 3) / 3 = 4 je Spieler
+        conn.execute("INSERT INTO round_lobby_players (round_id, epic_id, name, source, seen_at, place) VALUES (?, 'x1', 'A', 'replay', '2026-01-01', 1), "
+                     "(?, 'x2', 'B', 'replay', '2026-01-01', 1), (?, 'x3', 'C', 'replay', '2026-01-01', 1)", (rid, rid, rid))
+        conn.commit()
+        assert app_module.prize_share(conn, rid, "sz1", 1) == 4
