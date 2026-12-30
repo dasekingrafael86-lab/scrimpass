@@ -43,7 +43,7 @@ BANK_FEE_PCT, GIFT_FEE_TOKENS = 7, 1
 CHAT_MAX = 200
 REFERRAL_BONUS = 0.50
 STREAK_DAYS, STREAK_BONUS = 7, 0.50
-RANKS = [("Holz", 0), ("Bronze", 10), ("Silber", 30), ("Gold", 75), ("Platin", 150), ("Diamant", 300), ("Master", 500), ("Champion", 1000)]
+RANKS = [("Holz", 0), ("Bronze", 20), ("Silber", 30), ("Gold", 75), ("Platin", 150), ("Diamant", 300), ("Master", 500), ("Champion", 1000)]
 REASONS = {"noshow": "Gegner ist nicht erschienen", "false": "Gegner meldet ein falsches Ergebnis",
            "cheat": "Regelverstoß oder Cheating", "tech": "Technisches Problem / Abbruch", "other": "Etwas anderes",
            "both": "Beide haben einen Sieg gemeldet"}
@@ -2011,6 +2011,45 @@ def init(app, A, stb):
                 "feesCents": q("SELECT SUM(fee_cents) FROM st_payouts WHERE status != 'rejected'"),
                 "seasonPaid": [{"week": r["week"] + 1, "total": r["total"], "at": r["paid_at"]} for r in conn.execute("SELECT * FROM st_season_paid ORDER BY week").fetchall()],
             }
+            return jsonify(out)
+
+    # ---- Kontostände: wer hat wie viele Scrim Tokens (wie die Bilanz im ScrimPass-Admin)
+    HOLDER_BUCKETS = [(0, 0.5), (0.5, 1), (1, 2), (2, 3), (3, 5), (5, 7.5), (7.5, 10), (10, 15), (15, 20), (20, 50), (50, None)]
+
+    def bucket_label(lo, hi):
+        f = lambda v: (str(int(v)) if v == int(v) else f"{v:.2f}".rstrip("0").replace(".", ","))
+        return f"> {f(lo)}" if hi is None else f"{f(lo)}–{f(hi)}"
+
+    @app.route("/api/st/admin/holders")
+    @A.admin_required
+    def st_admin_holders():
+        """Verteilung der Kontostände (nur Konten mit Guthaben) + Summen; ?b=<index> listet die Spieler eines Balkens."""
+        with with_db() as conn:
+            rows = conn.execute("SELECT w.user_id, w.balance, w.earned, u.username FROM st_wallets w LEFT JOIN users u ON u.id = w.user_id "
+                                "WHERE w.balance > 0.004 AND w.user_id NOT LIKE 'st_demo_%' ORDER BY w.balance DESC").fetchall()
+            buckets = []
+            for i, (lo, hi) in enumerate(HOLDER_BUCKETS):
+                inb = [r for r in rows if r["balance"] > lo - 1e-9 and (hi is None or r["balance"] < hi)] if i else [r for r in rows if r["balance"] < hi]
+                buckets.append({"i": i, "label": bucket_label(lo, hi), "count": len(inb), "sum": round2(sum(r["balance"] for r in inb))})
+            out = {"buckets": buckets, "holders": len(rows), "total": round2(sum(r["balance"] for r in rows)),
+                   "payable": sum(1 for r in rows if r["balance"] >= PAYOUT_MIN),
+                   "payableSum": round2(sum(r["balance"] for r in rows if r["balance"] >= PAYOUT_MIN))}
+            b = request.args.get("b")
+            if b is not None and str(b).isdigit() and int(b) < len(HOLDER_BUCKETS):
+                lo, hi = HOLDER_BUCKETS[int(b)]
+                sel = [r for r in rows if (r["balance"] >= lo if int(b) else True) and (hi is None or r["balance"] < hi)][:200]
+                people = []
+                for r in sel:
+                    src = {}
+                    for l in conn.execute("SELECT reason, SUM(amount) s, COUNT(*) c FROM st_ledger WHERE user_id = ? GROUP BY reason ORDER BY s DESC",
+                                          (r["user_id"],)).fetchall():
+                        src[l["reason"]] = {"sum": round2(l["s"] or 0), "count": l["c"]}
+                    people.append({"userId": r["user_id"], "name": r["username"] or r["user_id"], "balance": round2(r["balance"]),
+                                   "earned": round2(r["earned"] or 0), "sources": src,
+                                   "matches": conn.execute("SELECT COUNT(*) c FROM st_match_players p JOIN st_matches m ON m.id = p.match_id "
+                                                           "WHERE p.user_id = ? AND m.status = 'done'", (r["user_id"],)).fetchone()["c"]})
+                out["people"] = people
+                out["bucket"] = bucket_label(lo, hi)
             return jsonify(out)
 
     @app.route("/api/st/admin/tickets")

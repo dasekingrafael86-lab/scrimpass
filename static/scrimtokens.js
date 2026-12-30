@@ -60,7 +60,7 @@
   // ---------- Regeln & Ränge ----------
   const RULES = {bonusWins:2, bonusPay:0.50, pay:0.20, payoutAt:10, voteMinutes:5, reportAfter:7, firstTo:5, undoSec:15};
   const RANKS = [
-    {k:'Holz', c:'#c49a6c', min:0, pct:'100 %'}, {k:'Bronze', c:'#d9895a', min:10, pct:'58 %'}, {k:'Silber', c:'#c9d1e6', min:30, pct:'31 %'},
+    {k:'Holz', c:'#c49a6c', min:0, pct:'100 %'}, {k:'Bronze', c:'#d9895a', min:20, pct:'58 %'}, {k:'Silber', c:'#c9d1e6', min:30, pct:'31 %'},
     {k:'Gold', c:'#f6c453', min:75, pct:'14 %'}, {k:'Platin', c:'#5eead4', min:150, pct:'5,2 %'}, {k:'Diamant', c:'#7dd3fc', min:300, pct:'1,4 %'},
     {k:'Master', c:'#c084fc', min:500, pct:'0,4 %'}, {k:'Champion', c:'#4fe3b5', min:1000, pct:'0,05 %'},
   ];
@@ -262,7 +262,7 @@
     ${am ? `<div class="st-active">${av(am.opp[0].sp, 'lg')}<div><b>Du hast ein laufendes Match</b><small><span class="st-tag">${am.mode}</span> gegen ${names(am.opp.map(p => [p.sp]))} · seit ${Math.max(1, Math.round((Date.now() - am.start) / 60000))} Min.</small></div><button class="st-btn" data-go="st-match">Zum Match ${I.arrow}</button></div>` : ''}
     ${ph('Match finden', `Kostenlos und ohne Einsatz – First to ${RULES.firstTo} +2 auf der Realistics-Map.`, `<span class="st-pill"><i class="st-dot"></i><span>${MODES.reduce((a, x) => a + x.q, 0)} suchen gerade</span></span>`)}
     <div class="st-grid c1">
-      <div class="st-card st-q">
+      <div class="st-card st-q ${state.qFit || ''}">
         <div class="st-q-sec">
           <div class="st-label">Modus</div>
           <div class="st-q-modes" data-sel="${MODES.findIndex(x => x.m === mode)}">${MODES.map(x => { const on = x.m === mode; return `<div class="st-q-mode ${on ? 'on' : ''}" data-st-pick="${x.m}" role="button" tabindex="0" aria-pressed="${on}">
@@ -1283,11 +1283,12 @@
     if(n === 'st-live' && state.spectate) return; if(['st-live', 'st-home', 'st-season', 'st-tourney'].includes(n)) ensure(n, true); }, 10000);
   function render(name, fromLoad){
     if(!fromLoad) ensure(name);
-    if(name === 'st-play') setTimeout(fitQueue, 0);
+
     const el = document.getElementById('view-' + name);
     if(!el || !R[name]) return;
     el.innerHTML = name === 'st-home' ? R[name]() : `<div class="st-wrap">${!state.loggedIn && PERSONAL[name] ? loginCard(PERSONAL[name]) : R[name]()}</div>`;
     bind(el, name);
+    if(name === 'st-play') fitQueue();          // gleich mit anpassen -- kein Zucken durch ein späteres Nachrücken
     setTopVar();
   }
   // Unterkante der oberen Leiste -> CSS-Variable, damit der Match-Chat genau in den Rest des Fensters passt
@@ -1303,7 +1304,7 @@
     const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => fn(b)));
     on('[data-st-find]', b => { if(b.dataset.stTeamId){ const k = TEAMS.filter(t => t.mode === b.dataset.stFind).findIndex(t => t.id === +b.dataset.stTeamId); if(k >= 0) state.pickTeam[b.dataset.stFind] = k; } openMM(b.dataset.stFind); });
     on('[data-go]', b => showView(b.dataset.go));
-    on('[data-st-pick]', b => { state.pickMode = b.dataset.stPick; render(name); });
+    on('[data-st-pick]', b => { if(state.pickMode === b.dataset.stPick) return; state.pickMode = b.dataset.stPick; const y = window.scrollY; render(name, true); window.scrollTo(0, y); });
     on('[data-st-team]', b => { state.pickTeam[state.pickMode] = +b.dataset.stTeam; render(name); });
     on('[data-st-search]', () => openMM(state.pickMode));
     root.querySelectorAll('.st-q-mgo').forEach(b => b.addEventListener('click', e => e.stopPropagation()));
@@ -1476,9 +1477,10 @@
     FIT_LEVELS.forEach(c => card.classList.remove(c));
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
     const avail = window.innerHeight - Math.max(0, tb.getBoundingClientRect().bottom) - 28 * z;
+    state.qFit = '';
     for(const c of FIT_LEVELS){
       if(card.getBoundingClientRect().height <= avail) break;
-      card.classList.add(c);
+      card.classList.add(c); state.qFit = c;
     }
   }
   function jumpToQueue(){

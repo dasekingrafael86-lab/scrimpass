@@ -414,16 +414,16 @@ def test_notifications_and_nudges(mm):
     c = _as(mm, "u1")
     n = {x["kind"] for x in c.get("/api/st/nudges").get_json()["nudges"]}
     assert "start" in n                                   # noch nie gespielt -> "Dein erstes Match"
-    # 9 Siege: knapp vor Bronze (10) -> Hinweis "Fast Bronze!"
+    # 19 Siege: knapp vor Bronze (20) -> Hinweis "Fast Bronze!"
     conn = sqlite3.connect(mm.DB_PATH)
-    for k in range(9):
+    for k in range(19):
         conn.execute("INSERT INTO st_matches (id, mode, status, created_at, winner, resolved_at) VALUES (?, '1v1', 'done', datetime('now', '-1 hour'), 'a', datetime('now', '-1 hour'))", (f"SC-T{k}",))
         conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES (?, 'u1', 'a', 1, 'Rafi')", (f"SC-T{k}",))
         conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES (?, ?, 'b', 1, 'X')", (f"SC-T{k}", f"u{3 + k % 5}"))
     conn.commit(); conn.close()
     ns = c.get("/api/st/nudges").get_json()["nudges"]
     assert any(x["kind"] == "rank" and x["rank"] == "Bronze" for x in ns)
-    # 10. Sieg -> Glocke "Neuer Rang: Bronze" (genau einmal)
+    # 20. Sieg -> Glocke "Neuer Rang: Bronze" (genau einmal)
     ca, cb, mid = _match_1v1(mm, "u1", "u2")
     _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
     cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
@@ -598,3 +598,17 @@ def test_admin_joins_match_writes_and_decides_and_clips(mm):
     assert _sql(mm, "SELECT status FROM st_tickets WHERE match_id = ?", mid)[0]["status"] == "decided"
     # normale Spieler kommen an die Admin-Aktionen nicht ran
     assert ca.post(f"/api/st/admin/match/{mid}/decide", json={"winner": "a"}).status_code == 403
+
+
+def test_admin_holders_distribution(mm):
+    conn = mm.get_db()
+    mm.st_credit(conn, "u1", 12.5, "admin"); mm.st_credit(conn, "u2", 0.7, "admin"); mm.st_credit(conn, "u3", 3.2, "admin")
+    conn.commit(); conn.close()
+    adm = _as(mm, "admin_test_user")
+    d = adm.get("/api/st/admin/holders").get_json()
+    assert d["holders"] == 3 and d["total"] == pytest.approx(16.4) and d["payable"] == 1
+    assert sum(b["count"] for b in d["buckets"]) == 3
+    i = next(b["i"] for b in d["buckets"] if b["count"] and b["label"].startswith("10"))
+    p = adm.get(f"/api/st/admin/holders?b={i}").get_json()["people"]
+    assert [x["name"] for x in p] == ["Rafi"] and p[0]["sources"]["admin"]["sum"] == pytest.approx(12.5)
+    assert _as(mm, "u1").get("/api/st/admin/holders").status_code == 403

@@ -31,6 +31,15 @@
   .tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px;}
   .tabs button{height:38px; padding:0 16px; border-radius:11px; border:1px solid var(--line2); background:transparent; color:var(--dim); font-weight:800; font-size:13.5px;}
   .tabs button.on{background:var(--st-soft); color:#fff; border-color:var(--st);}
+  .hbars{display:grid; grid-template-columns:repeat(11, 1fr); gap:8px; align-items:end; height:180px;}
+  .hbar{display:flex; flex-direction:column; align-items:center; gap:5px; height:100%; border:0; background:none; color:var(--text); font:inherit; cursor:pointer; padding:0;}
+  .hbar:disabled{cursor:default; opacity:.45;}
+  .hbar .n{font-weight:800; font-size:13px;}
+  .hbar .col{flex:1; width:100%; display:flex; align-items:flex-end; background:rgba(255,255,255,0.03); border-radius:8px; overflow:hidden;}
+  .hbar .col i{display:block; width:100%; background:linear-gradient(180deg, #4fe3b5, #2fbf93); border-radius:8px 8px 0 0; min-height:2px;}
+  .hbar.on .col{box-shadow:0 0 0 2px #4fe3b5;}
+  .hbar .l{font-size:11px; color:var(--dim); white-space:nowrap;}
+  .tbl{width:100%; border-collapse:collapse; font-size:13px;} .tbl th{text-align:left; color:var(--dim); font-size:11.5px; padding:6px 8px;} .tbl td{padding:8px; border-top:1px solid var(--line2);}
   .tabs button b{margin-left:6px; padding:1px 7px; border-radius:999px; background:var(--red); color:#fff; font-size:11px;}
   .kpis{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:18px;}
   .kpi{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px;}
@@ -87,6 +96,7 @@
     <button data-tab="support" class="on">Support-Fälle <b id="t-sup"></b></button>
     <button data-tab="stream">Stream-Boni</button>
     <button data-tab="rewards">Belohnungen & Bilanz</button>
+    <button data-tab="holders">Kontostände</button>
     <button data-tab="payouts">Auszahlungen <b id="t-pay"></b></button>
     <button data-tab="twitch">Twitch-Konten</button>
     <button data-tab="tours">Turniere</button>
@@ -95,6 +105,7 @@
   <section data-pane="support"></section>
   <section data-pane="stream" hidden></section>
   <section data-pane="rewards" hidden></section>
+  <section data-pane="holders" hidden></section>
   <section data-pane="payouts" hidden></section>
   <section data-pane="twitch" hidden></section>
   <section data-pane="tours" hidden></section>
@@ -113,7 +124,7 @@
     if(!r.ok || j.error){ alert(j.error || 'Hat nicht geklappt.'); return null; }
     return j;
   }
-  let O = {}, T = [], P = [], TW = {configured:false, accounts:[], rewards:[]}, TO = [], TD = {};
+  let O = {}, T = [], P = [], TW = {configured:false, accounts:[], rewards:[]}, TO = [], TD = {}, H = null, HSEL = null;
   const REASON_DE = {win:'Siege', stream_bonus:'Stream-Bonus', task:'Aufgaben', season_prize:'Saison-Preise', referral:'Freunde eingeladen', streak:'Spiel-Serie', admin:'Gutschriften vom Support',
     payout:'Auszahlungen (beantragt)', payout_refund:'Abgelehnte Auszahlungen (zurück)', convert:'Umgewandelt in ScrimPass-Tokens', stream_bonus_revoked:'Stream-Bonus zurückgezogen'};
 
@@ -254,6 +265,27 @@
     if(r) r.onclick = async () => { r.disabled = true; r.textContent = 'Prüfe …'; await api('/api/st/admin/twitch/refresh', {}); await load(); render(); };
   }
 
+  // ---------- Kontostände (wie die Bilanz im ScrimPass-Admin) ----------
+  const SRC_DE = {win:'Siege', stream_bonus:'Stream-Bonus', task:'Aufgaben', season_prize:'Saison', referral:'Freunde', streak:'Serie', admin:'Support',
+    rank_reward:'Rang-Belohnung', tournament:'Turnier', payout:'Ausgezahlt', payout_refund:'Zurück', convert:'Umgewandelt', stream_bonus_revoked:'Bonus zurück'};
+  function holders(){
+    const el = $('[data-pane="holders"]'); if(!H){ el.innerHTML = '<div class="card"><p class="faint">Lädt …</p></div>'; return; }
+    const max = Math.max(1, ...H.buckets.map(b => b.count));
+    el.innerHTML = `<div class="card"><div class="head"><div><h2>Wer hat wie viele Tokens?</h2><p class="sub">Nur Konten mit Guthaben · 1 Token = 1 € · Balken anklicken: wer und woher</p></div></div>
+        <div class="kpis" style="margin-bottom:16px">
+          <div class="kpi"><span>Tokens auf Konten</span><b>${eur(H.total)}</b><small>${H.holders} Spieler haben welche</small></div>
+          <div class="kpi"><span>Auszahlbar (ab 10)</span><b>${H.payable}</b><small>Spieler · zusammen ${eur(H.payableSum)} Tokens</small></div>
+        </div>
+        <div class="hbars">${H.buckets.map(b => `<button class="hbar ${HSEL === b.i ? 'on' : ''}" data-hb="${b.i}" ${b.count ? '' : 'disabled'}>
+          <span class="n">${b.count}</span><span class="col"><i style="height:${Math.round(b.count / max * 100)}%"></i></span><span class="l">${esc(b.label)}</span></button>`).join('')}</div>
+        ${H.people ? `<h3 style="margin:18px 0 8px">${H.people.length} Spieler mit ${esc(H.bucket)} Tokens</h3>
+          <table class="tbl"><tr><th>Spieler</th><th>Kontostand</th><th>Insgesamt verdient</th><th>Matches</th><th>Woher</th></tr>
+          ${H.people.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>${eur(p.balance)}</td><td>${eur(p.earned)}</td><td>${p.matches}</td>
+            <td class="faint" style="font-size:12px">${Object.entries(p.sources).filter(([, v]) => v.sum > 0).map(([k, v]) => `${SRC_DE[k] || k} ${eur(v.sum)} (${v.count}×)`).join(' · ') || '–'}</td></tr>`).join('')}</table>` : ''}
+      </div>`;
+    el.querySelectorAll('[data-hb]').forEach(b => b.onclick = async () => { HSEL = +b.dataset.hb; H = await fetch('/api/st/admin/holders?b=' + HSEL).then(r => r.json()); holders(); });
+  }
+
   // ---------- Turniere ----------
   const DEF_PRIZES = '5, 4, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1';
   function tours(){
@@ -304,9 +336,10 @@
     const [o, t, p, w, to] = await Promise.all(['/api/st/admin/overview', '/api/st/admin/tickets', '/api/st/admin/payouts', '/api/st/admin/twitch', '/api/st/admin/tournaments']
       .map(u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null)));
     O = o || {}; T = (t && t.tickets) || []; P = (p && p.payouts) || []; TW = w || TW; TO = (to && to.tournaments) || [];
+    H = await fetch('/api/st/admin/holders' + (HSEL != null ? '?b=' + HSEL : '')).then(r => r.ok ? r.json() : null).catch(() => null);
     await Promise.all(TO.filter(x => x.status === 'running').map(async x => { TD[x.id] = await fetch('/api/st/tournaments/' + x.id).then(r => r.json()).catch(() => ({})); }));
   }
-  function render(){ supAlert(); kpis(); support(); stream(); rewards(); payouts(); twitch(); tours(); }
+  function render(){ supAlert(); kpis(); support(); stream(); rewards(); holders(); payouts(); twitch(); tours(); }
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
     document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);

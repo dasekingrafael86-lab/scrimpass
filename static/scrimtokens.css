@@ -1691,3 +1691,5 @@ span.st-bk-live{cursor:default;}
 .st-pp-row .val{display:flex; align-items:center; gap:6px; font-weight:900; font-size:18px; color:var(--st-gold);}
 .st-pp-row .val .credit-icon, .st-pp-row .val .st-coin{width:18px; height:18px;}
 .st-pp-note{margin:14px 0 0; font-size:12.5px; color:var(--text-dim); text-align:center;}
+/* Moduswechsel weich: Kacheln und Inhalt blenden statt zu springen */
+.st-q .st-q-mode{transition:border-color .25s, background-color .25s, box-shadow .25s, transform .2s;}
