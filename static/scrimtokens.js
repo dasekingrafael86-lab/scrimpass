@@ -116,6 +116,9 @@
 
   // ---------- kleine Bausteine ----------
   const payNow = () => state.bonusUsed < RULES.bonusWins ? RULES.bonusPay : RULES.pay;
+  // Was dein nächster Sieg wirklich bringt: Start-Bonus (erste 2 Matches) bzw. 0,20 -- live auf Twitch x1,5
+  const payExpected = () => Math.round(payNow() * (state.tw && state.tw.bonusActive ? 1.5 : 1) * 100) / 100;
+  const payChip = () => `<span class="st-pay-chip" title="${esc(state.tw && state.tw.bonusActive ? L('Stream-Bonus aktiv (×1,5)', 'Stream bonus active (×1.5)') : state.bonusUsed < RULES.bonusWins ? L(`Start-Bonus in deinen ersten ${RULES.bonusWins} Matches`, `Start bonus in your first ${RULES.bonusWins} matches`) : L('pro Sieg', 'per win'))}">+${fmtS(payExpected())}<span class="st-coin"></span>${state.tw && state.tw.bonusActive ? `<i>${I.twitch}</i>` : ''}</span>`;
   const ph = (title, sub, right = '', eyebrow = '') => `<div class="st-ph"><div>${eyebrow ? `<div class="st-label" style="color:var(--st); margin-bottom:8px">${eyebrow}</div>` : ''}<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div>`;
   const pips = (n, cls) => Array.from({length:RULES.firstTo}, (_, i) => `<i class="${i < n ? cls : ''}"></i>`).join('');
   function countdown(fill){
@@ -231,7 +234,7 @@
     const team = teams[tIdx];
     // Der Suchen-Knopf sitzt direkt im gewählten Modus – ohne Scrollen sichtbar
     const goBtn = !state.loggedIn ? `<a class="st-btn st-q-mgo" href="/login">${I.lock}Anmelden</a>`
-      : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}Match suchen</button>`
+      : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}Match suchen${payChip()}</button>`
       : `<button class="st-btn st-q-mgo" data-st-conn>${I.lock}Epic verknüpfen</button>`;
     const checksSec = cls => `
         <div class="st-q-sec ${cls}">

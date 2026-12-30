@@ -1660,3 +1660,10 @@ span.st-bk-live{cursor:default;}
 .st-bk-p.free{color:var(--text-faint);}
 .st-bk-p.free .st-bk-qm{border-color:rgba(79,227,181,0.35); color:var(--st);}
 .st-bk-p span.st-bk-qm{flex:0 0 24px; width:24px; min-width:24px;}
+/* Gewinn pro Sieg direkt am "Match suchen"-Knopf */
+.st-pay-chip{display:inline-flex; align-items:center; gap:4px; margin-left:10px; padding:3px 9px 3px 10px; border-radius:999px; font-size:13px; font-weight:900;
+  background:rgba(4,30,22,0.28); color:var(--st-ink); box-shadow:inset 0 0 0 1px rgba(4,30,22,0.25); white-space:nowrap;}
+.st-pay-chip .st-coin{width:15px; height:15px;}
+.st-pay-chip i{display:inline-grid; place-items:center; color:#6b3fd1;}
+.st-pay-chip i svg{width:13px; height:13px;}
+.st-btn:disabled .st-pay-chip{opacity:.7;}
