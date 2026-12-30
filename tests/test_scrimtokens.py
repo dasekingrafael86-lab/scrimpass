@@ -188,25 +188,66 @@ def test_bonus_counts_matches_not_wins_and_is_per_player(mm):
     assert _as(mm, "u1").get("/api/st/state").get_json()["me"]["bonusUsed"] == 2
 
 
-def test_same_opponent_only_after_a_minute_and_never_three_in_a_row(mm):
+def test_same_opponent_never_twice_in_a_row_even_after_waiting(mm):
+    """Gegen Win-Farming: derselbe Gegner kommt nicht direkt wieder -- auch nicht nach langer Wartezeit."""
     ca, cb, mid = _match_1v1(mm)
     _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
     cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
     ca.post("/api/st/queue", json={"mode": "1v1"})
     s = cb.post("/api/st/queue", json={"mode": "1v1"}).get_json()
-    assert s["match"] is None and s["queue"]          # gerade erst gegeneinander gespielt -> erst mal nicht
-    _sql(mm, "UPDATE st_queue SET joined_at = datetime('now', '-2 minutes')")
-    s = cb.get("/api/st/state").get_json()["me"]
-    assert s["match"] and s["match"]["status"] == "accept"   # nach über einer Minute: ok
-    mid2 = s["match"]["id"]
-    ca.post(f"/api/st/match/{mid2}/accept"); cb.post(f"/api/st/match/{mid2}/accept")
+    assert s["match"] is None and s["queue"]
+    _sql(mm, "UPDATE st_queue SET joined_at = datetime('now', '-30 minutes')")     # lange gewartet -> trotzdem nicht
+    assert cb.get("/api/st/state").get_json()["me"]["match"] is None
+    # ein dritter Spieler kommt -> u1 bekommt ihn sofort
+    c3 = _as(mm, "u3")
+    s3 = c3.post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    assert s3["match"] and s3["match"]["status"] == "accept"
+
+
+def test_pair_pays_at_most_two_wins_per_day(mm):
+    """Auch abwechselnd mit anderen Gegnern: gegen dieselbe Person höchstens 2 bezahlte Siege am Tag."""
+    conn = sqlite3.connect(mm.DB_PATH)
+    def past(mid, a, b, minutes, paid=0.2):
+        conn.execute("INSERT INTO st_matches (id, mode, status, created_at, winner, resolved_at) VALUES (?, '1v1', 'done', datetime('now', ?), 'a', datetime('now', ?))",
+                     (mid, f"-{minutes} minutes", f"-{minutes} minutes"))
+        conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name, paid) VALUES (?, ?, 'a', 1, ?, ?)", (mid, a, a, paid))
+        conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES (?, ?, 'b', 1, ?)", (mid, b, b))
+    past("SC-P1", "u1", "u2", 50); past("SC-P2", "u1", "u2", 40)          # heute schon 2 bezahlte Siege gegen u2
+    past("SC-P3", "u1", "u3", 30); past("SC-P4", "u1", "u4", 20)          # danach andere Gegner -> u2 wieder erlaubt
+    past("SC-P5", "u5", "u2", 30); past("SC-P6", "u6", "u2", 20)
+    conn.commit(); conn.close()
+    ca, cb, mid = _match_1v1(mm, "u1", "u2")
+    _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+    cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    assert _sql(mm, "SELECT status FROM st_matches WHERE id = ?", mid)[0]["status"] == "done"
+    assert not _sql(mm, "SELECT 1 FROM st_ledger WHERE reason = 'win' AND ref = ?", mid)       # keine Tokens
+    assert _sql(mm, "SELECT COUNT(*) c FROM st_chat WHERE match_id = ? AND text LIKE '%heute schon 2 bezahlte Siege%'", mid)[0]["c"] == 1
+    assert _sql(mm, "SELECT counted FROM st_matches WHERE id = ?", mid)[0]["counted"] == 0      # zählt für nichts
+    # gegen jemand anderen gibt es wieder ganz normal Tokens
+    ca2, c7, mid2 = _match_1v1(mm, "u1", "u7")
     _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid2)
-    cb.post(f"/api/st/match/{mid2}/report", json={"result": "loss"})
-    ca.post("/api/st/queue", json={"mode": "1v1"}); cb.post("/api/st/queue", json={"mode": "1v1"})
-    _sql(mm, "UPDATE st_queue SET joined_at = datetime('now', '-5 minutes')")
-    assert cb.get("/api/st/state").get_json()["me"]["match"] is None   # ein drittes Mal in Folge nicht
-
-
+    c7.post(f"/api/st/match/{mid2}/report", json={"result": "loss"})
+    assert _sql(mm, "SELECT amount FROM st_ledger WHERE reason = 'win' AND ref = ?", mid2)[0]["amount"] > 0
+def test_team_member_overlap_blocks_rematch(mm):
+    """2v2: wer im letzten Match gegen einen aus unserem Team gespielt hat, kommt nicht direkt wieder -- egal wer Lead ist."""
+    import json as _j
+    conn = sqlite3.connect(mm.DB_PATH)
+    conn.execute("INSERT INTO st_matches (id, mode, status, created_at, winner, resolved_at) VALUES ('SC-T1', '2v2', 'done', datetime('now','-1 hour'), 'a', datetime('now','-1 hour'))")
+    for u, side in (("u1", "a"), ("u2", "a"), ("u3", "b"), ("u4", "b")):
+        conn.execute("INSERT INTO st_match_players (match_id, user_id, side, accepted, sp_name) VALUES ('SC-T1', ?, ?, 1, ?)", (u, side, u))
+    conn.commit(); conn.close()
+    conn = mm.get_db()
+    e = {"lead_id": "u1", "members": _j.dumps(["u1", "u5"]), "wins": 0, "joined_at": "2000-01-01 00:00:00"}
+    same = {"lead_id": "u6", "members": _j.dumps(["u6", "u4"]), "wins": 0, "joined_at": "2000-01-01 00:00:00"}       # u4 war Gegner
+    other = {"lead_id": "u7", "members": _j.dumps(["u7", "u8"]), "wins": 5, "joined_at": "2000-01-01 00:00:00"}
+    import scrimtokens_matches as stm
+    assert stm.RECENT_N == 2
+    conn.close()
+    # über die echte Suche: u1+u5 gegen u6+u4 darf nicht zustande kommen
+    _sql(mm, "INSERT INTO st_queue (lead_id, mode, team_id, members, joined_at, wins) VALUES ('u1', '2v2', NULL, ?, datetime('now','-10 minutes'), 0)", _j.dumps(["u1", "u5"]))
+    _sql(mm, "INSERT INTO st_queue (lead_id, mode, team_id, members, joined_at, wins) VALUES ('u6', '2v2', NULL, ?, datetime('now','-10 minutes'), 0)", _j.dumps(["u6", "u4"]))
+    _as(mm, "u1").get("/api/st/state")
+    assert not _sql(mm, "SELECT 1 FROM st_matches WHERE mode = '2v2' AND status = 'accept'")
 def test_vote_timeout_counts_and_both_win_goes_to_support(mm):
     ca, cb, mid = _match_1v1(mm)
     _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)

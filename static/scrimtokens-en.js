@@ -885,5 +885,6 @@
   [/^\+([\d,]+) (ScrimPass-Tokens|Tokens) Preisgeld sind auf deinem Konto\. Stark gespielt!$/, function (_, n, u) { return '+' + n.replace(',', '.') + (u === 'Tokens' ? ' tokens' : ' ScrimPass tokens') + ' prize money is in your account. Well played!'; }],
   [/^(.+) spielt gerade ein Turnier\.$/, '$1 is playing a tournament right now.'],
   [/^(.+) ist schon in einem anderen Team angemeldet\.$/, '$1 is already signed up with another team.'],
+  [/^Gegen diesen Gegner gab es heute schon (\d+) bezahlte Siege – dieses Match bringt keine Tokens und zählt nicht für Rang, Aufgaben oder Saison\. Spiel gegen andere, dann zählt wieder alles\.$/, 'You already had $1 paid wins against this opponent today – this match pays no tokens and doesn\'t count for rank, challenges or season. Play others and everything counts again.'],
 ]);
 })();

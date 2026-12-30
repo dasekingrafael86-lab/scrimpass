@@ -1760,7 +1760,8 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   .mc-day .mc-day-sep{margin:0;}
   .mc-day .mc-day-sep::after{background:linear-gradient(90deg, rgba(124,92,255,0.55), rgba(124,92,255,0.12) 70%, transparent);}
   .mc-day .mc-day-sep span{color:var(--text);}
-  .mc-day-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:22px;}
+  /* auto-fit: wenige Karten dehnen sich auf die ganze Breite ihres Tages -- keine leeren Lücken rechts */
+  .mc-day-cards{display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:22px;}
   .mc-day-cards > .match-card{height:100%;}
   .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
     color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}

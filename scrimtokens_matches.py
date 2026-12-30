@@ -34,7 +34,10 @@ TOUR_VOTE_SEC = 60        # meldet einer "gewonnen", hat der andere so lange zum
 UNDO_SEC = 15          # so lange lässt sich eine Meldung (gewonnen/verloren) zurücknehmen – erst danach zählt sie
 VOTE_MIN, REPORT_AFTER_MIN, FIRST_TO = 5, 7, 5
 ACCEPT_SEC, DECLINE_BAN_SEC = 60, 120
-REPEAT_AFTER_SEC, RECENT_N = 60, 2   # nur die letzten 2 Gegner kommen nicht direkt wieder
+# Gegen Win-Farming (Rafael, 30.12.2026): wer in deinen letzten RECENT_N Matches gegen dich (oder dein Team) gespielt hat,
+# kommt nicht direkt wieder -- auch nicht nach Wartezeit, und Spieler für Spieler verglichen (Duo/Trio: jedes Mitglied).
+# Dazu: gegen dieselbe Person höchstens PAIR_PAID_PER_DAY bezahlte Siege pro Tag.
+REPEAT_AFTER_SEC, RECENT_N, PAIR_PAID_PER_DAY = 60, 2, 2
 CONVERT_FEE_PCT, CONVERT_STEP = 20, 5
 BANK_FEE_PCT, GIFT_FEE_TOKENS = 7, 1
 CHAT_MAX = 200
@@ -208,6 +211,8 @@ def init(app, A, stb):
     for col in ("a_vote_at", "b_vote_at"):
         if col not in have:
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} TEXT")
+    if "counted" not in have:                         # 0 = gedeckelter Sieg (Win-Farming) -> zählt für nichts
+        conn.execute("ALTER TABLE st_matches ADD COLUMN counted INTEGER DEFAULT 1")
     for col in ("tournament_id", "t_slot"):           # Turnier-Match: gehört zu Turnier/Baum-Feld
         if col not in have:
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} INTEGER")
@@ -276,7 +281,7 @@ def init(app, A, stb):
         """Siege/Niederlagen/Serien aus entschiedenen Matches (ohne annullierte)."""
         rows = conn.execute(
             """SELECT m.id, m.mode, m.winner, p.side, m.resolved_at FROM st_match_players p JOIN st_matches m ON m.id = p.match_id
-               WHERE p.user_id = ? AND m.status = 'done' AND m.winner IN ('a','b') ORDER BY m.resolved_at""", (user_id,)).fetchall()
+               WHERE p.user_id = ? AND m.status = 'done' AND m.winner IN ('a','b') AND COALESCE(m.counted, 1) = 1 ORDER BY m.resolved_at""", (user_id,)).fetchall()
         res = ["w" if r["winner"] == r["side"] else "l" for r in rows]
         wins = res.count("w")
         best = cur = 0
@@ -330,24 +335,33 @@ def init(app, A, stb):
                 out.append(other["user_id"])
         return out
 
+    def recent_opponent_players(conn, user_id, n=RECENT_N):
+        """Alle Gegenspieler (jedes Mitglied) aus den letzten n echten Matches dieses Spielers."""
+        rows = conn.execute("""SELECT m.id, p.side FROM st_match_players p JOIN st_matches m ON m.id = p.match_id
+                               WHERE p.user_id = ? AND m.status IN ('live','support','done') AND m.tournament_id IS NULL
+                               ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?""", (user_id, n)).fetchall()
+        out = set()
+        for r in rows:
+            out |= {x["user_id"] for x in conn.execute("SELECT user_id FROM st_match_players WHERE match_id = ? AND side != ?", (r["id"], r["side"]))}
+        return out
+
     def pick_opponent(conn, e, others, now):
-        """Bevorzugt Gegner, gegen die e zuletzt nicht gespielt hat (und ähnlich viele Siege).
-        Nach über REPEAT_AFTER_SEC Wartezeit darf ein bekannter kommen – aber nie dreimal in Folge."""
+        """Bevorzugt ähnlich starke Gegner. Nie jemand, gegen den einer von uns in seinen letzten RECENT_N Matches
+        gespielt hat (Spieler für Spieler, auch bei 2v2/3v3) -- auch nicht nach langer Wartezeit."""
         mine = set(json.loads(e["members"]))
-        cands = [o for o in others if not (mine & set(json.loads(o["members"])))]
-        if not cands:
-            return None
-        rec = recent_opponents(conn, e["lead_id"])
-        rec_set = set(rec[:RECENT_N])
+        blocked = set()
+        for u in mine:
+            blocked |= recent_opponent_players(conn, u)
+        cands = []
+        for o in others:
+            theirs = set(json.loads(o["members"]))
+            if mine & theirs or blocked & theirs:
+                continue
+            if any(recent_opponent_players(conn, u) & mine for u in theirs):
+                continue
+            cands.append(o)
         cands.sort(key=lambda o: abs(o["wins"] - e["wins"]))
-        fresh = [o for o in cands if o["lead_id"] not in rec_set and e["lead_id"] not in set(recent_opponents(conn, o["lead_id"])[:RECENT_N])]
-        if fresh:
-            return fresh[0]
-        waited = (now - parse(e["joined_at"])).total_seconds()
-        if waited <= REPEAT_AFTER_SEC:
-            return None
-        ok = [o for o in cands if not (len(rec) >= 2 and rec[0] == rec[1] == o["lead_id"])]
-        return ok[0] if ok else None
+        return cands[0] if cands else None
 
     def run_matchmaking(conn, now):
         for mode in MODES:
@@ -408,6 +422,7 @@ def init(app, A, stb):
             return
         conn.execute("UPDATE st_matches SET status = 'done', winner = ?, how = ?, resolved_at = ? WHERE id = ?", (winner, how, ts(now), m["id"]))
         ps = players(conn, m["id"])
+        farm_note = False
         if m["tournament_id"]:
             for p in ps:
                 after_match_notes(conn, p["user_id"], p["side"] == winner)
@@ -418,6 +433,11 @@ def init(app, A, stb):
             if p["side"] != winner:
                 continue
             base = PAY_BONUS if matches_before(conn, p["user_id"], m["id"]) < BONUS_WINS else PAY_WIN
+            if pair_paid_today(conn, p["user_id"], [x["user_id"] for x in ps if x["side"] != winner], m["id"]) >= PAY_LIMIT_PAIR():
+                farm_note = True
+                conn.execute("UPDATE st_matches SET counted = 0 WHERE id = ?", (m["id"],))
+                conn.execute("UPDATE st_match_players SET paid = 0 WHERE match_id = ? AND user_id = ?", (m["id"], p["user_id"]))
+                continue
             if credit(conn, p["user_id"], base, "win", m["id"], json.dumps({"bonus": base == PAY_BONUS})):
                 bonus = 0.0
                 try:
@@ -431,6 +451,22 @@ def init(app, A, stb):
             referral_check(conn, p["user_id"])
             after_match_notes(conn, p["user_id"], p["side"] == winner)
         sys_msg(conn, m["id"], f"Sieg für {side_names(ps, winner)}. GG!")
+        if farm_note:
+            sys_msg(conn, m["id"], f"Gegen diesen Gegner gab es heute schon {PAY_LIMIT_PAIR()} bezahlte Siege – dieses Match bringt keine Tokens und zählt nicht für Rang, Aufgaben oder Saison. Spiel gegen andere, dann zählt wieder alles.")
+
+    PAY_LIMIT_PAIR = lambda: PAIR_PAID_PER_DAY
+
+    def pair_paid_today(conn, user_id, opponents, except_mid):
+        """Wie viele bezahlte Siege hat user_id heute (Berliner Tag) schon gegen einen dieser Gegner geholt?"""
+        if not opponents:
+            return 0
+        day_start = datetime.now(BERLIN).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).replace(tzinfo=None)
+        marks = ",".join("?" * len(opponents))
+        return conn.execute(f"""SELECT COUNT(DISTINCT m.id) c FROM st_matches m
+                                JOIN st_match_players me ON me.match_id = m.id AND me.user_id = ? AND me.side = m.winner AND me.paid > 0
+                                JOIN st_match_players op ON op.match_id = m.id AND op.side != m.winner AND op.user_id IN ({marks})
+                                WHERE m.status = 'done' AND m.tournament_id IS NULL AND m.resolved_at >= ? AND m.id != ?""",
+                            (user_id, *opponents, ts(day_start), except_mid)).fetchone()["c"]
 
     def matches_before(conn, user_id, except_mid=None):
         """Entschiedene normale Matches dieses Spielers (ohne Turniere, ohne annullierte) -- ohne das gerade entschiedene."""
@@ -1542,7 +1578,7 @@ def init(app, A, stb):
         with with_db() as conn:
             ps, pe, k = rank_period(now_utc())
             rows = conn.execute("""SELECT p.user_id, SUM(CASE WHEN m.winner = p.side THEN 1 ELSE 0 END) w FROM st_match_players p
-                                   JOIN st_matches m ON m.id = p.match_id WHERE m.status = 'done' AND m.resolved_at >= ? AND m.resolved_at < ?
+                                   JOIN st_matches m ON m.id = p.match_id WHERE m.status = 'done' AND m.resolved_at >= ? AND m.resolved_at < ? AND COALESCE(m.counted, 1) = 1
                                    GROUP BY p.user_id""", (ts(ps), ts(pe))).fetchall()
             n = len(rows) or 1
             got = {r["ref"].split(":", 1)[1] for r in conn.execute("SELECT ref FROM st_ledger WHERE user_id = ? AND reason = 'rank_reward' AND ref LIKE ?",
@@ -1564,7 +1600,7 @@ def init(app, A, stb):
         rows = conn.execute("""SELECT m.mode, m.winner, p.side, m.resolved_at, p.wins_at_start,
                                (SELECT MAX(q.wins_at_start) FROM st_match_players q WHERE q.match_id = m.id AND q.side != p.side) opp_wins
                                FROM st_match_players p JOIN st_matches m ON m.id = p.match_id
-                               WHERE p.user_id = ? AND m.status = 'done' AND m.resolved_at >= ?""",
+                               WHERE p.user_id = ? AND m.status = 'done' AND m.resolved_at >= ? AND COALESCE(m.counted, 1) = 1""",
                             (user_id, ts((now_b - timedelta(days=now_b.weekday() + 8)).astimezone(timezone.utc).replace(tzinfo=None)))).fetchall()
 
         def bday(r):
@@ -1661,7 +1697,7 @@ def init(app, A, stb):
         """Ranglisten einer Woche + wer Preisgeld bekommt (jeder höchstens einen Preis, seinen höchsten)."""
         s, e = week_bounds(i)
         rows = conn.execute("""SELECT p.user_id, p.side, m.id, m.winner, m.resolved_at FROM st_match_players p JOIN st_matches m ON m.id = p.match_id
-                               WHERE m.status = 'done' AND m.resolved_at >= ? AND m.resolved_at < ? ORDER BY m.resolved_at""", (ts(s), ts(e))).fetchall()
+                               WHERE m.status = 'done' AND m.resolved_at >= ? AND m.resolved_at < ? AND COALESCE(m.counted, 1) = 1 ORDER BY m.resolved_at""", (ts(s), ts(e))).fetchall()
         per = {}
         for r in rows:
             d = per.setdefault(r["user_id"], {"wins": 0, "matches": 0, "streak": 0, "cur": 0, "streak_at": None, "opp": set()})
