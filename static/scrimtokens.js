@@ -223,8 +223,16 @@
     if(!na || na.hidden || document.getElementById('nav-st-admin')) return;
     const a = na.cloneNode(true);
     a.id = 'nav-st-admin'; a.href = '/admin/scrimtokens'; a.hidden = false;
-    [...a.childNodes].filter(n => n.nodeType === 3 && n.nodeValue.trim()).forEach(n => { n.nodeValue = 'Scrim-Tokens-Admin'; });
-    na.after(a);
+    // getrennte Version: im Scrim-Tokens-Menü ganz unten "Admin" -> Scrim-Tokens-Admin; im ScrimPass-Menü bleibt "Admin" -> ScrimPass-Admin
+    const stNav = document.querySelector('[data-world-nav="tokens"]');
+    if(stNav && !document.body.classList.contains('merged')){
+      let g = stNav.querySelector('.st-admin-group');
+      if(!g){ const l = document.createElement('div'); l.className = 'nav-label'; l.textContent = 'Admin'; g = document.createElement('div'); g.className = 'nav-group st-admin-group'; stNav.append(l, g); }
+      g.appendChild(a);
+    } else {
+      [...a.childNodes].filter(n => n.nodeType === 3 && n.nodeValue.trim()).forEach(n => { n.nodeValue = 'Scrim-Tokens-Admin'; });
+      na.after(a);
+    }
   }
   const stNote = msg => { if(typeof toast === 'function') toast(msg); };
   R['st-play'] = () => {
@@ -1064,12 +1072,19 @@
     ${t.status === 'signup' && (t.players || []).length ? `<div class="st-card"><div class="st-h2"><h2>${L('Dabei', 'Signed up')}</h2><span class="aside">${de(t.entries)}</span></div>
       <div class="st-tplayers">${t.players.slice(0, 300).map(p => `<span class="st-tchip">${av(p.name, 'sm')}${esc(p.name)}</span>`).join('')}${t.players.length > 300 ? `<span class="st-tchip">+${de(t.players.length - 300)}</span>` : ''}</div></div>` : ''}
 ` : ''}
-    ${(state.tourTab || 'prize') === 'prize' ? `<div class="st-grid c1">
-      <div class="st-card"><div class="st-h2"><h2>${L('Preisgeld', 'Prize money')}</h2><span class="aside">${L('wird automatisch ausgezahlt', 'paid out automatically')}</span></div>
-        <div class="st-tprizes">${groups.map(g => `<div class="st-tprize ${g.from === 1 ? 'gold' : g.from === 2 ? 'silver' : g.from <= 4 ? 'bronze' : ''}"><span>${g.from === g.to ? L(`${g.from}. Platz`, `Place ${g.from}`) : L(`${g.from}.–${g.to}. Platz`, `Places ${g.from}–${g.to}`)}</span><b>${g.from === g.to ? '' : L('je ', 'each ')}${tAmount(t, g.v)}</b></div>`).join('')}</div>
-        <small class="st-dim" style="display:block; margin-top:10px">${L('Wer in derselben Runde ausscheidet, wird danach sortiert, wie weit der kam, gegen den er verloren hat.', 'Players knocked out in the same round are ranked by how far the player who beat them got.')}</small>
-      </div>
-    </div>` : ''}
+    ${(state.tourTab || 'prize') === 'prize' ? `
+      <div class="st-pp-card">
+        <div class="st-pp-title">🏆 ${L('Preisverteilung', 'Prize distribution')}</div>
+        <div class="st-pp-total"><span class="lbl">${L('GESAMTES PREISPOOL', 'TOTAL PRIZE POOL')}</span>
+          <span class="val">${t.currency === 'sp' ? '<span class="credit-icon"></span>' : '<span class="st-coin"></span>'} ${fmtN(t.prizeTotal)} <small>${L('Tokens', 'tokens')}</small></span>
+          <small>${t.currency === 'sp' ? L('ScrimPass-Tokens · 1 Token = 1 € · wird automatisch ausgezahlt', 'ScrimPass tokens · 1 token = €1 · paid out automatically') : L('Scrim Tokens · wird automatisch ausgezahlt', 'Scrim Tokens · paid out automatically')}</small></div>
+        ${groups.map((g, i) => `<div class="st-pp-row ${i === 0 ? 't1' : i === 1 ? 't2' : i === 2 ? 't3' : ''}">
+          <span class="icon">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '🏆'}</span>
+          <span class="label">${g.from === g.to ? L(`${g.from}. Platz`, `Place ${g.from}`) : L(`${g.from}.–${g.to}. Platz`, `Places ${g.from}–${g.to}`)}${g.from !== g.to ? `<small>${L(`${g.to - g.from + 1} Spieler · je`, `${g.to - g.from + 1} players · each`)}</small>` : ''}</span>
+          <span class="val">${t.currency === 'sp' ? '<span class="credit-icon"></span>' : '<span class="st-coin"></span>'} ${fmtN(g.v)}</span>
+        </div>`).join('')}
+        <p class="st-pp-note">${L('Wer in derselben Runde ausscheidet, wird danach sortiert, wie weit der kam, gegen den er verloren hat.', 'Players knocked out in the same round are ranked by how far the player who beat them got.')}</p>
+      </div>` : ''}
     ${state.tourTab === 'board' ? `${myTourBox(t)}
     ${bracketHTML(t)}
     ${t.status === 'done' && (t.standings || []).length ? `<div class="st-card"><div class="st-h2"><h2>${L('Endstand', 'Final standings')}</h2></div>
