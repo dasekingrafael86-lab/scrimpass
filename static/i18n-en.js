@@ -2017,7 +2017,7 @@ window.SP_I18N_EN = {
 "Alle Turniere": "All tournaments",
 "Turnier ansehen": "View tournament",
 "Du bist dabei": "You're in",
-"bis zu {p}": "up to {p}",
+"über {p}": "over {p}",
 "Bald": "Soon",
 "Läuft": "Live"
 };

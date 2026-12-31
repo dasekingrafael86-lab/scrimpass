@@ -6843,7 +6843,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       <div class="tz-tcard-top"><span class="tz-tcard-ic">🏆</span>
         <div><b>${escapeHtml((single ? ref.title : g.series.title) || t('Turnier'))}</b><small>${escapeHtml(TEAM_SIZE_LABELS[ref.teamSize] || 'Solo')} · Battle Royale · ${escapeHtml(ref.region || 'EU')}</small></div>
         <span class="tz-tcard-pill ${cls}">${live ? '<i></i>' : ''}${lbl}</span></div>
-      <div class="tz-tcard-facts"><span>📅 ${span}</span>${what ? `<span>🎮 ${what}</span>` : ''}${!ref.entryFee ? `<span>🎟️ ${t('gratis')}</span>` : ''}${pool ? `<span class="gold">💰 ${t('bis zu {p}', {p: tzEuro(pool)})}</span>` : ''}</div>
+      <div class="tz-tcard-facts"><span>📅 ${span}</span>${what ? `<span>🎮 ${what}</span>` : ''}${!ref.entryFee ? `<span>🎟️ ${t('gratis')}</span>` : ''}${pool ? `<span class="gold">💰 ${t('über {p}', {p: tzEuro(pool)})}</span>` : ''}</div>
       ${joined ? `<div class="tz-tcard-me">✓ ${t('Du bist dabei')}</div>` : ''}
       <span class="tz-tcard-go">${t('Turnier ansehen')} →</span>
     </button>`;
