@@ -2013,7 +2013,13 @@ window.SP_I18N_EN = {
 "App Store öffnen → Profilbild → <b>„Geschenkkarte oder Code einlösen“</b>.": "Open the App Store → profile picture → <b>\"Redeem Gift Card or Code\"</b>.",
 "War im Spiel, aber nicht über ScrimPass für diese Runde angemeldet – deshalb kein Preis.": "Was in the game but not signed up for this round on ScrimPass – so no prize.",
 "Nicht über ScrimPass angemeldet · kein Preis": "Not signed up on ScrimPass · no prize",
-"Angemeldet, aber nicht zugeordnet · kein Preis": "Signed up, but not matched · no prize"
+"Angemeldet, aber nicht zugeordnet · kein Preis": "Signed up, but not matched · no prize",
+"Alle Turniere": "All tournaments",
+"Turnier ansehen": "View tournament",
+"Du bist dabei": "You're in",
+"bis zu {p}": "up to {p}",
+"Bald": "Soon",
+"Läuft": "Live"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
