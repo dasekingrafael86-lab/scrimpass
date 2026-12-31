@@ -1907,9 +1907,46 @@
     const dec = mm.querySelector('[data-decline]'); if(dec) dec.onclick = async () => { await api(`/api/st/match/${pm.id}/decline`, {}); closeMM(); await sync(); };
   }
   let foundSig = '';
+  // ---------- Ton „Match gefunden“ (Web Audio, keine Datei): kurzer Whoosh + helles, aufsteigendes Arpeggio mit Nachhall
+  let actx = null, foundSoundFor = null;
+  function audio(){
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if(actx.state === 'suspended') actx.resume(); } catch(e){ actx = null; }
+    return actx;
+  }
+  function playFound(){
+    const a = audio(); if(!a) return;
+    const t0 = a.currentTime + 0.03, out = a.createGain();
+    out.gain.value = 0.22;
+    // Nachhall: kurzes Echo mit Rückkopplung
+    const dl = a.createDelay(), fb = a.createGain(), wet = a.createGain();
+    dl.delayTime.value = 0.16; fb.gain.value = 0.28; wet.gain.value = 0.35;
+    out.connect(a.destination); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(a.destination);
+    // Whoosh: gefiltertes Rauschen, Filter fährt hoch
+    const len = Math.floor(a.sampleRate * 0.32), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for(let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const ns = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
+    ns.buffer = buf; bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, t0); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 0.3);
+    ng.gain.setValueAtTime(0.0001, t0); ng.gain.exponentialRampToValueAtTime(0.5, t0 + 0.08); ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+    ns.connect(bp); bp.connect(ng); ng.connect(out); ns.start(t0); ns.stop(t0 + 0.34);
+    // Arpeggio E5 – A5 – C#6 – E6 (A-Dur), letzter Ton klingt aus
+    [659.25, 880, 1108.73, 1318.51].forEach((f, i) => {
+      const st = t0 + 0.12 + i * 0.085, last = i === 3, dur = last ? 0.75 : 0.22;
+      [['triangle', 1, 0.55], ['sine', 2, 0.18]].forEach(([type, mul, vol]) => {
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = type; o.frequency.value = f * mul;
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+        o.connect(g); g.connect(out); o.start(st); o.stop(st + dur + 0.05);
+      });
+    });
+  }
+  window.stPlayFound = playFound;                 // zum Ausprobieren in der Konsole
+  // erster Klick auf der Seite schaltet den Ton frei (Browser erlauben Audio erst nach einer Nutzeraktion)
+  document.addEventListener('pointerdown', () => audio(), {once:true, capture:true});
   function syncModal(force){
     if(state.pending){
       const pm = state.pending, sig = JSON.stringify([pm.id, pm.a.map(p => p.accepted), pm.b.map(p => p.accepted)]);
+      if(foundSoundFor !== pm.id){ foundSoundFor = pm.id; playFound(); }      // einmal pro gefundenem Match
       if(mmView !== 'found' || sig !== foundSig || force){ clear(); foundSig = sig; mmView = 'found'; ov.classList.add('open'); drawFound(pm); }
       return;
     }
