@@ -19,6 +19,7 @@
 
   // ---------- Symbole (gleicher Strich wie die Seitenleiste) ----------
   const P = {
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>',
     shuffle:'<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
     swords:'<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/>',
     user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -549,7 +550,7 @@
     const me = S.me || {values:{}, places:{}};
     const crit = [
       {t:'Epic-Konto verknüpft', ok:state.epicOk, v:state.epicOk ? esc(state.epicName) : 'fehlt'},
-      {t:`Mindestens Rang ${S.criteria.minRank}`, ok:RANKS.findIndex(r => r.k === state.rank) >= RANKS.findIndex(r => r.k === S.criteria.minRank), v:state.rank},
+      {t:`Mindestens Rang ${S.criteria.minRank}`, info:S.criteria.minRank, ok:RANKS.findIndex(r => r.k === state.rank) >= RANKS.findIndex(r => r.k === S.criteria.minRank), v:state.rank},
       {t:`${S.criteria.minMatches} Matches diese Woche`, ok:me.matches >= S.criteria.minMatches, v:`${me.matches || 0} / ${S.criteria.minMatches}`, p:Math.min(1, (me.matches || 0) / S.criteria.minMatches)},
       {t:`${S.criteria.minOpponents} verschiedene Gegner`, ok:me.opponents >= S.criteria.minOpponents, v:`${me.opponents || 0} / ${S.criteria.minOpponents}`, p:Math.min(1, (me.opponents || 0) / S.criteria.minOpponents)},
       {t:'Fair Play – keine Verwarnung', ok:!me.warned, v:me.warned ? 'Verwarnung' : 'sauber'},
@@ -585,7 +586,7 @@
       <div class="st-stack">
         <div class="st-card">
           <div class="st-mini-head"><span class="st-ic ${allOk ? '' : 'gold'}">${allOk ? I.check : I.shield}</span><div><h3>Bist du dabei?</h3><small>Bedingungen für Preisgeld · ${ok} von ${crit.length} erfüllt</small></div></div>
-          <div class="st-crit">${crit.map(x => `<div class="${x.ok ? 'ok' : ''}"><span class="ck">${x.ok ? I.check : I.clock}</span><span class="t"><b>${x.t}</b>${x.p !== undefined && !x.ok ? `<span class="st-bar sm gold"><i style="width:${x.p * 100}%"></i></span>` : ''}</span><span class="v">${x.v}</span></div>`).join('')}</div>
+          <div class="st-crit">${crit.map(x => `<div class="${x.ok ? 'ok' : ''}"><span class="ck">${x.ok ? I.check : I.clock}</span><span class="t"><b>${x.t}${x.info ? ` <button type="button" class="st-crit-info" data-st-rankinfo="${x.info}" title="${L(`Wie werde ich ${x.info}? Zu den Rängen`, `How do I reach ${x.info}? Go to ranks`)}" aria-label="${L('Zu den Rängen', 'Go to ranks')}">${I.info}</button>` : ''}</b>${x.p !== undefined && !x.ok ? `<span class="st-bar sm gold"><i style="width:${x.p * 100}%"></i></span>` : ''}</span><span class="v">${x.v}</span></div>`).join('')}</div>
           <div class="st-crit-msg ${allOk ? 'ok' : ''}">${allOk ? 'Du bist bei allen Preisen dabei.' : need ? `Noch <b>${need} Matches</b> diese Woche – dann spielst du um Preisgeld mit.` : 'Erfülle die offenen Bedingungen – dann spielst du um Preisgeld mit.'}</div>
         </div>
         <div class="st-card">
@@ -643,9 +644,10 @@
       </div>
     </div></div>
     <div class="st-card">
-      <div class="st-h2"><h2>Alle Ränge</h2><span class="aside">Belohnung einmal pro Rang-Runde · Prozent = so viele Spieler haben den Rang erreicht</span></div>
-      <div class="st-ladder">${RANKS.map((r, i) => { const x = rew(r.k), got = !!x.got; return `<div class="st-rung ${r.k === state.rank ? 'me' : i > idx ? 'locked' : ''}">${badge(r.k, 44)}<b style="color:${r.c}">${r.k}</b><small>${r.min ? 'ab ' + de(r.min) + ' Siegen' : 'Start'}</small>
-        <span class="st-rung-rew ${got ? 'got' : ''}">${i === 0 ? '–' : got ? `${I.check}+${fmt(x.reward || 0)}` : `+${fmt(x.reward || 0)} <small>Tokens</small>`}</span>
+      <div class="st-h2"><h2>${L('Rangsystem & Belohnungen', 'Rank system & rewards')}</h2><span class="aside">${L('Jeder neue Rang bringt einmal pro Rang-Runde Tokens · Prozent = so viele Spieler haben den Rang erreicht', 'Every new rank pays tokens once per rank round · percent = players who reached the rank')}</span></div>
+      <div class="st-ladder">${RANKS.map((r, i) => { const x = rew(r.k), got = !!x.got; return `<div class="st-rung ${r.k === state.rank ? 'me' : i > idx ? 'locked' : ''} ${state.rankFocus === r.k ? 'focus' : ''}" data-rung="${r.k}">${badge(r.k, 44)}<b style="color:${r.c}">${r.k}</b>
+        <small class="st-rung-need">${r.min ? `<span>${L('ab', 'from')} <b>${de(r.min)}</b></span><span>${L('Siegen', 'wins')}</span>` : `<span>${L('Start', 'Start')}</span><span>${L('für alle', 'everyone')}</span>`}</small>
+        <span class="st-rung-rew ${got ? 'got' : ''} ${i === 0 ? 'none' : ''}">${i === 0 ? `<b>–</b><small>${L('kein Bonus', 'no bonus')}</small>` : `<b>${got ? I.check : ''}+${fmt(x.reward || 0)}</b><small>${got ? L('erhalten', 'received') : 'Tokens'}</small>`}</span>
         <em>${state.ranksPct ? L(String(state.ranksPct[r.k]).replace('.', ',') + ' %', state.ranksPct[r.k] + '%') : ''}</em></div>`; }).join('')}</div>
       <div class="st-rank-sum">${I.coins}<span>Alle Ränge zusammen: <b>+${fmt(R0 ? R0.totalRewards : 0)} Tokens</b> pro Rang-Runde – die Belohnung kommt automatisch, sobald du den Rang erreichst.</span></div>
     </div>
@@ -1948,7 +1950,13 @@
       });
     });
   }
-  window.stPlayFound = playFound;                 // zum Ausprobieren in der Konsole
+  window.stPlayFound = playFound;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-st-rankinfo]'); if(!b) return;
+    e.preventDefault(); state.rankFocus = b.dataset.stRankinfo; showView('st-ranks');
+    setTimeout(() => { const r = document.querySelector(`#view-st-ranks [data-rung="${state.rankFocus}"]`); if(r) r.scrollIntoView({block:'center', behavior:'smooth'}); }, 350);
+    setTimeout(() => { state.rankFocus = null; document.querySelectorAll('.st-rung.focus').forEach(x => x.classList.remove('focus')); }, 4000);
+  });                 // zum Ausprobieren in der Konsole
   // erster Klick auf der Seite schaltet den Ton frei (Browser erlauben Audio erst nach einer Nutzeraktion)
   document.addEventListener('pointerdown', () => audio(), {once:true, capture:true});
   function syncModal(force){

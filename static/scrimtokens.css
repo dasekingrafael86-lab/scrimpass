@@ -1371,10 +1371,12 @@ body.world-tokens #nav-admin{display:none;}
   background:var(--st-gold-soft); border:1px solid var(--st-gold-line);}
 .st-reset-note svg{width:16px; height:16px; color:var(--st-gold); flex-shrink:0;}
 .st-reset-note b{color:var(--text);}
-.st-rung-rew{display:inline-flex; align-items:center; justify-content:center; gap:4px; margin-top:6px; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:800;
-  color:var(--st-gold); background:var(--st-gold-soft); box-shadow:inset 0 0 0 1px var(--st-gold-line);}
-.st-rung-rew small{font-size:10.5px; font-weight:700; opacity:.8;}
+.st-rung-rew{display:flex; flex-direction:column; align-items:center; gap:1px; width:100%; box-sizing:border-box; margin-top:auto; padding:7px 4px 6px;
+  border-radius:12px; color:var(--st-gold); background:var(--st-gold-soft); box-shadow:inset 0 0 0 1px var(--st-gold-line); line-height:1.15;}
+.st-rung-rew b{display:flex; align-items:center; justify-content:center; gap:3px; margin:0; font-size:clamp(12px, 1.05vw, 14.5px); font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; color:inherit;}
+.st-rung-rew small{display:block; margin:0; font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:inherit; opacity:.75;}
 .st-rung-rew.got{color:var(--st); background:var(--st-soft); box-shadow:inset 0 0 0 1px var(--st-line);}
+.st-rung-rew.none{color:var(--text-faint); background:rgba(255,255,255,0.03); box-shadow:inset 0 0 0 1px var(--border);}
 .st-rung-rew svg{width:12px; height:12px;}
 .st-rung.locked .st-rung-rew:not(.got){opacity:.85;}
 .st-rank-sum{display:flex; align-items:center; gap:10px; margin-top:14px; padding:11px 14px; border-radius:12px; background:rgba(255,255,255,0.03); border:1px solid var(--border); font-size:13px; color:var(--text-dim); font-weight:600;}
@@ -1712,3 +1714,28 @@ span.st-bk-live{cursor:default;}
 .st-ref-dots i.on{border:0; background:var(--st-grad); color:var(--st-ink);}
 .st-ref-dots i svg{width:12px; height:12px;}
 @media (max-width:640px){ .st-ref-top{grid-template-columns:32px minmax(0,1fr);} .st-ref-top > .st-btn{grid-column:2; justify-self:start;} .st-ref-ladder{margin-left:0;} }
+
+/* Rangleiter: alle Karten gleich gebaut -- Anforderung immer 2 Zeilen, Belohnung unten auf einer Höhe */
+.st-ladder{align-items:stretch;}
+.st-rung{display:flex; flex-direction:column; align-items:center; min-width:0; transition:box-shadow .3s, transform .3s;}
+.st-rung > b{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;}
+.st-rung small.st-rung-need{display:flex; flex-direction:column; line-height:1.3; margin:2px 0 10px; white-space:nowrap;}
+.st-rung small.st-rung-need b{display:inline; font-size:inherit; margin:0; color:var(--text-dim);}
+.st-rung em{margin-top:6px;}
+.st-rung.focus{box-shadow:0 0 0 2px var(--st-gold, #f5c451), 0 10px 30px rgba(245,196,81,.18); transform:translateY(-2px); opacity:1;}
+/* Saison: Info-Zeichen beim Mindestrang -> zu den Rängen */
+.st-crit-info{display:inline-grid; place-items:center; width:18px; height:18px; margin-left:4px; padding:0; vertical-align:-3px; border-radius:50%;
+  border:1px solid var(--border); background:rgba(255,255,255,.04); color:var(--text-dim); cursor:pointer; transition:color .2s, border-color .2s, background .2s;}
+.st-crit-info:hover{color:var(--st); border-color:var(--st-line); background:var(--st-soft);}
+.st-crit-info svg{width:12px; height:12px;}
+.st-crit > div:not(.ok) .st-crit-info{color:var(--st-gold, #f5c451); border-color:var(--st-gold-line, rgba(245,196,81,.4)); background:var(--st-gold-soft, rgba(245,196,81,.1));}
+.st-crit-info{width:20px; height:20px;}
+@media (max-width:640px){
+  .st-ladder{gap:6px;}
+  .st-rung{padding:12px 4px 10px;}
+  .st-rung > b{font-size:11.5px; overflow:visible; text-overflow:clip;}
+  .st-rung small.st-rung-need{font-size:10.5px;}
+  .st-rung-rew{padding:6px 2px 5px;}
+  .st-rung-rew b{font-size:12px;}
+  .st-rung-rew small{font-size:8.5px; letter-spacing:.02em; white-space:nowrap;}
+}
