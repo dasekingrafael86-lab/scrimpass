@@ -1083,7 +1083,7 @@
           <span class="label">${g.from === g.to ? L(`${g.from}. Platz`, `Place ${g.from}`) : L(`${g.from}.–${g.to}. Platz`, `Places ${g.from}–${g.to}`)}${g.from !== g.to ? `<small>${L(`${g.to - g.from + 1} Spieler · je`, `${g.to - g.from + 1} players · each`)}</small>` : ''}</span>
           <span class="val">${t.currency === 'sp' ? '<span class="credit-icon"></span>' : '<span class="st-coin"></span>'} ${fmtN(g.v)}</span>
         </div>`).join('')}
-        <p class="st-pp-note">${L('Wer in derselben Runde ausscheidet, wird danach sortiert, wie weit der kam, gegen den er verloren hat.', 'Players knocked out in the same round are ranked by how far the player who beat them got.')}</p>
+        <p class="st-pp-note">${L('Fliegen mehrere in derselben Runde raus, steht vorne, wessen Match zuerst fertig gemeldet war.', 'If several players go out in the same round, whoever\'s match was reported first ranks higher.')}</p>
       </div>` : ''}
     ${state.tourTab === 'board' ? `${myTourBox(t)}
     ${bracketHTML(t)}

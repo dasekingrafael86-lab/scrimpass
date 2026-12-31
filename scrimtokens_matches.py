@@ -213,6 +213,8 @@ def init(app, A, stb):
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} TEXT")
     if "counted" not in have:                         # 0 = gedeckelter Sieg (Win-Farming) -> zählt für nichts
         conn.execute("ALTER TABLE st_matches ADD COLUMN counted INTEGER DEFAULT 1")
+    if "done_at" not in {r[1] for r in conn.execute("PRAGMA table_info(st_tour_slots)").fetchall()}:
+        conn.execute("ALTER TABLE st_tour_slots ADD COLUMN done_at TEXT")   # wann das Turnier-Match entschieden war
     for col in ("tournament_id", "t_slot"):           # Turnier-Match: gehört zu Turnier/Baum-Feld
         if col not in have:
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} INTEGER")
@@ -618,7 +620,8 @@ def init(app, A, stb):
             return
         # Seite im Match -> Eintrag (a im Match ist a im Feld)
         win_e, lose_e = (ea, eb) if winner == "a" else (eb, ea)
-        conn.execute("UPDATE st_tour_slots SET winner_entry = ?, status = 'done', how = ? WHERE id = ?", (win_e["id"], how, slot["id"]))
+        conn.execute("UPDATE st_tour_slots SET winner_entry = ?, status = 'done', how = ?, done_at = ? WHERE id = ?",
+                     (win_e["id"], how, ts(now), slot["id"]))
         conn.execute("UPDATE st_tour_entries SET status = 'out', out_round = ? WHERE id = ?", (slot["round_no"], lose_e["id"]))
         tour_notify(conn, t["id"], json.loads(win_e["members"]), f"won{slot['round_no']}", f"🏆 Weiter! Runde {slot['round_no']} gewonnen",
                     "Sobald alle Matches dieser Runde fertig sind, wird deine nächste Runde ausgelost – bleib in der Nähe.")
@@ -637,35 +640,25 @@ def init(app, A, stb):
 
     def tour_places(conn, t):
         """Platz je Eintrag: Sieger 1; wer in einer Runde mit R Teilnehmern als einer von L ausscheidet, teilt sich
-        die Plätze R-L+1..R. Innerhalb davon zählt, wie weit der kam, gegen den man verloren hat."""
+        die Plätze R-L+1..R. Innerhalb davon gilt: wessen Match zuerst entschieden war, steht vorne."""
         slots = conn.execute("SELECT * FROM st_tour_slots WHERE tournament_id = ? ORDER BY round_no, slot_no", (t["id"],)).fetchall()
         by_round = {}
         for s in slots:
             by_round.setdefault(s["round_no"], []).append(s)
         entries = {e["id"]: e for e in conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status IN ('in','out','winner')",
                                                     (t["id"],)).fetchall()}
-        beaten_by = {}
-        for s in slots:
-            if s["status"] == "done" and s["b_entry"] and s["winner_entry"]:
-                loser = s["b_entry"] if s["winner_entry"] == s["a_entry"] else s["a_entry"]
-                beaten_by[loser] = s["winner_entry"]
         place = {}
         last = max(by_round) if by_round else 0
         champ = [e for e in entries.values() if e["status"] == "winner"]
         if champ:
             place[champ[0]["id"]] = 1
-        reach = {}                                     # wie viele Runden ein Eintrag erreicht hat (für die Rangfolge)
-        for r, ss in by_round.items():
-            for s in ss:
-                for e in (s["a_entry"], s["b_entry"]):
-                    if e:
-                        reach[e] = max(reach.get(e, 0), r)
         for r in sorted(by_round, reverse=True):
             ss = by_round[r]
             count = sum(1 for s in ss for e in (s["a_entry"], s["b_entry"]) if e)
-            losers = [e for s in ss if s["status"] == "done" and s["b_entry"]
+            # Wer in derselben Runde rausfliegt: wessen Match zuerst fertig war, steht vorne (schnell melden lohnt sich)
+            losers = [(s["done_at"] or "9999", s["slot_no"], e) for s in ss if s["status"] == "done" and s["b_entry"]
                       for e in (s["a_entry"], s["b_entry"]) if e != s["winner_entry"]]
-            losers.sort(key=lambda e: (-(reach.get(beaten_by.get(e), 0)), entries[e]["seed"] or 0))
+            losers = [e for _, _, e in sorted(losers, key=lambda x: (x[0], x[1], entries[x[2]]["seed"] or 0))]
             start = count - len(losers) + 1
             for i, e in enumerate(losers):
                 place[e] = start + i
@@ -738,7 +731,8 @@ def init(app, A, stb):
                     sys_msg(conn, m["id"], "Keiner war bereit – beide scheiden aus.")
                     slot = conn.execute("SELECT * FROM st_tour_slots WHERE id = ?", (m["t_slot"],)).fetchone()
                     if slot and slot["status"] != "done":
-                        conn.execute("UPDATE st_tour_slots SET status = 'done', how = 'no_show_both', winner_entry = NULL WHERE id = ?", (slot["id"],))
+                        conn.execute("UPDATE st_tour_slots SET status = 'done', how = 'no_show_both', winner_entry = NULL, done_at = ? WHERE id = ?",
+                                     (ts(now), slot["id"]))
                         conn.execute("UPDATE st_tour_entries SET status = 'out', out_round = ? WHERE id IN (?, ?)",
                                      (slot["round_no"], slot["a_entry"], slot["b_entry"]))
             tour_advance(conn, tour_row(conn, t["id"]), now)

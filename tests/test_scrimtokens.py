@@ -612,3 +612,21 @@ def test_admin_holders_distribution(mm):
     p = adm.get(f"/api/st/admin/holders?b={i}").get_json()["people"]
     assert [x["name"] for x in p] == ["Rafi"] and p[0]["sources"]["admin"]["sum"] == pytest.approx(12.5)
     assert _as(mm, "u1").get("/api/st/admin/holders").status_code == 403
+
+
+def test_tournament_same_round_losers_ranked_by_who_finished_first(mm):
+    tid, users, admin = _tour(mm, 8)
+    admin.post(f"/api/st/admin/tournaments/{tid}/start")
+    _play_round(mm, tid)
+    # Runde 1: das letzte Feld war zuerst fertig, das erste zuletzt
+    slots = _sql(mm, "SELECT id, slot_no FROM st_tour_slots WHERE tournament_id = ? AND round_no = 1 ORDER BY slot_no", tid)
+    for k, s in enumerate(reversed(slots)):
+        _sql(mm, "UPDATE st_tour_slots SET done_at = ? WHERE id = ?", f"2026-12-31 12:0{k}:00", s["id"])
+    for _ in range(4):
+        _play_round(mm, tid)
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    assert d["status"] == "done"
+    losers = _sql(mm, "SELECT s.slot_no, e.place FROM st_tour_slots s JOIN st_tour_entries e ON e.tournament_id = s.tournament_id "
+                      "AND e.id = CASE WHEN s.winner_entry = s.a_entry THEN s.b_entry ELSE s.a_entry END "
+                      "WHERE s.tournament_id = ? AND s.round_no = 1 ORDER BY s.slot_no", tid)
+    assert [x["place"] for x in losers] == [8, 7, 6, 5]
