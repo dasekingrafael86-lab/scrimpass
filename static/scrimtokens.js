@@ -1875,12 +1875,15 @@
       <p class="st-qm-sub">Wir suchen einen Gegner auf deinem Niveau${team ? ' – du spielst mit deinem Team' : ''}.</p>
       <div class="st-radar">${I.search}</div>
       <div class="st-qm-wait"><b class="st-num" data-t>0:00</b><span>${(MODES.find(x => x.m === mode) || MODES[0]).q} ${L('in der Suche', 'searching')} · EU</span></div>
-      <p class="st-qm-foot">${L('Deine letzten 2 Gegner kommen nicht direkt wieder – nach über einer Minute schon.', 'Your last 2 opponents won\'t come up right away – after a minute they can.')}</p>
+      <p class="st-qm-foot">${L('Du spielst nie zweimal hintereinander gegen denselben Gegner.', 'You never play the same opponent twice in a row.')}</p>
       <button class="st-qm-link" data-leave>Suche abbrechen</button>`);
     const since = utc(q.since);
     const upd = () => mm.querySelectorAll('[data-t]').forEach(e => e.textContent = mmss(Math.max(0, Math.floor((Date.now() - since) / 1000))));
     upd(); timers.push(setInterval(upd, 1000));
-    mm.querySelector('[data-leave]').onclick = async () => { const j = await api('/api/st/queue/leave', {}); if(j) applyMe(Object.assign({loggedIn:true}, j)); closeMM(); rerender(); };
+    // „Suche abbrechen“ und das ✕ oben beenden die Suche (Klick daneben schließt nur das Fenster)
+    const leave = async () => { const j = await api('/api/st/queue/leave', {}); if(j) applyMe(Object.assign({loggedIn:true}, j)); closeMM(); rerender(); };
+    mm.querySelector('[data-leave]').onclick = leave;
+    mm.querySelectorAll('[data-x]').forEach(b => { b.onclick = leave; b.setAttribute('aria-label', L('Suche abbrechen', 'Cancel search')); b.title = L('Suche abbrechen', 'Cancel search'); });
   }
   function drawFound(pm){
     const SEGS = 30, mine = pm.mySide, other = mine === 'a' ? 'b' : 'a', team = pm.mode !== '1v1';
