@@ -1916,36 +1916,35 @@
     if(!tour) mm.querySelectorAll('[data-x]').forEach(b => { b.onclick = decline; b.setAttribute('aria-label', L('Match ablehnen', 'Decline match')); b.title = L('Match ablehnen', 'Decline match'); });
   }
   let foundSig = '', foundMeOk = false, foundDeclined = false;
-  // ---------- Ton „Match gefunden“ (Web Audio, keine Datei): kurzer Whoosh + helles, aufsteigendes Arpeggio mit Nachhall
-  let actx = null, foundSoundFor = null;
+  // ---------- Ton „Match gefunden“ (Web Audio, keine Datei): Marimba-Wirbel C–E–G–C, schnell und weich, mit rundem Hall
+  // (Variante „3b schneller Wirbel“ aus design/sounds/varianten-marimba)
+  let actx = null, foundSoundFor = null, actxIR = null;
   function audio(){
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if(actx.state === 'suspended') actx.resume(); } catch(e){ actx = null; }
     return actx;
   }
+  function hall(a){
+    if(actxIR) return actxIR;
+    const len = Math.floor(a.sampleRate * 1.1), ir = a.createBuffer(2, len, a.sampleRate);
+    for(let c = 0; c < 2; c++){ const d = ir.getChannelData(c); let lp = 0;
+      for(let i = 0; i < len; i++){ lp += ((Math.random() * 2 - 1) - lp) * 0.35; d[i] = lp * Math.exp(-i / (a.sampleRate * 0.15)); } }
+    return (actxIR = ir);
+  }
   function playFound(){
     const a = audio(); if(!a) return;
-    const t0 = a.currentTime + 0.03, out = a.createGain();
-    out.gain.value = 0.22;
-    // Nachhall: kurzes Echo mit Rückkopplung
-    const dl = a.createDelay(), fb = a.createGain(), wet = a.createGain();
-    dl.delayTime.value = 0.16; fb.gain.value = 0.28; wet.gain.value = 0.35;
-    out.connect(a.destination); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(a.destination);
-    // Whoosh: gefiltertes Rauschen, Filter fährt hoch
-    const len = Math.floor(a.sampleRate * 0.32), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
-    for(let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const ns = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
-    ns.buffer = buf; bp.type = 'bandpass'; bp.Q.value = 1.2;
-    bp.frequency.setValueAtTime(500, t0); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 0.3);
-    ng.gain.setValueAtTime(0.0001, t0); ng.gain.exponentialRampToValueAtTime(0.5, t0 + 0.08); ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
-    ns.connect(bp); bp.connect(ng); ng.connect(out); ns.start(t0); ns.stop(t0 + 0.34);
-    // Arpeggio E5 – A5 – C#6 – E6 (A-Dur), letzter Ton klingt aus
-    [659.25, 880, 1108.73, 1318.51].forEach((f, i) => {
-      const st = t0 + 0.12 + i * 0.085, last = i === 3, dur = last ? 0.75 : 0.22;
-      [['triangle', 1, 0.55], ['sine', 2, 0.18]].forEach(([type, mul, vol]) => {
+    const t0 = a.currentTime + 0.03, out = a.createGain(), dry = a.createGain(), wet = a.createGain(), conv = a.createConvolver();
+    out.gain.value = 0.3; dry.gain.value = 0.78; wet.gain.value = 0.3;
+    conv.buffer = hall(a);
+    out.connect(dry); dry.connect(a.destination); out.connect(conv); conv.connect(wet); wet.connect(a.destination);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const st = t0 + i * 0.055, last = i === 3, decay = last ? 0.4 : 0.22;
+      // Grundton + kurzer, heller "Holz"-Anschlag (4. Teilton, klingt schnell ab)
+      [[1, 0.5, decay], [4, 0.125, 1 / 30]].forEach(([mul, vol, tau]) => {
         const o = a.createOscillator(), g = a.createGain();
-        o.type = type; o.frequency.value = f * mul;
-        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
-        o.connect(g); g.connect(out); o.start(st); o.stop(st + dur + 0.05);
+        o.type = 'sine'; o.frequency.value = f * mul;
+        g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(vol, st + 0.004); g.gain.setTargetAtTime(0, st + 0.004, tau);
+        g.gain.setTargetAtTime(0, st + 0.55, 0.11);                     // weich ausblenden, kein Knacken
+        o.connect(g); g.connect(out); o.start(st); o.stop(st + 1.1);
       });
     });
   }
