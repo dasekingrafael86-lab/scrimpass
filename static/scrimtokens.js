@@ -915,7 +915,7 @@
   state.tours = state.tours || []; state.tour = null; state.tourId = null;
   async function loadTours(){
     const j = await fetch('/api/st/tournaments').then(r => r.ok ? r.json() : null).catch(() => null);
-    if(j){ state.tours = j.tournaments; tourBadge(); }
+    if(j){ state.tours = j.tournaments; tourBadge(); tourBar(); }
     if(!state.tourId && state.tours.length === 1) state.tourId = state.tours[0].id;      // nur eins da: gleich öffnen
     if(state.tourId){ const d = await fetch('/api/st/tournaments/' + state.tourId).then(r => r.ok ? r.json() : null).catch(() => null); if(d) state.tour = d; }
   }
@@ -950,6 +950,7 @@
   }
   setTimeout(() => loadTours(), 1500);
   setInterval(() => { if(!document.hidden && document.body.classList.contains('world-tokens')) loadTours(); }, 60000);
+  setInterval(() => { if(!document.hidden && state.inTour) loadTours(); }, 10000);      // im Turnier: Leiste + Seite aktuell
   // Turnierseite offen und es wird gleich ausgelost / läuft: alle 5 s nachladen, damit Auslosung und Runden sofort erscheinen
   setInterval(async () => {
     const t = state.tour;
@@ -1116,6 +1117,9 @@
         <h1>${esc(t.title)}</h1>
         <div class="st-thero-meta"><span class="st-pill ${cls}">${lbl}</span>${t.host ? `<span>${I.star}${esc(t.host)}</span>` : ''}<span>${I.clock}${tDate(t.startsAt)} · ${tClock(t.startsAt)} ${L('Uhr', '')}</span>${t.status === 'signup' && left > 0 ? `<span class="st-num st-goldc">${tLeft(left)}</span>` : ''}</div>
         <div class="st-thero-cta">${tourCta(t)}</div>
+        ${t.status !== 'done' && t.status !== 'cancelled' ? `<div class="st-tmap"><span class="st-ic">${I.map}</span>
+          <div><span class="st-label">${L('Map-Code', 'Map code')} · ${esc(t.mapName)}</span><b class="st-num">${esc(t.mapCode)}</b><small>${L('Alle Turnier-Matches laufen auf dieser Map – nur hier zählt dein Ergebnis.', 'All tournament matches are played on this map – only results here count.')}</small></div>
+          <button class="st-btn ghost sm" data-st-copy="${esc(t.mapCode)}">${I.copy}${L('Kopieren', 'Copy')}</button></div>` : ''}
       </div>
       <div class="st-thero-pool"><span class="st-label">${L('Preisgeld', 'Prize money')}</span><b>${fmtN(t.prizeTotal)} €</b><small>${t.currency === 'sp' ? L('in ScrimPass-Tokens · 1 Token = 1 €', 'in ScrimPass tokens · 1 token = €1') : L('in Scrim Tokens', 'in Scrim Tokens')}</small></div>
     </div>
@@ -1370,11 +1374,16 @@
     setTopVar();
   }
   // Unterkante der oberen Leiste -> CSS-Variable, damit der Match-Chat genau in den Rest des Fensters passt
+  // Unterkante der festen Kopfzeile -- inklusive Turnier-Leiste, falls sie gerade da ist
+  function headBottom(){
+    const tb = document.querySelector('.main > .topbar'), bar = document.getElementById('st-tourbar');
+    return Math.max(tb ? tb.getBoundingClientRect().bottom : 0, bar ? bar.getBoundingClientRect().bottom : 0);
+  }
   function setTopVar(){
     const tb = document.querySelector('.main > .topbar');
     // getBoundingClientRect liefert sichtbare Pixel, CSS rechnet beim Desktop-Zoom in ungezoomten -> zurückrechnen
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    if(tb) document.documentElement.style.setProperty('--st-top', (tb.getBoundingClientRect().bottom / z).toFixed(1) + 'px');
+    if(tb) document.documentElement.style.setProperty('--st-top', (headBottom() / z).toFixed(1) + 'px');
   }
   window.addEventListener('resize', setTopVar);
   const rerender = () => { const a = document.querySelector('.st-view.active'); if(a) render(a.id.replace('view-', '')); };
@@ -1555,7 +1564,7 @@
     if(!card || !tb || !v.classList.contains('active')) return;
     FIT_LEVELS.forEach(c => card.classList.remove(c));
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    const avail = window.innerHeight - Math.max(0, tb.getBoundingClientRect().bottom) - 28 * z;
+    const avail = window.innerHeight - Math.max(0, headBottom()) - 28 * z;
     state.qFit = '';
     for(const c of FIT_LEVELS){
       if(card.getBoundingClientRect().height <= avail) break;
@@ -1568,7 +1577,7 @@
     const t = v && v.querySelector('.st-rank-hero'), card = t && t.closest('.st-card');
     if(!card || !tb) return;
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    const go = () => { const y = window.scrollY + card.getBoundingClientRect().top - document.querySelector('.main > .topbar').getBoundingClientRect().bottom - 14 * z;
+    const go = () => { const y = window.scrollY + card.getBoundingClientRect().top - headBottom() - 14 * z;
       if(Math.abs(y - window.scrollY) > 2) window.scrollTo(0, Math.max(0, Math.round(y))); };
     go(); requestAnimationFrame(go);
   }
@@ -1577,11 +1586,11 @@
     const t = v && (v.querySelector('.st-active') || v.querySelector('.st-q'));
     if(!t || !tb) return;
     fitQueue();
-    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, top = tb.getBoundingClientRect().bottom;
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, top = headBottom();
     const y = window.scrollY + t.getBoundingClientRect().top - top - 14 * z;
     if(y > 0) window.scrollTo(0, Math.round(y));
     // Leisten können beim Scrollen ihre Höhe ändern (Handy): einmal nachmessen und korrigieren
-    requestAnimationFrame(() => { const tb2 = document.querySelector('.main > .topbar').getBoundingClientRect().bottom, d = t.getBoundingClientRect().top - tb2 - 14 * z;
+    requestAnimationFrame(() => { const tb2 = headBottom(), d = t.getBoundingClientRect().top - tb2 - 14 * z;
       if(Math.abs(d) > 2) window.scrollTo(0, Math.max(0, Math.round(window.scrollY + d))); });
   }
   // Match-Raum (eigener oder zuschauen): direkt zum Map-Code springen – darunter stehen beide Spieler-Karten komplett,
@@ -1595,7 +1604,7 @@
     if(!map || !arena) return;
     room.classList.remove('rfit1', 'rfit2');
     const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    const avail = window.innerHeight - tb.getBoundingClientRect().bottom - 30 * z;
+    const avail = window.innerHeight - headBottom() - 30 * z;
     for(const c of ['rfit1', 'rfit2']){
       if(arena.getBoundingClientRect().bottom - map.getBoundingClientRect().top <= avail) break;
       room.classList.add(c);
@@ -1611,9 +1620,9 @@
     // passt der ganze Raum bis zum Ende der Spieler-Karten schon so ins Fenster, bleibt der Kopf mit „1v1 Realistics“ sichtbar
     const arena = v.querySelector('.st-arena');
     if(arena && window.scrollY === 0 && arena.getBoundingClientRect().bottom <= window.innerHeight - 16 * z) return;
-    const y = window.scrollY + t.getBoundingClientRect().top - tb.getBoundingClientRect().bottom - 14 * z;
+    const y = window.scrollY + t.getBoundingClientRect().top - headBottom() - 14 * z;
     if(y > 0) window.scrollTo(0, Math.round(y));
-    setTimeout(() => { const d = t.getBoundingClientRect().top - document.querySelector('.main > .topbar').getBoundingClientRect().bottom - 14 * z;
+    setTimeout(() => { const d = t.getBoundingClientRect().top - headBottom() - 14 * z;
       if(Math.abs(d) > 2) window.scrollTo(0, Math.max(0, Math.round(window.scrollY + d))); }, 60);
   }
   let fitT = null;
@@ -2051,7 +2060,53 @@
     const c = document.querySelector('[data-chat]'); if(c) c.scrollTop = c.scrollHeight;
     if(focus){ const n = document.querySelector('[data-chat-in]'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
   }
+  // ---------- Turnier-Leiste unter der Kopfzeile (beide Bereiche): Start bald / ausgelost / Bereit drücken / Match läuft / nächste Runde
+  let tbarSig = '';
+  function tourBar(){
+    const tb = document.querySelector('.main > .topbar'); if(!tb) return;
+    let bar = document.getElementById('st-tourbar');
+    const now = Date.now(), pm = state.pending, m = state.match;
+    const t = (state.tours || []).find(x => x.me && ((x.status === 'running' && x.me.status === 'in')
+      || (x.status === 'signup' && x.me.checkedIn && utc(x.startsAt) - now < 35 * 60000)));
+    let html = '', kind = '';
+    if(pm && pm.tournament){
+      kind = 'alert';
+      html = `<b>🏆 ${L(`Dein Turnier-Match ist da (Runde ${pm.tournament.round})`, `Your tournament match is ready (round ${pm.tournament.round})`)}</b><span>${L('Drück jetzt auf „Bereit“ – du hast 1 Minute.', 'Press “Ready” now – you have 1 minute.')}</span><button class="st-btn sm" data-tbar="ready">${I.check}${L('Bereit', 'Ready')}</button>`;
+    } else if(m && m.tour && !m.result){
+      kind = 'live';
+      const opp = (m.opp || []).map(p => p.sp).filter(Boolean).join(' · ');
+      html = `<b><i class="dot"></i>${L(`Turnier · Runde ${m.tour.round} läuft`, `Tournament · round ${m.tour.round} live`)}</b><span>${opp ? L(`Du gegen ${esc(opp)} · Map-Code ${esc(MAPCODE)}`, `You vs ${esc(opp)} · map code ${esc(MAPCODE)}`) : ''}</span><button class="st-btn sm" data-tbar="match">${I.swords}${L('Zum Match', 'Go to match')}</button>`;
+    } else if(t && t.status === 'running'){
+      kind = 'wait';
+      html = `<b>🏆 ${L('Du bist weiter!', "You're through!")}</b><span>${L(`${esc(t.title)} · deine nächste Runde wird ausgelost, sobald alle Matches fertig sind – bleib online.`, `${esc(t.title)} · your next round is drawn once all matches are done – stay online.`)}</span><button class="st-btn ghost sm" data-tbar="tour" data-tid="${t.id}">${L('Zum Turnier', 'Tournament')}</button>`;
+    } else if(t){
+      kind = 'soon';
+      const o = t.drawn ? ((state.tour && state.tour.id === t.id) ? drawOpp(state.tour) : undefined) : undefined;
+      html = `<b>🏆 ${L(`${esc(t.title)} startet um ${tClock(t.startsAt)} Uhr`, `${esc(t.title)} starts at ${tClock(t.startsAt)}`)}</b><span>${t.drawn
+          ? (o ? L(`Ausgelost: du spielst gegen ${esc(o.name)}`, `Drawn: you play ${esc(o.name)}`) : o === null ? L('Ausgelost: Freilos in Runde 1', 'Drawn: bye in round 1') : L('Die Paarungen sind ausgelost', 'Pairings are drawn'))
+          : L(`Auslosung um ${tClock(t.drawAt)} Uhr`, `Draw at ${tClock(t.drawAt)}`)} · ${L('Map-Code', 'Map code')} <em class="st-num">${esc(t.mapCode || MAPCODE)}</em> · ${L('bleib online', 'stay online')}</span><button class="st-btn ghost sm" data-tbar="tour" data-tid="${t.id}">${L('Zum Turnier', 'Tournament')}</button>`;
+    }
+    const sig = kind + html;
+    if(sig === tbarSig && (!!bar === !!html)) return;
+    tbarSig = sig;
+    if(!html){ if(bar){ bar.remove(); setTopVar(); } return; }
+    if(!bar){ bar = document.createElement('div'); bar.id = 'st-tourbar'; tb.after(bar); }
+    bar.style.top = ((parseFloat(getComputedStyle(tb).top) || 0) + tb.offsetHeight) + 'px';          // klebt direkt unter der (ebenfalls klebenden) Kopfzeile
+    bar.className = 'st-tourbar k-' + kind;
+    bar.innerHTML = `<div class="st-tourbar-in">${html}</div>`;
+    setTopVar();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-tbar]'); if(!b) return;
+    e.preventDefault();
+    const k = b.dataset.tbar;
+    if(k === 'ready'){ mmHidden = false; syncModal(true); }
+    else if(k === 'match') showView('st-match');
+    else if(k === 'tour'){ state.tourId = +b.dataset.tid; showView('st-tourney'); loadTours().then(() => { if(document.querySelector('#view-st-tourney.active')) render('st-tourney', true); }); }
+  });
+  setInterval(tourBar, 15000);       // Zeiten (z. B. „startet bald“) auch ohne neue Daten aktuell halten
   function navBadge(){
+    tourBar();
     const a = activeMatch();
     document.querySelectorAll('[data-st-mynav]').forEach(n => { n.hidden = !state.match; });
     document.querySelectorAll('[data-st-mynb]').forEach(n => { n.hidden = !a; });
