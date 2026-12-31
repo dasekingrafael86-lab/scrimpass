@@ -239,7 +239,8 @@
   const stNote = msg => { if(typeof toast === 'function') toast(msg); };
   // Vor dem Launch (Map-Update): Countdown statt Suche -- Admins können trotzdem testen
   const launchSoon = () => !!(state.launchAt && utc(state.launchAt) > Date.now());
-  const prelaunchUI = () => launchSoon() && !state.isAdmin;          // sperrt die Suche (Admins dürfen testen)
+  // Suche bis zum Launch für ALLE mit Schloss gesperrt -- Admins können sie nur bewusst für diese Sitzung zum Testen freischalten
+  const prelaunchUI = () => launchSoon() && !(state.isAdmin && sessionStorage.getItem('stAdminTest') === '1');
   function launchCard(){
     const d = new Date(utc(state.launchAt));
     const when = d.toLocaleDateString(EN ? 'en-GB' : 'de-DE', {weekday:'long', day:'numeric', month:'long'}) + ' · ' + d.toLocaleTimeString(EN ? 'en-GB' : 'de-DE', {hour:'2-digit', minute:'2-digit'}) + (EN ? '' : ' Uhr');
@@ -250,11 +251,18 @@
       <div class="st-launch-l"><span class="st-pill gold">${I.clock}${L('Bald geht’s los', 'Coming soon')}</span>
         <h2>${L('Scrim Tokens startet', 'Scrim Tokens starts')} ${esc(when)}</h2>
         <p>${L('Wir machen gerade die letzten Updates an der Realistics-Map. Ab dem Start kannst du 1v1, 2v2 und 3v3 spielen, Turniere laufen – und jeder Sieg zählt für deinen Rang.', "We're putting the finishing touches on the Realistics map. From the start you can play 1v1, 2v2 and 3v3, tournaments run – and every win counts for your rank.")}</p>
-        ${state.isAdmin ? `<p class="st-goldc" style="font-weight:700">${L('Admin: du kannst schon jetzt suchen und testen – Spieler sehen nur den Countdown.', 'Admin: you can already search and test – players only see the countdown.')}</p>` : ''}
+        ${state.isAdmin ? `<p class="st-launch-admin">${prelaunchUI()
+            ? `${L('Admin:', 'Admin:')} <button type="button" data-st-admintest="1">${L('Suche trotzdem zum Testen freischalten', 'Unlock search for testing')}</button>`
+            : `${L('Admin-Testmodus: Suche ist nur für dich offen.', 'Admin test mode: search is open for you only.')} <button type="button" data-st-admintest="0">${L('Wieder sperren', 'Lock again')}</button>`}</p>` : ''}
         <div class="st-launch-facts"><span>${I.swords}1v1 · 2v2 · 3v3</span><span>${I.trophy}${L('Let’s Max Turnier · Sa 18:00', 'Let’s Max tournament · Sat 18:00')}</span><span>${I.coins}${L('Winter-Saison ab Fr 8.1.', 'Winter season from Fri 8 Jan')}</span></div></div>
       <div class="st-count st-launch-count" data-st-launch><div><b>${p(dd)}</b><small>${L('TAGE', 'DAYS')}</small></div><div><b>${p(h)}</b><small>${L('STD', 'HRS')}</small></div><div><b>${p(m)}</b><small>MIN</small></div><div><b>${p(sec)}</b><small>${L('SEK', 'SEC')}</small></div></div>
     </div>`;
   }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-st-admintest]'); if(!b) return;
+    if(b.dataset.stAdmintest === '1') sessionStorage.setItem('stAdminTest', '1'); else sessionStorage.removeItem('stAdminTest');
+    rerender();
+  });
   setInterval(() => {                // Countdown jede Sekunde; zum Launch die Seite einmal neu zeichnen (Suche frei)
     const el = document.querySelector('[data-st-launch]'); if(!el) return;
     if(!launchSoon()){ rerender(); return; }
@@ -267,7 +275,7 @@
     const team = teams[tIdx];
     // Der Suchen-Knopf sitzt direkt im gewählten Modus – ohne Scrollen sichtbar
     const goBtn = !state.loggedIn ? `<a class="st-btn st-q-mgo" href="/login">${I.lock}Anmelden</a>`
-      : prelaunchUI() ? `<button class="st-btn st-q-mgo" disabled title="${L('Start am Samstag, 2.1. um 15:00 Uhr', 'Starts Saturday 2 Jan at 15:00')}">${I.lock}${L('Ab Sa 15:00', 'From Sat 15:00')}</button>`
+      : prelaunchUI() ? `<button class="st-btn st-q-mgo st-locked" disabled title="${L('Gesperrt bis Samstag, 2.1. um 15:00 Uhr', 'Locked until Saturday 2 Jan at 15:00')}">${I.lock}${L('Gesperrt · ab Sa 15:00', 'Locked · from Sat 15:00')}</button>`
       : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}${L('Suchen', 'Search')}${payChip()}</button>`
       : `<button class="st-btn st-q-mgo" data-st-conn>${I.lock}Epic verknüpfen</button>`;
     const checksSec = cls => `
