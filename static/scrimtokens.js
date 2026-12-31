@@ -1902,11 +1902,20 @@
       <div class="st-qm-foot">${tour ? esc(tour.title) : 'Wer nicht annimmt, kommt 2 Minuten nicht in die Suche.'}</div>`);
     const upd = () => { const left = Math.max(0, (dl - Date.now()) / 1000); mm.querySelectorAll('[data-t]').forEach(e => e.textContent = Math.ceil(left));
       mm.querySelectorAll('[data-bar] i').forEach((e, i) => e.classList.toggle('off', i >= Math.ceil(left / 60 * SEGS))); };
-    upd(); timers.push(setInterval(upd, 500));
+    foundMeOk = meOk; foundDeclined = false;
+    // Minute abgelaufen: sofort nachfragen, damit das Match gleich abgebrochen wird (nicht erst beim nächsten Abfragen)
+    let expired = false;
+    const tick = () => { upd(); if(!expired && dl - Date.now() <= 0){ expired = true; setTimeout(() => sync(), 600); } };
+    tick(); timers.push(setInterval(tick, 500));
     mm.querySelector('[data-go]').onclick = async e => { e.currentTarget.disabled = true; const j = await api(`/api/st/match/${pm.id}/accept`, {}); if(j){ applyMe(Object.assign({loggedIn:true}, j)); syncModal(true); } };
-    const dec = mm.querySelector('[data-decline]'); if(dec) dec.onclick = async () => { await api(`/api/st/match/${pm.id}/decline`, {}); closeMM(); await sync(); };
+    // „Ablehnen“ und das ✕ oben lehnen das Match ab (2 Minuten Suchpause). Im Turnier schließt das ✕ nur das Fenster –
+    // dort würde Ablehnen kampflos verlieren heißen.
+    const decline = async () => { foundDeclined = true; await api(`/api/st/match/${pm.id}/decline`, {}); closeMM();
+      stNote(L('Match abgelehnt – 2 Minuten Suchpause.', 'Match declined – 2-minute search break.')); await sync(); };
+    const dec = mm.querySelector('[data-decline]'); if(dec) dec.onclick = decline;
+    if(!tour) mm.querySelectorAll('[data-x]').forEach(b => { b.onclick = decline; b.setAttribute('aria-label', L('Match ablehnen', 'Decline match')); b.title = L('Match ablehnen', 'Decline match'); });
   }
-  let foundSig = '';
+  let foundSig = '', foundMeOk = false, foundDeclined = false;
   // ---------- Ton „Match gefunden“ (Web Audio, keine Datei): kurzer Whoosh + helles, aufsteigendes Arpeggio mit Nachhall
   let actx = null, foundSoundFor = null;
   function audio(){
@@ -1960,7 +1969,10 @@
         return;
       }
       clear(); mmView = null;
-      if(!state.queue){ closeMM(); stNote(L('Das Match wurde nicht von allen angenommen.', 'Not everyone accepted the match.')); }
+      if(foundDeclined){ foundDeclined = false; }                                  // selbst abgelehnt: Hinweis kam schon
+      else if(!foundMeOk){ closeMM(); stNote(L('Nicht rechtzeitig angenommen – das Match ist abgelehnt. 2 Minuten Suchpause.', "Not accepted in time – the match was declined. 2-minute search break.")); }
+      else if(state.queue) stNote(L('Dein Gegner hat nicht angenommen – du bist wieder in der Suche.', "Your opponent didn't accept – you're back in the search."));
+      else { closeMM(); stNote(L('Das Match wurde nicht von allen angenommen.', 'Not everyone accepted the match.')); }
     }
     if(state.queue && !mmHidden && mmView !== 'search' && mmView !== 'starting'){ clear(); mmView = 'search'; ov.classList.add('open'); drawSearch(); }
     if(!state.queue && mmView === 'search') closeMM();
