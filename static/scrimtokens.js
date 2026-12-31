@@ -1334,6 +1334,7 @@
     el.innerHTML = name === 'st-home' ? R[name]() : `<div class="st-wrap">${!state.loggedIn && PERSONAL[name] ? loginCard(PERSONAL[name]) : R[name]()}</div>`;
     bind(el, name);
     if(name === 'st-play') fitQueue();          // gleich mit anpassen -- kein Zucken durch ein späteres Nachrücken
+    if(name === 'st-ranks' && state.rankJump && Date.now() - state.rankJump < 3000) jumpToRanks();   // Daten kamen nach: Ansicht halten
     setTopVar();
   }
   // Unterkante der oberen Leiste -> CSS-Variable, damit der Match-Chat genau in den Rest des Fensters passt
@@ -1485,6 +1486,7 @@
     const r = baseShow.apply(this, [name].concat([].slice.call(arguments, 1)));
     if(String(name).startsWith('st-')) window.scrollTo(0, 0);
     if(name === 'st-play') jumpToQueue();
+    if(name === 'st-ranks'){ state.rankJump = Date.now(); jumpToRanks(); }
     if(name === 'st-match' && state.match) setTimeout(jumpToRoom, 30);
     mgTabs(name);
     return r;
@@ -1527,6 +1529,16 @@
       if(card.getBoundingClientRect().height <= avail) break;
       card.classList.add(c); state.qFit = c;
     }
+  }
+  // Ränge: Standardansicht = dein Rang + Rangsystem direkt im Bild (Titel/Reset darüber per Hochscrollen, Infos darunter)
+  function jumpToRanks(){
+    const v = document.getElementById('view-st-ranks'), tb = document.querySelector('.main > .topbar');
+    const t = v && v.querySelector('.st-rank-hero'), card = t && t.closest('.st-card');
+    if(!card || !tb) return;
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+    const go = () => { const y = window.scrollY + card.getBoundingClientRect().top - document.querySelector('.main > .topbar').getBoundingClientRect().bottom - 14 * z;
+      if(Math.abs(y - window.scrollY) > 2) window.scrollTo(0, Math.max(0, Math.round(y))); };
+    go(); requestAnimationFrame(go);
   }
   function jumpToQueue(){
     const v = document.getElementById('view-st-play'), tb = document.querySelector('.main > .topbar');
@@ -1954,7 +1966,9 @@
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-st-rankinfo]'); if(!b) return;
     e.preventDefault(); state.rankFocus = b.dataset.stRankinfo; showView('st-ranks');
-    setTimeout(() => { const r = document.querySelector(`#view-st-ranks [data-rung="${state.rankFocus}"]`); if(r) r.scrollIntoView({block:'center', behavior:'smooth'}); }, 350);
+    // Standardansicht zeigt die Leiste schon -- nur scrollen, falls der Rang (z. B. auf dem Handy) nicht im Bild ist
+    setTimeout(() => { const r = document.querySelector(`#view-st-ranks [data-rung="${state.rankFocus}"]`); if(!r) return;
+      const b = r.getBoundingClientRect(); if(b.top < 0 || b.bottom > window.innerHeight) r.scrollIntoView({block:'center', behavior:'smooth'}); }, 350);
     setTimeout(() => { state.rankFocus = null; document.querySelectorAll('.st-rung.focus').forEach(x => x.classList.remove('focus')); }, 4000);
   });                 // zum Ausprobieren in der Konsole
   // erster Klick auf der Seite schaltet den Ton frei (Browser erlauben Audio erst nach einer Nutzeraktion)
