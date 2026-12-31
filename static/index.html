@@ -1763,6 +1763,15 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   /* auto-fit: wenige Karten dehnen sich auf die ganze Breite ihres Tages -- keine leeren Lücken rechts */
   .mc-day-cards{display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:22px;}
   .mc-day-cards > .match-card{height:100%;}
+  .mc-flow{flex:1 1 100%; display:flex; flex-direction:column; gap:14px;}
+  .mc-flow-heads, .mc-flow-cards{display:grid; grid-template-columns:repeat(var(--cols), minmax(0, 1fr)); gap:0 22px;}
+  .mc-flow-cards{margin-bottom:12px;}
+  .mc-flow-cards > .match-card{height:100%;}
+  .mc-flow .mc-day-sep{margin:0;}
+  .mc-flow .mc-day-sep span{color:var(--text);}
+  .mc-flow .mc-day-sep.cont span{display:none;}
+  .mc-flow .mc-day-sep::after{background:linear-gradient(90deg, rgba(124,92,255,0.55), rgba(124,92,255,0.12) 70%, transparent);}
+  .mc-flow .mc-day-sep.cont::after{background:linear-gradient(90deg, rgba(124,92,255,0.25), rgba(124,92,255,0.06) 70%, transparent);}
   .mc-phase.cancelled-red{flex-direction:column; align-items:flex-end; gap:1px; padding:6px 12px; border-radius:12px; line-height:1.15;
     color:#ff6b6b; background:rgba(255,93,80,0.12); border:1px solid rgba(255,93,80,0.45);}
   .mc-phase.cancelled-red small{font-size:10.5px; font-weight:600; letter-spacing:0; color:rgba(255,140,130,0.85); white-space:nowrap;}
@@ -6510,17 +6519,40 @@ const UI_CLOCK_SUFFIX = window.SP_LANG === 'en' ? '' : ' Uhr';
         g.items.push(m);
       });
       grid.classList.add('mc-grouped');
-      grid.innerHTML = banner + days.map(g => {
+      days.forEach(g => {
         const rel = g.key === todayKey ? t('Heute') : g.key === tomorrow ? t('Morgen') : '';
         const label = g.d ? g.d.toLocaleDateString(UI_LOCALE, {weekday: 'long', day: '2-digit', month: '2-digit'}) : '';
-        return `<section class="mc-day" style="--n:${Math.min(g.items.length, 4)}">
-          ${label ? `<div class="mc-day-sep"><span>${escapeHtml(rel ? rel + ' · ' + label : label)}</span></div>` : ''}
-          <div class="mc-day-cards">${g.items.map(matchCardHtml).join('')}</div>
-        </section>`;
-      }).join('');
+        g.label = label ? (rel ? rel + ' · ' + label : label) : '';
+      });
+      mcDays = days; mcBanner = banner; mcCols = 0;
+      layoutMatchDays(grid);
+      return;
     }
     bindMatchCards(grid);
   }
+
+  // Runden fließen Zeile für Zeile durch -- keine halb leere Zeile, nur weil ein Tag nicht aufgeht.
+  // Über jeder Zeile steht pro Tag ein Strich genau so breit wie seine Karten in dieser Zeile.
+  let mcDays = null, mcBanner = '', mcCols = 0;
+  function layoutMatchDays(grid){
+    if(!mcDays || !grid.classList.contains('mc-grouped')) return;
+    const gap = 22, w = grid.clientWidth || grid.getBoundingClientRect().width;
+    const cols = Math.max(1, Math.floor((w + gap) / (300 + gap)));
+    if(cols === mcCols && grid.querySelector('.mc-flow')) return;
+    mcCols = cols;
+    const flat = [];
+    mcDays.forEach((g, gi) => g.items.forEach((m, i) => flat.push({m, gi, first: i === 0})));
+    let html = '';
+    for(let r = 0; r < flat.length; r += cols){
+      const row = flat.slice(r, r + cols), segs = [];
+      row.forEach(x => { const l = segs[segs.length - 1]; if(l && l.gi === x.gi) l.n++; else segs.push({gi: x.gi, n: 1, first: x.first}); });
+      html += `<div class="mc-flow-heads">${segs.map(sg => `<div class="mc-day-sep${sg.first ? '' : ' cont'}" style="grid-column:span ${sg.n}"><span>${sg.first ? escapeHtml(mcDays[sg.gi].label) : ''}</span></div>`).join('')}</div>
+        <div class="mc-flow-cards">${row.map(x => matchCardHtml(x.m)).join('')}</div>`;
+    }
+    grid.innerHTML = mcBanner + `<div class="mc-flow" style="--cols:${cols}">${html}</div>`;
+    bindMatchCards(grid);
+  }
+  window.addEventListener('resize', () => { const g = document.getElementById('match-grid'); if(g && g.offsetParent) layoutMatchDays(g); });
 
   // Free Scrims ("Offene Runden"): Turniere stehen im eigenen Reiter "Turniere".
   function visibleOpenMatches(){
@@ -9445,6 +9477,7 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
     window.scrollTo({top:0, behavior:'instant'});
     if(name === 'matches' || name === 'tournaments') lastListView = name;
     if(name === 'matchdetail') document.querySelectorAll(`.nav-item[data-view="${lastListView}"]`).forEach(el => el.classList.add('active'));
+    if(name === 'matches'){ const g = document.getElementById('match-grid'); if(g){ mcCols = -1; layoutMatchDays(g); } }
     if(name === 'tournaments') loadTournaments();
     if(name === 'spclient'){ loadClientDevices(); loadClientAvailability(); }
     if(name === 'redeem') loadGuthabenPlans();
