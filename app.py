@@ -8427,8 +8427,10 @@ def api_match_detail_player(round_id):
         if user_id:
             my_leaderboard_entry = next((e for e in leaderboard if e["userId"] == user_id), None)
 
-    unranked = unranked_lobby_teams(conn, row, leaderboard) if row["tournament_id"] else []
     real_places = uses_ingame_places(conn, row)
+    # Wer laut Replay in der Lobby war, aber nicht über ScrimPass angemeldet ist: im Turnier eingeklappt,
+    # in Gratisrunden als graue Zeile auf seinem echten Platz (keine Lücken im Leaderboard, kein Preis)
+    unranked = unranked_lobby_teams(conn, row, leaderboard) if (row["tournament_id"] or real_places) else []
     excluded = excluded_places(conn, row) if real_places else []
     dq_list = dq_places(conn, row) if real_places else []
     conn.close()

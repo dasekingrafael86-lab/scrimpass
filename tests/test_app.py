@@ -9217,6 +9217,23 @@ def test_match_detail_lists_unranked_lobby_teams_once_the_list_is_complete(app_m
     assert un == [{"place": 3, "names": ["n90", "n91"], "kills": 0, "reason": "unregistered"}]
 
 
+def test_free_round_lists_unregistered_lobby_players_for_grey_rows(app_module, client):
+    # Gratisrunde (kein Turnier): wer im Replay steht, aber nicht angemeldet ist, kommt mit seinem Platz mit
+    rid, _ = _duo_lobby(app_module, _THREE_DUOS)
+    app_module.ADMIN_USER_IDS.add("admin_test_user")
+    players = [{"id": _ep(n), "name": f"n{n}", "team": tm, "place": pl}
+               for n, tm, pl in ((1, 1, 1), (2, 1, 1), (3, 2, 2), (4, 2, 2), (90, 9, 3), (91, 9, 3))]
+    parsed = {"ownPlacement": None, "totalPlayers": None, "lobbyPlayers": players,
+              "eliminations": [_ev(90, 3, 50), _ev(91, 3, 60), _ev(3, 1, 300), _ev(4, 2, 310)]}
+    c = app_module.get_db()
+    app_module.apply_replay_placements(c, rid, "admin_test_user", parsed)
+    c.close()
+    login_as(client, "a")
+    d = client.get(f"/api/matches/{rid}").get_json()
+    assert d["realPlaces"] is True
+    assert d["unranked"] == [{"place": 3, "names": ["n90", "n91"], "kills": 0, "reason": "unregistered"}]
+
+
 def test_console_mate_with_psn_name_is_matched_to_the_epic_name_in_the_replay(app_module, client):
     rid, _ = _duo_lobby(app_module, _THREE_DUOS)
     conn = sqlite3.connect(app_module.DB_PATH)

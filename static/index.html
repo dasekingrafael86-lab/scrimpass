@@ -973,6 +973,9 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   #md-totop.show{opacity:1; pointer-events:auto; transform:none;}
   #md-totop:hover{filter:brightness(1.1);}
   @media (max-width: 600px){ #md-totop{right:14px; bottom:14px; padding:12px 16px; font-size:14px;} }
+  .qx-row.outsider .qx-name b{color:var(--text-dim); font-weight:600;}
+  .qx-row.outsider .qx-name small{color:var(--text-faint);}
+  .qx-row.outsider .qx-place{color:var(--text-faint);}
   .lb-unranked{margin:14px 8px 4px; border:1px dashed var(--border-strong); border-radius:12px; padding:4px 8px 8px;}
   .lb-unranked summary{cursor:pointer; padding:10px 6px; font-size:13px; font-weight:700; color:var(--text-dim);}
   .lb-unranked-hint{font-size:12px; color:var(--text-faint); padding:0 6px 8px;}
@@ -1046,6 +1049,8 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   .lb-missing-link{border:0; background:none; padding:0; font:inherit; font-weight:700; color:#b9a6ff; cursor:pointer;}
   .lb-missing-link:hover{text-decoration:underline;}
   .qx-row.open{opacity:.6; border-style:dashed; cursor:default;}
+  .qx-row.open.outsider{border-style:solid; border-color:rgba(255,255,255,.06); background:rgba(255,255,255,.015); box-shadow:none; opacity:.7;}
+  .qx-row.open.outsider .qx-kills b{color:var(--text-dim);}
   .qx-row.open small{display:block; font-size:11px; color:var(--text-dim); font-weight:500;}
   .lb-noplace-div{display:flex; align-items:center; gap:10px; margin:14px 2px 8px; font-size:11.5px; font-weight:800;
     letter-spacing:.04em; text-transform:uppercase; color:var(--text-dim);}
@@ -7288,13 +7293,15 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
       : t('Noch nicht zugeordnet – Platzierung folgt mit weiteren Replays');
   }
   // Nach dem offiziellen Ende: Plätze ohne nachgewiesenen (angemeldeten) Spieler als "❔" zeigen
-  function withOpenPlaces(rows, excluded, dq, total){
+  // outsiders: Spieler aus dem Replay, die nicht über ScrimPass angemeldet waren -> graue Zeile auf ihrem Platz
+  function withOpenPlaces(rows, excluded, dq, total, outsiders, solo){
     const placed = rows.filter(r => r.place != null);
     const ex = new Set(excluded || []);
     const dqs = new Map((dq || []).map(x => [x.place, x.reason]));
-    if(!placed.length && !ex.size && !dqs.size && !total) return rows;
+    const outs = new Map((outsiders || []).map(x => [x.place, x]));
+    if(!placed.length && !ex.size && !dqs.size && !total && !outs.size) return rows;
     const have = new Set(placed.map(r => r.place));
-    const max = Math.max(0, total || 0, ...placed.map(r => r.place), ...ex, ...dqs.keys());
+    const max = Math.max(0, total || 0, ...placed.map(r => r.place), ...ex, ...dqs.keys(), ...outs.keys());
     const out = [];
     let skip = 0;
     for(let p = 1; p <= max; p++){
@@ -7304,12 +7311,21 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         skip = here.length - 1;       // Gleichstand (z. B. zwei Sieger im Storm Split): die nächsten Plätze gibt es nicht
       } else if(skip > 0){
         skip--;
+      } else if(!have.has(p) && !dqs.has(p) && !ex.has(p) && outs.has(p)){
+        const o = outs.get(p), names = solo ? o.names : [o.names.join(' & ')];
+        names.forEach(n => out.push({key: 'out' + p + n, place: p, open: true, outsider: true, outName: n, outKills: solo && o.names.length > 1 ? null : o.kills,
+                                     outReason: o.reason, entries: [], name: ''}));
+        skip = names.length - 1;      // zwei Sieger (Storm Split) unter den Nicht-Angemeldeten: Platz 2 gibt es nicht
       } else if(!have.has(p)) out.push({key: 'open' + p, place: p, open: true, excluded: ex.has(p), dqReason: dqs.get(p) || null, entries: [], name: ''});
     }
     return out.concat(rows.filter(r => r.place == null));
   }
   function boardRowsHtml(rows, isTeam, ctx){
     return rows.map((r, i) => {
+      if(r.outsider) return `<div class="qx-row open outsider" title="${t('War im Spiel, aber nicht über ScrimPass für diese Runde angemeldet – deshalb kein Preis.')}">
+          <span class="qx-place">${r.place}</span>
+          <span class="qx-name"><b>${escapeHtml(r.outName)}</b><small>${r.outReason === 'excluded' ? t('Angemeldet, aber nicht zugeordnet · kein Preis') : t('Nicht über ScrimPass angemeldet · kein Preis')}</small></span>
+          ${r.outKills != null ? `<span class="qx-kills"><b>${r.outKills}</b>${r.outKills === 1 ? t('Kill') : t('Kills')}</span>` : ''}</div>`;
       if(r.open) return `<div class="qx-row open"><span class="qx-place">${r.place}</span><span class="qx-name"><b>${r.dqReason ? '❌ ' + t('Runde ungültig') + `</b> <small style="color:#ff8a80;">${escapeHtml(t(r.dqReason))}</small><b>` : r.excluded ? '❌ ' + t('Spieler wurde aussortiert') : '❔ ' + t('Position noch offen')}</b></span></div>`;
       const badge = boardRowBadge(r);
       // Angemeldete ohne Platzierung: eigener Abschnitt unter einer Trennlinie
@@ -8183,9 +8199,9 @@ ${m.phase === 'live' ? `<div class="mc-phase live"><span class="dot"></span>Live
         const total = m.replayComplete && m.replayTotalPlayers ? m.replayTotalPlayers
           : Math.max(m.replayTotalPlayers || 0, m.playerCount || 0, m.unlimited ? 0 : (m.maxPlayers || 0));
         boardRows = withOpenPlaces(boardRows.filter(r => r.place != null || m.status === 'completed'), data && data.excludedPlaces,
-                                   data && data.dqPlaces, total);
+                                   data && data.dqPlaces, total, data && data.unranked, (m.teamSize || 1) === 1);
       } else if(data && data.realPlaces && m.status === 'completed')
-        boardRows = withOpenPlaces(boardRows, data.excludedPlaces, data.dqPlaces);
+        boardRows = withOpenPlaces(boardRows, data.excludedPlaces, data.dqPlaces, 0, !m.tournament && data.unranked, (m.teamSize || 1) === 1);
       mountBoard(lbWrap, boardRows, (m.teamSize || 1) > 1,
                  {gameLabel: m.tournament ? t('Spiel {n}', {n: m.tournament.gameNo}) : (m.title || ''), key: 'm' + m.id,
                   noPlaceLabel: noPlaceLabel(m)});

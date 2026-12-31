@@ -2010,7 +2010,10 @@ window.SP_I18N_EN = {
 "In Steam: <b>Spiele → „Steam-Guthaben-Code einlösen …“</b>": "In Steam: <b>Games → \"Redeem a Steam Wallet Code…\"</b>",
 "Auf Amazon.de: Konto → <b>„Geschenkgutschein einlösen“</b>.": "On Amazon.de: Account → <b>\"Redeem a gift card\"</b>.",
 "Play Store öffnen → Profilbild → Zahlungen &amp; Abos → <b>„Geschenkcode einlösen“</b>.": "Open the Play Store → profile picture → Payments &amp; subscriptions → <b>\"Redeem gift code\"</b>.",
-"App Store öffnen → Profilbild → <b>„Geschenkkarte oder Code einlösen“</b>.": "Open the App Store → profile picture → <b>\"Redeem Gift Card or Code\"</b>."
+"App Store öffnen → Profilbild → <b>„Geschenkkarte oder Code einlösen“</b>.": "Open the App Store → profile picture → <b>\"Redeem Gift Card or Code\"</b>.",
+"War im Spiel, aber nicht über ScrimPass für diese Runde angemeldet – deshalb kein Preis.": "Was in the game but not signed up for this round on ScrimPass – so no prize.",
+"Nicht über ScrimPass angemeldet · kein Preis": "Not signed up on ScrimPass · no prize",
+"Angemeldet, aber nicht zugeordnet · kein Preis": "Signed up, but not matched · no prize"
 };
 // Texte mit eingesetzten Namen o. Ä. – Muster: [RegExp, Ersatz].
 // Ersatz kann ein String ($1, $2 ...) oder eine Funktion sein; T(x) übersetzt
