@@ -1452,7 +1452,7 @@ def round_slot_counts(conn, round_row):
 
 # Beendete Turniere bleiben so lange in der Turnier-Übersicht stehen.
 TOURNAMENT_LIST_KEEP = timedelta(days=10)
-# Beendete Finals (z. B. Let's Max) bleiben länger im Turniere-Tab stehen -- die Quali-Tage nicht.
+# Beendete Finals (z. B. Let's Max) bleiben länger im Turniere-Tab stehen -- ihre Quali-Tage genauso lange wie das Finale.
 TOURNAMENT_FINAL_LIST_KEEP = timedelta(days=90)
 # Beendete Runden/Turniere bleiben so lange in "Offene Runden" stehen.
 OPEN_LIST_KEEP_FINISHED = timedelta(hours=24)
@@ -7929,12 +7929,25 @@ def api_matches():
         # beendete noch TOURNAMENT_LIST_KEEP lang -- so sieht man in einer Serie auch
         # die schon gespielten Qualifier-Tage.
         rows = []
+        final_end = {}                                   # Finale -> Ende (für die Quali-Tage seiner Serie)
+
+        def final_ended(fid):
+            if fid not in final_end:
+                fr = conn.execute("SELECT * FROM scrim_rounds WHERE tournament_id = ? AND COALESCE(game_no, 1) = 1 "
+                                  "ORDER BY starts_at LIMIT 1", (fid,)).fetchone()
+                final_end[fid] = round_phase(conn, fr, now) if fr else (None, None)
+            return final_end[fid]
         for row in conn.execute(
                 "SELECT * FROM scrim_rounds WHERE COALESCE(game_no, 1) = 1 AND tournament_id IS NOT NULL "
                 "ORDER BY starts_at ASC").fetchall():
             phase, ended = round_phase(conn, row, now)
-            trow = conn.execute("SELECT format FROM tournaments WHERE id = ?", (row["tournament_id"],)).fetchone()
+            trow = conn.execute("SELECT format, final_id FROM tournaments WHERE id = ?", (row["tournament_id"],)).fetchone()
             keep = TOURNAMENT_FINAL_LIST_KEEP if trow and trow["format"] == "final" else TOURNAMENT_LIST_KEEP
+            if phase == "finished" and trow and trow["format"] == "qualifier" and trow["final_id"]:
+                # Quali-Tag einer Serie: bleibt stehen, solange ihr Finale in der Liste steht
+                f_phase, f_ended = final_ended(trow["final_id"])
+                if f_phase and f_phase != "cancelled" and (f_phase != "finished" or (f_ended and now - f_ended <= TOURNAMENT_FINAL_LIST_KEEP)):
+                    ended, keep = now, TOURNAMENT_FINAL_LIST_KEEP
             if phase == "cancelled" or (phase == "finished" and (not ended or now - ended > keep)):
                 continue
             phases[row["id"]], ended_at[row["id"]] = phase, ended

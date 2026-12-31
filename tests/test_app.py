@@ -10377,9 +10377,9 @@ def test_bank_payout_done_popup_shows_iban_end_after_approval(app_module, client
     assert "überwiesen" in n["title"] and "Werktagen" in n["body"]
 
 
-def test_finished_final_stays_listed_but_old_qualifier_days_drop_out(app_module, client):
-    """Let's Max: nach dem Turnier bleibt das Finale (mit seinen Spieltagen) im Turniere-Tab,
-    beendete Quali-Tage fallen nach TOURNAMENT_LIST_KEEP heraus."""
+def test_finished_final_stays_listed_with_its_qualifier_days(app_module, client):
+    """Let's Max: nach dem Turnier bleibt das Finale im Turniere-Tab -- und mit ihm die Quali-Tage der Serie
+    (Rafael 2026-12-31: beim Klick aufs Turnier sollen auch die Qualifier zu sehen sein)."""
     ft, days = _series(app_module, client)
     old = (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%d %H:%M:%S")
     with app_module.get_db() as conn:
@@ -10388,7 +10388,13 @@ def test_finished_final_stays_listed_but_old_qualifier_days_drop_out(app_module,
         conn.commit()
     matches = client.get("/api/matches?status=tournaments").get_json()["matches"]
     formats = [m["tournament"]["format"] for m in matches]
-    assert formats == ["final"]
+    assert formats.count("final") == 1 and formats.count("qualifier") == len(days) >= 1
+    # Ist das Finale selbst aus der Liste gefallen, gehen auch seine Quali-Tage
+    very_old = (datetime.now(timezone.utc) - timedelta(days=120)).strftime("%Y-%m-%d %H:%M:%S")
+    with app_module.get_db() as conn:
+        conn.execute("UPDATE scrim_rounds SET completed_at = ?, starts_at = ? WHERE tournament_id IS NOT NULL", (very_old, very_old))
+        conn.commit()
+    assert client.get("/api/matches?status=tournaments").get_json()["matches"] == []
 
 
 def test_shared_place_split_zone_shares_prize_rounded_up(app_module, client):
