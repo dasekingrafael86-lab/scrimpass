@@ -1739,3 +1739,11 @@ span.st-bk-live{cursor:default;}
   .st-rung-rew b{font-size:12px;}
   .st-rung-rew small{font-size:8.5px; letter-spacing:.02em; white-space:nowrap;}
 }
+/* Saison vor dem Start */
+.st-blk.next{border-color:var(--st-gold-line, rgba(245,196,81,.4)); box-shadow:0 0 0 1px var(--st-gold-line, rgba(245,196,81,.4)) inset;}
+.st-soon-cats{display:flex; flex-direction:column; gap:12px;}
+.st-soon-cats > div{display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--border);}
+.st-soon-cats > div:first-child{border-top:0; padding-top:0;}
+.st-soon-cats b{display:block; font-size:14px;}
+.st-soon-cats small{display:block; font-size:12.5px; color:var(--text-faint); margin-top:2px;}
+.st-soon-cats em{font-style:normal; font-weight:800; color:var(--st-gold, #f5c451); font-size:15px;}

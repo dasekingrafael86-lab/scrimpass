@@ -539,10 +539,39 @@
   R['st-match'] = () => state.match ? roomHTML(state.match) : `
     ${ph('Mein Match', '')}
     <div class="st-active none"><span class="st-ic lg">${I.swords}</span><div><b>Du spielst gerade kein Match</b><small>Sobald ein Gegner gefunden ist, läuft hier dein Match – mit Epic-Namen, Chat und Ergebnis-Meldung.</small></div><button class="st-btn" data-go="st-play">${I.search}Match finden</button></div>`;
+  // Vor dem Saisonstart: Termin, Countdown, die 4 Wochen, die drei Ranglisten -- und was man jetzt schon tun kann (Rang aufsteigen)
+  function seasonSoon(S){
+    if(!S.weeks || !S.weeks.length) return `${ph('🏆 Saison', L('Die Saison startet bald – jede Woche 50 € in drei Kategorien.', 'The season starts soon – €50 every week in three categories.'))}`;
+    const d = x => { const [y, m, dd] = x.split('-'); return `${+dd}.${+m}.`; };
+    const start = new Date(utc(S.startsAt)), pot = S.weeks[0].pot, total = S.weeks.reduce((a, w) => a + w.pot, 0);
+    const startTxt = start.toLocaleDateString(EN ? 'en-GB' : 'de-DE', {weekday:'long', day:'numeric', month:'long'});
+    const min = S.criteria ? S.criteria.minRank : 'Bronze', minR = RANKS.find(r => r.k === min) || RANKS[1];
+    const okRank = RANKS.findIndex(r => r.k === state.rank) >= RANKS.findIndex(r => r.k === min), left = Math.max(0, minR.min - (state.rankWins || 0));
+    return `
+    ${ph(`${/Winter/.test(S.season || '') ? '🎄' : '🏆'} ${total} € Preisgeld`, L(`Die ${S.season || 'Saison'} startet am ${startTxt} – 4 Wochen, jede Woche ${pot} € in drei Ranglisten.`, `The ${S.season || 'season'} starts on ${startTxt} – 4 weeks, €${pot} every week in three leaderboards.`),
+      `<div><div class="st-label" style="margin-bottom:8px">${L('Start in', 'Starts in')}</div>${countdown()}</div>`, `${S.season || 'Winter-Saison'} · ${d(S.weeks[0].from)} – ${d(S.weeks[S.weeks.length - 1].to)}`)}
+    <div class="st-blocks w4">${S.weeks.map((b, i) => `<div class="st-blk ${i === 0 ? 'next' : ''}"><div class="t">${L('WOCHE', 'WEEK')} ${i + 1}${i === 0 ? ' · ' + L('START', 'START') : ''}</div><b>${b.pot} €</b><small>${d(b.from)}–${d(b.to)}${b.tag ? ' · ' + b.tag : ''}</small></div>`).join('')}</div>
+    <div class="st-grid c21">
+      <div class="st-card st-soon">
+        <div class="st-h2"><h2>${L('Bis zum Start: Rang aufsteigen', 'Until the start: rank up')}</h2></div>
+        <p class="st-dim" style="margin:0 0 14px; font-size:13.5px">${L('Um Preisgeld zu gewinnen, brauchst du mindestens Rang', 'To win prize money you need at least rank')} <b style="color:${minR.c}">${min}</b> (${L(`ab ${minR.min} Siegen`, `from ${minR.min} wins`)}) <button type="button" class="st-crit-info" data-st-rankinfo="${min}" title="${L('Zu den Rängen', 'Go to ranks')}">${I.info}</button>. ${L('Jeder Sieg zählt schon jetzt.', 'Every win already counts now.')}</p>
+        <div class="st-crit">
+          <div class="${okRank ? 'ok' : ''}"><span class="ck">${okRank ? I.check : I.clock}</span><span class="t"><b>${L(`Rang ${min}`, `Rank ${min}`)}</b>${okRank ? '' : `<span class="st-bar sm gold"><i style="width:${Math.min(100, (state.rankWins || 0) / minR.min * 100)}%"></i></span>`}</span><span class="v">${okRank ? state.rank : L(`noch ${left} ${left === 1 ? 'Sieg' : 'Siege'}`, `${left} more ${left === 1 ? 'win' : 'wins'}`)}</span></div>
+          <div class="${state.epicOk ? 'ok' : ''}"><span class="ck">${state.epicOk ? I.check : I.clock}</span><span class="t"><b>${L('Epic-Konto verknüpft', 'Epic account linked')}</b></span><span class="v">${state.epicOk ? esc(state.epicName) : L('fehlt', 'missing')}</span></div>
+          <div><span class="ck">${I.clock}</span><span class="t"><b>${L(`Ab dem Start: ${S.criteria ? S.criteria.minMatches : 20} Matches pro Woche gegen ${S.criteria ? S.criteria.minOpponents : 8} verschiedene Gegner`, `From the start: ${S.criteria ? S.criteria.minMatches : 20} matches a week vs ${S.criteria ? S.criteria.minOpponents : 8} different opponents`)}</b></span><span class="v">${L('ab', 'from')} ${d(S.weeks[0].from)}</span></div>
+        </div>
+        <button class="st-btn block" data-go="st-play" style="margin-top:16px">${I.search}${L('Match finden & aufsteigen', 'Find a match & rank up')}</button>
+      </div>
+      <div class="st-card">
+        <div class="st-h2"><h2>${L('Drei Ranglisten pro Woche', 'Three leaderboards a week')}</h2></div>
+        <div class="st-soon-cats">${Object.values(CATS).map(x => `<div><span class="st-ic ${x.ic === 'trophy' ? 'gold' : ''}">${I[x.ic]}</span><div><b>${x.n}</b><small>${x.desc}</small></div><em>${x.pot} €</em></div>`).join('')}</div>
+      </div>
+    </div>`;
+  }
   R['st-season'] = () => {
     const S = state.season;
     if(!S) return `${ph('🏆 Saison', L('Ranglisten werden geladen …', 'Loading leaderboards …'))}`;
-    if(S.current == null) return `${ph('🏆 Saison', L('Die Saison startet bald – jede Woche 50 € in drei Kategorien.', 'The season starts soon – €50 every week in three categories.'))}`;
+    if(S.current == null) return seasonSoon(S);
     const cur = CATS[state.board] ? state.board : 'wins', c = CATS[cur], wk = S.current + 1;
     const rows = (S.boards[cur] || []);
     const placed = rows.filter(r => !r.missing && !r.prizeElsewhere), out = rows.filter(r => r.missing || r.prizeElsewhere);
@@ -1218,7 +1247,9 @@
       </div>
       <div class="banner gold home-tourney-banner st-home-banner" role="button" tabindex="0" data-go="st-season">
         <div class="banner-icon">🏆</div>
-        <div class="banner-text"><div class="banner-title gold-text">${seasonName()} · Woche ${seasonWeek()} läuft</div><div class="banner-sub">Jede Woche 50 € in drei Ranglisten${seasonEnd() ? ' · bis ' + seasonEnd() : ''}</div></div>
+        <div class="banner-text">${state.season && state.season.current == null && state.season.weeks && state.season.weeks.length
+          ? `<div class="banner-title gold-text">${seasonName()} · ${L('Start am', 'starts')} ${(([y, m, d]) => `${+d}.${+m}.`)(state.season.weeks[0].from.split('-'))}</div><div class="banner-sub">${L('4 Wochen je 50 € · jetzt schon Rang aufsteigen', '4 weeks of €50 each · rank up now')}</div>`
+          : `<div class="banner-title gold-text">${seasonName()} · Woche ${seasonWeek()} läuft</div><div class="banner-sub">Jede Woche 50 € in drei Ranglisten${seasonEnd() ? ' · bis ' + seasonEnd() : ''}</div>`}</div>
         <div class="banner-price gold-text">200 €</div>
       </div>
 
@@ -1293,6 +1324,7 @@
     state.season = j;
     if(j.prizes) Object.keys(j.prizes).forEach(k => { if(CATS[k]){ CATS[k].prize = j.prizes[k]; CATS[k].pot = j.prizes[k].reduce((a, b) => a + b, 0); } });
     if(j.endsAt) SEASON_END = utc(j.endsAt);
+    else if(j.startsAt && j.current == null) SEASON_END = utc(j.startsAt);       // vor dem Start: Countdown bis Woche 1
   }
   async function loadTasks(){ const j = await fetch('/api/st/tasks').then(r => r.ok ? r.json() : null).catch(() => null); if(j) applyTasks(j); }
   async function loadHistory(){

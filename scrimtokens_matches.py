@@ -53,6 +53,9 @@ REASONS = {"noshow": "Gegner ist nicht erschienen", "false": "Gegner meldet ein 
 # Saison: beginnt an dem Tag, an dem Scrim Tokens online geht (beim ersten Start gespeichert, oder ST_SEASON_START),
 # jede Woche ist ein 7-Tage-Zyklus mit 50 € in drei Kategorien, eine Saison = 4 Wochen, danach startet die nächste.
 SEASON_WEEKS = 4
+# Rafael (2026-12-31): die erste Saison-Woche mit 50 € beginnt erst am Freitag, 8.1.2027 -- bis dahin können alle schon
+# Ränge aufsteigen. Die erste Rang-Runde läuft deshalb ab dem Online-Gang (rank_start) bis zum Reset nach 8 Saison-Wochen.
+SEASON_MOVE_FROM, SEASON_MOVE_TO = "2026-12-30", "2027-01-08"    # Online-Gang 30.12. -> erste Saison-Woche ab 8.1.
 # Rang-Reset: alle 8 Wochen (56 Tage, am nächsten an 60 Tagen bei 7-Tage-Zyklen) – immer genau zum Ende jeder zweiten Saison.
 # Gezählt werden die Siege seit dem letzten Reset. Für jeden erreichten Rang gibt es einmal pro Rang-Runde Tokens.
 RANK_PERIOD_WEEKS = 8
@@ -104,6 +107,19 @@ def rank_index(name):
 
 def round2(v):
     return round(v + 1e-9, 2)
+
+
+def move_season(conn):
+    """Rang-Runde 1 beginnt am Online-Gang; einmalig wird der Saisonstart vom Online-Gang (SEASON_MOVE_FROM)
+    auf SEASON_MOVE_TO verschoben -- andere Startdaten bleiben unberührt. Committet nicht."""
+    conn.execute("INSERT OR IGNORE INTO st_config (key, value) SELECT 'rank_start', value FROM st_config WHERE key = 'season_start'")
+    flag = f"season_moved:{SEASON_MOVE_TO}"
+    if conn.execute("SELECT 1 FROM st_config WHERE key = ?", (flag,)).fetchone():
+        return
+    cur = conn.execute("SELECT value FROM st_config WHERE key = 'season_start'").fetchone()
+    if cur and cur[0] == SEASON_MOVE_FROM:
+        conn.execute("UPDATE st_config SET value = ? WHERE key = 'season_start'", (SEASON_MOVE_TO,))
+    conn.execute("INSERT INTO st_config (key, value) VALUES (?, ?)", (flag, datetime.now(BERLIN).strftime("%Y-%m-%d")))
 
 
 def init(app, A, stb):
@@ -224,8 +240,20 @@ def init(app, A, stb):
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} INTEGER")
     # Starttag der ersten Saison = Tag des ersten Starts (also der Online-Gang), außer ST_SEASON_START ist gesetzt
     conn.execute("INSERT OR IGNORE INTO st_config (key, value) VALUES ('season_start', ?)", (datetime.now(BERLIN).strftime("%Y-%m-%d"),))
+    move_season(conn)
     conn.commit()
     conn.close()
+
+    def rank_start_date():
+        """Beginn der ersten Rang-Runde (Online-Gang). Nie später als der Saisonstart."""
+        v = A.os.environ.get("ST_RANK_START")
+        if not v:
+            c = A.get_db()
+            r = c.execute("SELECT value FROM st_config WHERE key = 'rank_start'").fetchone()
+            c.close()
+            v = r["value"] if r else None
+        s0 = season_start_date()
+        return min(datetime.strptime(v, "%Y-%m-%d"), s0) if v else s0
 
     def season_start_date():
         v = A.os.environ.get("ST_SEASON_START")
@@ -306,7 +334,10 @@ def init(app, A, stb):
         """(Start, Ende, Nummer) der laufenden Rang-Runde – 8 Wochen ab dem Saisonstart, danach Reset."""
         w = current_week(now)
         k = 0 if w is None else w // RANK_PERIOD_WEEKS
-        return week_bounds(k * RANK_PERIOD_WEEKS)[0], week_bounds(k * RANK_PERIOD_WEEKS + RANK_PERIOD_WEEKS)[0], k
+        start = week_bounds(k * RANK_PERIOD_WEEKS)[0]
+        if k == 0:                                     # erste Rang-Runde: schon ab dem Online-Gang, nicht erst ab Saisonstart
+            start = rank_start_date().replace(tzinfo=BERLIN).astimezone(timezone.utc).replace(tzinfo=None)
+        return start, week_bounds(k * RANK_PERIOD_WEEKS + RANK_PERIOD_WEEKS)[0], k
 
     def active_match_id(conn, user_id):
         r = conn.execute("""SELECT m.id FROM st_match_players p JOIN st_matches m ON m.id = p.match_id
@@ -1828,8 +1859,12 @@ def init(app, A, stb):
         with with_db() as conn:
             now = now_utc()
             i = current_week(now)
-            if i is None:
-                return jsonify({"weeks": [], "current": None, "startsAt": ts(week_bounds(0)[0])})
+            if i is None:                              # Saison startet noch: Vorschau mit Wochen, Preisen und Bedingungen
+                pot = sum(sum(v) for v in PRIZES.values())
+                weeks = [{"from": week_day(k).strftime("%Y-%m-%d"), "to": (week_day(k) + timedelta(days=6)).strftime("%Y-%m-%d"),
+                          "tag": "Finale" if k == SEASON_WEEKS - 1 else None, "pot": pot} for k in range(SEASON_WEEKS)]
+                return jsonify({"weeks": weeks, "current": None, "startsAt": ts(week_bounds(0)[0]), "season": SEASON_NAMES[week_day(0).month - 1],
+                                "prizes": PRIZES, "criteria": {"minMatches": CRIT_MIN_MATCHES, "minOpponents": CRIT_MIN_OPPONENTS, "minRank": CRIT_MIN_RANK}})
             out, alloc = boards(conn, i)
             _, end = week_bounds(i)
 

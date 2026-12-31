@@ -670,3 +670,34 @@ def test_referral_ladder_three_friends_extra_token(mm):
     rows = _sql(mm, "SELECT amount, ref FROM st_ledger WHERE user_id = 'u1' AND reason = 'referral' ORDER BY id")
     assert [r["amount"] for r in rows] == [0.5, 0.5, 0.5, 1.0] and rows[-1]["ref"] == "ladder3"
     assert _as(mm, "u1").get("/api/st/state").get_json()["me"]["referrals"] == 3
+
+
+def test_season_moved_to_friday_and_first_rank_round_starts_at_launch(st, client, monkeypatch):
+    import sqlite3 as _s
+    import scrimtokens_matches as stm
+    from datetime import datetime
+    monkeypatch.delenv("ST_SEASON_START", raising=False)
+    # Live-Stand: Online-Gang am 30.12. -> erste Saison-Woche erst ab Freitag 8.1.
+    c = _s.connect(st.DB_PATH)
+    c.execute("UPDATE st_config SET value = '2026-12-30' WHERE key = 'season_start'")
+    c.execute("DELETE FROM st_config WHERE key = 'rank_start' OR key LIKE 'season_moved:%'")
+    stm.move_season(c); stm.move_season(c)                      # zweimal: bleibt beim ersten Ergebnis
+    c.commit()
+    vals = dict(c.execute("SELECT key, value FROM st_config WHERE key IN ('season_start', 'rank_start')").fetchall())
+    c.close()
+    assert vals == {"season_start": "2027-01-08", "rank_start": "2026-12-30"}
+    s = client.get("/api/st/season").get_json()
+    if datetime.now() < datetime(2027, 1, 8):
+        assert s["current"] is None and s["startsAt"].startswith("2027-01-07 23:00")
+        assert len(s["weeks"]) == 4 and s["weeks"][0]["from"] == "2027-01-08" and s["weeks"][3]["to"] == "2027-02-04"
+        assert s["criteria"]["minRank"] == "Bronze"
+    r = client.get("/api/st/ranks").get_json()
+    assert r["period"]["start"].startswith("2026-12-29 23:00")     # Rang-Runde 1 ab dem Online-Gang (Berlin 0 Uhr)
+    assert r["period"]["end"].startswith("2027-03-04 23:00")       # Reset nach 8 Saison-Wochen: Fr 5.3.
+    # ein anderes Startdatum wird nicht angefasst
+    c = _s.connect(st.DB_PATH)
+    c.execute("UPDATE st_config SET value = '2027-02-01' WHERE key = 'season_start'")
+    c.execute("DELETE FROM st_config WHERE key LIKE 'season_moved:%'")
+    stm.move_season(c); c.commit()
+    assert c.execute("SELECT value FROM st_config WHERE key = 'season_start'").fetchone()[0] == "2027-02-01"
+    c.close()
