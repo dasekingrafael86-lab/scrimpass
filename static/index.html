@@ -730,6 +730,8 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
   }
 
   /* "Über ScrimPass" (Produktbeschreibung + Betreiber, u. a. für Epics Markenprüfung) */
+  .section-title.about-title{margin-top:72px;}
+  @media (max-width:700px){ .section-title.about-title{margin-top:48px;} }
   .about-box{
     position:relative; width:100%; max-width:860px; margin:0 auto 40px; text-align:left;
     background:var(--bg-elev); border:1px solid var(--border); border-radius:var(--radius);
@@ -4146,7 +4148,7 @@ window.addEventListener('load', () => window.scrollTo(0, 0));
           </div>
         </div>
 
-        <h3 class="section-title display" id="about">Über ScrimPass</h3>
+        <h3 class="section-title display about-title" id="about">Über ScrimPass</h3>
         <p class="section-sub">Die Scrim-Plattform für Fortnite-Spieler.</p>
         <div class="about-box">
           <p>ScrimPass ist eine Plattform für Fortnite-Scrims. Scrims sind Übungsturniere: Du spielst organisierte Runden gegen andere Spieler und trainierst unter Turnierbedingungen.</p>
