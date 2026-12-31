@@ -53,6 +53,11 @@ REASONS = {"noshow": "Gegner ist nicht erschienen", "false": "Gegner meldet ein 
 # Saison: beginnt an dem Tag, an dem Scrim Tokens online geht (beim ersten Start gespeichert, oder ST_SEASON_START),
 # jede Woche ist ein 7-Tage-Zyklus mit 50 € in drei Kategorien, eine Saison = 4 Wochen, danach startet die nächste.
 SEASON_WEEKS = 4
+# Rafael (2026-12-31): Map-Update -- Scrim Tokens (Suche + Turniere) erst ab Samstag 2.1.2027 15:00 Berlin spielbar.
+# Admins dürfen vorher testen. Override: ST_LAUNCH_AT ("YYYY-MM-DD HH:MM:SS" UTC, leer/"0" = sofort).
+LAUNCH_AT_DEFAULT = "2027-01-02 14:00:00"
+# Das Let's Max Turnier (live id 1, war 31.12. 12:00 UTC) einmalig auf Sa 2.1. 18:00 Berlin verschieben.
+TOUR_MOVE = (1, "2026-12-31 12:00:00", "2027-01-02 17:00:00")
 # Rafael (2026-12-31): die erste Saison-Woche mit 50 € beginnt erst am Freitag, 8.1.2027 -- bis dahin können alle schon
 # Ränge aufsteigen. Die erste Rang-Runde läuft deshalb ab dem Online-Gang (rank_start) bis zum Reset nach 8 Saison-Wochen.
 SEASON_MOVE_FROM, SEASON_MOVE_TO = "2026-12-30", "2027-01-08"    # Online-Gang 30.12. -> erste Saison-Woche ab 8.1.
@@ -774,6 +779,20 @@ def init(app, A, stb):
         return (str(int(v)) if v == int(v) else f"{v:.2f}".replace(".", ","))
 
     def tour_tick(conn, now):
+        # Einmalig: Let's Max Turnier verschieben (nur wenn es noch genau so dasteht) und alle Angemeldeten benachrichtigen
+        tid, old, new = TOUR_MOVE
+        if not conn.execute("SELECT 1 FROM st_config WHERE key = ?", (f"tour_moved:{tid}:{new}",)).fetchone():
+            conn.execute("INSERT INTO st_config (key, value) VALUES (?, ?)", (f"tour_moved:{tid}:{new}", ts(now)))
+            t0 = conn.execute("SELECT * FROM st_tournaments WHERE id = ? AND status = 'signup' AND starts_at = ?", (tid, old)).fetchone()
+            if t0:
+                conn.execute("UPDATE st_tournaments SET starts_at = ?, drawn_at = NULL WHERE id = ?", (new, tid))
+                conn.execute("UPDATE st_tour_entries SET checked_in_at = NULL, seed = NULL WHERE tournament_id = ? AND status = 'signed'", (tid,))
+                conn.execute("DELETE FROM st_config WHERE key = ?", (f"tour{tid}:checkin_sent",))
+                for e in conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status = 'signed'", (tid,)).fetchall():
+                    tour_notify(conn, tid, json.loads(e["members"]), "moved", f"📅 {t0['title']} verschoben",
+                                f"Neuer Termin: Samstag, 2. Januar um {datetime_local(new)} Uhr – du bleibst angemeldet. Check-in ab 30 Minuten vorher.")
+        if prelaunch():
+            return                                     # vor dem Launch: keine Auslosung, kein Start
         for t in conn.execute("SELECT * FROM st_tournaments WHERE status = 'signup'").fetchall():
             st_at = parse(t["starts_at"])
             # Check-in-Erinnerung genau einmal pro Turnier (nicht bei jeder Anfrage alle Einträge durchgehen)
@@ -1222,6 +1241,15 @@ def init(app, A, stb):
             "banUntil": ban["until"] if ban else None,
         }
 
+    def launch_at():
+        v = A.os.environ.get("ST_LAUNCH_AT", LAUNCH_AT_DEFAULT)
+        return parse(v) if v and v != "0" else None
+
+    def prelaunch(user_id=None):
+        """True, solange Scrim Tokens noch nicht freigeschaltet ist (Admins dürfen schon spielen)."""
+        la = launch_at()
+        return bool(la and now_utc() < la and not (user_id and user_id in A.ADMIN_USER_IDS))
+
     def public_info(conn):
         now = time.time()
         # online = in den letzten 3 Min. auf der Seite – plus alle, die gerade in einem Match oder in der Suche sind
@@ -1232,7 +1260,9 @@ def init(app, A, stb):
         online = len({u for u, t in stb._seen.items() if now - t < 180} | busy)
         inplay = conn.execute("SELECT COUNT(*) c FROM st_matches WHERE status IN ('live','support')").fetchone()["c"]
         queues = {m: conn.execute("SELECT COUNT(*) c FROM st_queue WHERE mode = ?", (m,)).fetchone()["c"] for m in MODES}
+        la = launch_at()
         return {"online": online, "inplay": inplay, "queues": queues, "mapCode": map_code(), "mapName": map_name(),
+                "launchAt": ts(la) if la and now_utc() < la else None,
                 "rules": {"pay": PAY_WIN, "bonusPay": PAY_BONUS, "bonusWins": BONUS_WINS, "payoutAt": PAYOUT_MIN, "voteMinutes": VOTE_MIN,
                           "reportAfter": REPORT_AFTER_MIN, "firstTo": FIRST_TO, "acceptSec": ACCEPT_SEC, "convertFeePct": CONVERT_FEE_PCT,
                           "convertStep": CONVERT_STEP, "bankFeePct": BANK_FEE_PCT, "giftFeeTokens": GIFT_FEE_TOKENS,
@@ -1259,6 +1289,8 @@ def init(app, A, stb):
         mode = data.get("mode")
         if mode not in MODES:
             return err("Unbekannter Modus.")
+        if prelaunch(user_id):
+            return err("Scrim Tokens startet am Samstag, 2. Januar um 15:00 Uhr – bis dahin machen wir die Map fertig.", code="prelaunch")
         with with_db() as conn:
             if not epic_of(conn, user_id):
                 return err("Verknüpfe zuerst dein Epic-Konto – sonst kann dein Gegner dich nicht adden.", code="epic")

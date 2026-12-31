@@ -5,6 +5,8 @@ import sqlite3
 import pytest
 
 from conftest import login_as
+import os as _os
+_os.environ.setdefault("ST_LAUNCH_AT", "0")      # Tests: Scrim Tokens ist offen (eigener Test für die Sperre vor dem Launch)
 
 
 def _user(app_module, uid, name):
@@ -701,3 +703,13 @@ def test_season_moved_to_friday_and_first_rank_round_starts_at_launch(st, client
     stm.move_season(c); c.commit()
     assert c.execute("SELECT value FROM st_config WHERE key = 'season_start'").fetchone()[0] == "2027-02-01"
     c.close()
+
+
+
+def test_prelaunch_blocks_search_for_players_but_not_admins(mm, monkeypatch):
+    monkeypatch.setenv("ST_LAUNCH_AT", "2099-01-01 00:00:00")
+    r = _as(mm, "u1").post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    assert r.get("code") == "prelaunch"
+    assert _as(mm, "u1").get("/api/st/state").get_json()["info"]["launchAt"] == "2099-01-01 00:00:00"
+    a = _as(mm, "admin_test_user").post("/api/st/queue", json={"mode": "1v1"}).get_json()
+    assert a.get("code") != "prelaunch"
