@@ -2060,32 +2060,57 @@
     const c = document.querySelector('[data-chat]'); if(c) c.scrollTop = c.scrollHeight;
     if(focus){ const n = document.querySelector('[data-chat-in]'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
   }
-  // ---------- Turnier-Leiste unter der Kopfzeile (beide Bereiche): Start bald / ausgelost / Bereit drücken / Match läuft / nächste Runde
+  // ---------- Turnier-Leiste unter der Kopfzeile: immer da, solange du in einem Turnier angemeldet bist -- auf jeder Seite,
+  // in beiden Bereichen. Rechts immer ein Knopf zu deinem Match bzw. Turnier. Dazu der Menüpunkt "Mein Turnier" unter Turniere.
   let tbarSig = '';
+  function myTour(){
+    return (state.tours || []).find(x => x.me && (x.status === 'running' ? x.me.status === 'in'
+      : x.status === 'signup' && !['left', 'no_checkin'].includes(x.me.status)));
+  }
+  function tourGo(){                 // wohin "Mein Match" gerade führt
+    if(state.pending && state.pending.tournament) return 'ready';
+    if(state.match && state.match.tour && !state.match.result) return 'match';
+    return 'tour';
+  }
   function tourBar(){
     const tb = document.querySelector('.main > .topbar'); if(!tb) return;
     let bar = document.getElementById('st-tourbar');
-    const now = Date.now(), pm = state.pending, m = state.match;
-    const t = (state.tours || []).find(x => x.me && ((x.status === 'running' && x.me.status === 'in')
-      || (x.status === 'signup' && x.me.checkedIn && utc(x.startsAt) - now < 35 * 60000)));
+    const now = Date.now(), pm = state.pending, m = state.match, t = myTour();
     let html = '', kind = '';
+    const btn = (k, label, ghost, icon) => `<button class="st-btn sm ${ghost ? 'ghost' : ''}" data-tbar="${k}" ${t ? `data-tid="${t.id}"` : ''}>${icon || ''}${label}</button>`;
     if(pm && pm.tournament){
       kind = 'alert';
-      html = `<b>🏆 ${L(`Dein Turnier-Match ist da (Runde ${pm.tournament.round})`, `Your tournament match is ready (round ${pm.tournament.round})`)}</b><span>${L('Drück jetzt auf „Bereit“ – du hast 1 Minute.', 'Press “Ready” now – you have 1 minute.')}</span><button class="st-btn sm" data-tbar="ready">${I.check}${L('Bereit', 'Ready')}</button>`;
+      html = `<b>🏆 ${L(`Dein Turnier-Match ist da (Runde ${pm.tournament.round})`, `Your tournament match is ready (round ${pm.tournament.round})`)}</b><span>${L('Drück jetzt auf „Bereit“ – du hast 1 Minute.', 'Press “Ready” now – you have 1 minute.')}</span>${btn('ready', L('Bereit', 'Ready'), false, I.check)}`;
     } else if(m && m.tour && !m.result){
       kind = 'live';
       const opp = (m.opp || []).map(p => p.sp).filter(Boolean).join(' · ');
-      html = `<b><i class="dot"></i>${L(`Turnier · Runde ${m.tour.round} läuft`, `Tournament · round ${m.tour.round} live`)}</b><span>${opp ? L(`Du gegen ${esc(opp)} · Map-Code ${esc(MAPCODE)}`, `You vs ${esc(opp)} · map code ${esc(MAPCODE)}`) : ''}</span><button class="st-btn sm" data-tbar="match">${I.swords}${L('Zum Match', 'Go to match')}</button>`;
+      html = `<b><i class="dot"></i>${L(`Turnier · Runde ${m.tour.round} läuft`, `Tournament · round ${m.tour.round} live`)}</b><span>${opp ? L(`Du gegen ${esc(opp)} · Map-Code <em class="st-num">${esc(MAPCODE)}</em>`, `You vs ${esc(opp)} · map code <em class="st-num">${esc(MAPCODE)}</em>`) : ''}</span>${btn('match', L('Mein Match', 'My match'), false, I.swords)}`;
     } else if(t && t.status === 'running'){
       kind = 'wait';
-      html = `<b>🏆 ${L('Du bist weiter!', "You're through!")}</b><span>${L(`${esc(t.title)} · deine nächste Runde wird ausgelost, sobald alle Matches fertig sind – bleib online.`, `${esc(t.title)} · your next round is drawn once all matches are done – stay online.`)}</span><button class="st-btn ghost sm" data-tbar="tour" data-tid="${t.id}">${L('Zum Turnier', 'Tournament')}</button>`;
+      html = `<b>🏆 ${L('Du bist weiter!', "You're through!")}</b><span>${L(`${esc(t.title)} · deine nächste Runde wird ausgelost, sobald alle Matches fertig sind – bleib online.`, `${esc(t.title)} · your next round is drawn once all matches are done – stay online.`)}</span>${btn('tour', L('Mein Turnier', 'My tournament'), true)}`;
     } else if(t){
-      kind = 'soon';
-      const o = t.drawn ? ((state.tour && state.tour.id === t.id) ? drawOpp(state.tour) : undefined) : undefined;
-      html = `<b>🏆 ${L(`${esc(t.title)} startet um ${tClock(t.startsAt)} Uhr`, `${esc(t.title)} starts at ${tClock(t.startsAt)}`)}</b><span>${t.drawn
-          ? (o ? L(`Ausgelost: du spielst gegen ${esc(o.name)}`, `Drawn: you play ${esc(o.name)}`) : o === null ? L('Ausgelost: Freilos in Runde 1', 'Drawn: bye in round 1') : L('Die Paarungen sind ausgelost', 'Pairings are drawn'))
-          : L(`Auslosung um ${tClock(t.drawAt)} Uhr`, `Draw at ${tClock(t.drawAt)}`)} · ${L('Map-Code', 'Map code')} <em class="st-num">${esc(t.mapCode || MAPCODE)}</em> · ${L('bleib online', 'stay online')}</span><button class="st-btn ghost sm" data-tbar="tour" data-tid="${t.id}">${L('Zum Turnier', 'Tournament')}</button>`;
+      const start = utc(t.startsAt), ci = utc(t.checkinOpensAt), today = new Date(start).toDateString() === new Date().toDateString();
+      const when = today ? L(`heute um ${tClock(t.startsAt)} Uhr`, `today at ${tClock(t.startsAt)}`) : `${tDate(t.startsAt)} · ${tClock(t.startsAt)}`;
+      const code = `${L('Map-Code', 'Map code')} <em class="st-num">${esc(t.mapCode || MAPCODE)}</em>`;
+      if(!t.me.checkedIn && now >= ci){
+        kind = 'alert';
+        html = `<b>✅ ${L('Check-in offen', 'Check-in open')}: ${esc(t.title)}</b><span>${L(`Start ${when} – ohne Check-in spielst du nicht mit.`, `Starts ${when} – no check-in, no play.`)}</span>${btn('checkin', L('Jetzt einchecken', 'Check in now'), false, I.check)}`;
+      } else if(!t.me.checkedIn){
+        kind = 'soon';
+        html = `<b>🏆 ${L('Du bist angemeldet', "You're signed up")}: ${esc(t.title)}</b><span>${L(`Start ${when} · Check-in ab ${tClock(t.checkinOpensAt)} Uhr · ${code}`, `Starts ${when} · check-in from ${tClock(t.checkinOpensAt)} · ${code}`)}</span>${btn('tour', L('Mein Turnier', 'My tournament'), true)}`;
+      } else {
+        kind = 'soon';
+        const o = t.drawn && state.tour && state.tour.id === t.id ? drawOpp(state.tour) : undefined;
+        html = `<b>🏆 ${L(`${esc(t.title)} · Start ${when}`, `${esc(t.title)} · starts ${when}`)}</b><span>${t.drawn
+            ? (o ? L(`Ausgelost: du spielst gegen ${esc(o.name)}`, `Drawn: you play ${esc(o.name)}`) : o === null ? L('Ausgelost: Freilos in Runde 1', 'Drawn: bye in round 1') : L('Die Paarungen sind ausgelost', 'Pairings are drawn'))
+            : L(`Eingecheckt ✓ · Auslosung um ${tClock(t.drawAt)} Uhr`, `Checked in ✓ · draw at ${tClock(t.drawAt)}`)} · ${code} · ${L('bleib online', 'stay online')}</span>${btn('tour', L('Mein Turnier', 'My tournament'), true)}`;
+      }
     }
+    // Menüpunkt "Mein Turnier" / "Mein Match" unter Turniere
+    const go = tourGo(), navOn = !!(t || go !== 'tour');
+    document.querySelectorAll('[data-st-mytour]').forEach(n => { n.hidden = !navOn; n.dataset.tid = t ? t.id : ''; });
+    document.querySelectorAll('[data-st-mytour-l]').forEach(n => { n.textContent = go === 'tour' ? L('Mein Turnier', 'My tournament') : L('Mein Match', 'My match'); });
+    document.querySelectorAll('[data-st-mytour-nb]').forEach(n => { n.hidden = go === 'tour'; });
     const sig = kind + html;
     if(sig === tbarSig && (!!bar === !!html)) return;
     tbarSig = sig;
@@ -2096,13 +2121,26 @@
     bar.innerHTML = `<div class="st-tourbar-in">${html}</div>`;
     setTopVar();
   }
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-tbar]'); if(!b) return;
+  function openMyTour(tid, focusMine){
+    if(tid) state.tourId = +tid;
+    showView('st-tourney');
+    loadTours().then(() => {
+      if(!document.querySelector('#view-st-tourney.active')) return;
+      if(focusMine){ state.tourTab = 'ov'; render('st-tourney', true); const b = document.querySelector('#view-st-tourney .st-mytour'); if(b) b.scrollIntoView({block:'center'}); }
+      else render('st-tourney', true);
+    });
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-tbar], [data-st-mytour]'); if(!b) return;
     e.preventDefault();
-    const k = b.dataset.tbar;
+    const k = b.dataset.tbar || tourGo();
     if(k === 'ready'){ mmHidden = false; syncModal(true); }
     else if(k === 'match') showView('st-match');
-    else if(k === 'tour'){ state.tourId = +b.dataset.tid; showView('st-tourney'); loadTours().then(() => { if(document.querySelector('#view-st-tourney.active')) render('st-tourney', true); }); }
+    else if(k === 'checkin'){
+      const j = await api(`/api/st/tournaments/${b.dataset.tid}/checkin`, {});
+      if(j){ stNote(L('✅ Eingecheckt – bleib online', '✅ Checked in – stay online')); await loadTours(); }
+    }
+    else openMyTour(b.dataset.tid, true);
   });
   setInterval(tourBar, 15000);       // Zeiten (z. B. „startet bald“) auch ohne neue Daten aktuell halten
   function navBadge(){
