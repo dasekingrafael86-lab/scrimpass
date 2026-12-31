@@ -739,7 +739,12 @@
 "Du bist schon angemeldet.": "You're already signed up.",
 "Abmelden geht nur vor dem Start.": "You can only withdraw before the start.",
 "Check-in geht nur vor dem Start, wenn du angemeldet bist.": "Check-in only works before the start and if you're signed up.",
-"Der Check-in öffnet {n} Minuten vor dem Start.": "Check-in opens {n} minutes before the start."
+"Der Check-in öffnet {n} Minuten vor dem Start.": "Check-in opens {n} minutes before the start.",
+"Die Anmeldung ist geschlossen – die Paarungen sind schon ausgelost.": "Sign-up is closed – the pairings have already been drawn.",
+"Abmelden geht nur bis zur Auslosung.": "You can only withdraw until the draw.",
+"Der Check-in ist zu – die Paarungen sind schon ausgelost.": "Check-in is closed – the pairings have already been drawn.",
+"🎉 {n} Freunde geworben – +1 Token Bonus": "🎉 {n} friends invited – +1 token bonus",
+"{n} deiner Freunde haben bei Scrim Tokens gespielt. Danke fürs Weitersagen!": "{n} of your friends have played Scrim Tokens. Thanks for spreading the word!"
 };
   for (var k in add) if (!Object.prototype.hasOwnProperty.call(d, k)) d[k] = add[k];
   var P = window.SP_I18N_EN_PATTERNS || (window.SP_I18N_EN_PATTERNS = []);
@@ -879,6 +884,8 @@
   [/^(.+) war nicht bereit – (.+) kommt kampflos weiter\.$/, '$1 was not ready – $2 advances by walkover.'],
   [/^(.+) gegen (.+) – drück innerhalb von 1 Minute auf „Bereit“\.$/, '$1 vs $2 – press “Ready” within 1 minute.'],
   [/^✅ Check-in offen: (.+)$/, '✅ Check-in open: $1'],
+  [/^🎲 Ausgelost: du spielst gegen (.+)$/, '🎲 Drawn: you play $1'],
+  [/^Start um (\d+:\d+) Uhr – bleib auf der Seite, dein Match erscheint automatisch\.$/, 'Starts at $1 – stay on the page, your match appears automatically.'],
   [/^Check jetzt ein – nur wer eingecheckt ist, spielt mit\. Start um (\d+:\d+) Uhr\.$/, 'Check in now – only checked-in players take part. Starts at $1.'],
   [/^Turnier abgesagt: (.+)$/, 'Tournament cancelled: $1'],
   [/^🏆 (\d+)\. Platz: (.+)$/, '🏆 Place $1: $2'],

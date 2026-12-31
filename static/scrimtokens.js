@@ -19,6 +19,7 @@
 
   // ---------- Symbole (gleicher Strich wie die Seitenleiste) ----------
   const P = {
+    shuffle:'<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
     swords:'<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/>',
     user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -699,7 +700,7 @@
     <div class="st-grid c2">
       <div class="st-card"><div class="st-h2"><h2>Heute</h2><span class="aside">bis zu +${fmt(maxDay)} Tokens · neu in ${untilMidnight()} Std.</span></div>${TASKS.day.map(taskRow).join('')}</div>
       <div class="st-card"><div class="st-h2"><h2>Diese Woche</h2><span class="aside">bis zu +${fmt(maxWeek)} Tokens · neu am Montag</span></div>${TASKS.week.map(taskRow).join('')}
-        <div class="st-task"><span class="st-ic">${I.userplus}</span><div><b>Lade einen Freund ein</b><div class="meta"><small>${L('+0,50 Tokens, sobald er sein erstes Match gespielt hat – automatisch', '+0.50 tokens once they have played their first match – automatic')}</small></div></div><button class="st-btn ghost sm" data-go="referrals">${L('Einladen', 'Invite')}</button></div></div>
+        ${refBox()}</div>
     </div>`;
   };
 
@@ -896,6 +897,7 @@
     if(t.status === 'running') return [L(`Läuft · Runde ${t.round}`, `Live · round ${t.round}`), 'live'];
     if(t.status === 'done') return [L('Beendet', 'Finished'), 'muted'];
     if(t.status === 'cancelled') return [L('Abgesagt', 'Cancelled'), 'muted'];
+    if(t.drawn && now < st) return [L('Ausgelost', 'Drawn'), 'gold'];
     if(now >= ci && now < st) return [L('Check-in offen', 'Check-in open'), 'gold'];
     return [L('Anmeldung offen', 'Sign-up open'), ''];
   }
@@ -917,6 +919,18 @@
   }
   setTimeout(() => loadTours(), 1500);
   setInterval(() => { if(!document.hidden && document.body.classList.contains('world-tokens')) loadTours(); }, 60000);
+  // Turnierseite offen und es wird gleich ausgelost / läuft: alle 5 s nachladen, damit Auslosung und Runden sofort erscheinen
+  setInterval(async () => {
+    const t = state.tour;
+    if(document.hidden || !t || !document.querySelector('#view-st-tourney.active')) return;
+    const hot = t.status === 'running' || (t.status === 'signup' && Date.now() >= utc(t.drawAt) - 10 * 60000);
+    if(!hot) return;
+    const before = JSON.stringify(t);
+    await loadTours();
+    if(state.tour && JSON.stringify(state.tour) !== before && document.querySelector('#view-st-tourney.active')){
+      const y = window.scrollY; render('st-tourney', true); window.scrollTo(0, y);
+    }
+  }, 5000);
   function tourCard(t){
     const [lbl, cls] = tStatus(t);
     return `<button class="st-card st-tcard" data-st-tour="${t.id}">
@@ -929,10 +943,14 @@
     const now = Date.now(), ci = utc(t.checkinOpensAt), me = t.me;
     if(!state.loggedIn) return `<button class="st-btn lg" data-st-tlogin>${I.user}${L('Einloggen & anmelden', 'Log in & sign up')}</button>`;
     if(t.status === 'signup'){
+      if(!me && t.drawn) return `<div class="st-tcta-ok out">${I.clock}<div><b>${L('Anmeldung geschlossen', 'Sign-up closed')}</b><small>${L(`Die Paarungen sind schon ausgelost – Start um ${tClock(t.startsAt)} Uhr. Schau gern zu!`, `The pairings are already drawn – starts at ${tClock(t.startsAt)}. Feel free to watch!`)}</small></div></div>`;
       if(!me) return `<button class="st-btn lg" data-st-tact="join">${I.userplus}${L('Kostenlos anmelden', 'Sign up for free')}</button>`;
+      if(t.drawn && !me.checkedIn) return `<div class="st-tcta-ok out">${I.x}<div><b>${L('Nicht eingecheckt', 'Not checked in')}</b><small>${L('Die Auslosung ist schon gelaufen – diesmal spielst du nicht mit.', "The draw has already happened – you're not playing this time.")}</small></div></div>`;
+      if(t.drawn){ const o = drawOpp(t);
+        return `<div class="st-tcta-ok">${I.swords}<div><b>${o ? L(`Ausgelost: du spielst gegen ${esc(o.name)}`, `Drawn: you play ${esc(o.name)}`) : L('Ausgelost: Freilos in Runde 1', 'Drawn: bye in round 1')}</b><small>${o ? L(`Start um ${tClock(t.startsAt)} Uhr – dein Match erscheint automatisch, dann hast du 1 Minute für „Bereit“.`, `Starts at ${tClock(t.startsAt)} – your match appears automatically, then you have 1 minute to get “Ready”.`) : L('Für dich war kein Gegner übrig – du bist automatisch in Runde 2.', 'No opponent was left for you – you go straight to round 2.')}</small></div></div>`; }
       if(now < ci) return `<div class="st-tcta-ok">${I.check}<div><b>${L('Du bist angemeldet', "You're signed up")}</b><small>${L(`Check-in ab ${tClock(t.checkinOpensAt)} Uhr – ohne Check-in spielst du nicht mit.`, `Check-in from ${tClock(t.checkinOpensAt)} – no check-in, no play.`)}</small></div><button class="st-btn ghost sm" data-st-tact="leave">${L('Abmelden', 'Withdraw')}</button></div>`;
       if(!me.checkedIn) return `<button class="st-btn lg pulse" data-st-tact="checkin">${I.check}${L('Jetzt einchecken', 'Check in now')}</button>`;
-      return `<div class="st-tcta-ok">${I.check}<div><b>${L('Eingecheckt – du bist dabei', "Checked in – you're in")}</b><small>${L(`Start um ${tClock(t.startsAt)} Uhr. Bleib auf der Seite: dein erstes Match erscheint automatisch.`, `Starts at ${tClock(t.startsAt)}. Stay on the page: your first match appears automatically.`)}</small></div></div>`;
+      return `<div class="st-tcta-ok">${I.check}<div><b>${L('Eingecheckt – du bist dabei', "Checked in – you're in")}</b><small>${L(`Um ${tClock(t.drawAt)} Uhr wird zufällig ausgelost, gegen wen du spielst. Start um ${tClock(t.startsAt)} Uhr.`, `At ${tClock(t.drawAt)} it's drawn at random who you play. Starts at ${tClock(t.startsAt)}.`)}</small></div></div>`;
     }
     if(t.status === 'running' && me){
       if(me.status === 'in' && me.matchId) return `<button class="st-btn lg pulse" data-go="st-match">${I.swords}${L('Zu deinem Match', 'Go to your match')}</button>`;
@@ -943,18 +961,38 @@
     if(t.status === 'done' && me && me.place) return `<div class="st-tcta-ok win">${I.trophy}<div><b>${L(`${me.place}. Platz`, `Place ${me.place}`)}</b><small>${me.prize ? L(`+${tAmount(t, me.prize)} Preisgeld sind auf deinem Konto.`, `+${tAmount(t, me.prize)} prize money is in your account.`) : L('Danke fürs Mitspielen!', 'Thanks for playing!')}</small></div></div>`;
     return '';
   }
+  // Freunde einladen: +0,50 pro Freund (erstes Match gespielt), ab 3 Freunden +1 Token extra
+  function refBox(){
+    const n = state.referrals || 0, goal = 3, done = n >= goal;
+    const dots = Array.from({length:goal}, (_, i) => `<i class="${i < n ? 'on' : ''}">${i < n ? I.check : i + 1}</i>`).join('');
+    return `<div class="st-ref">
+      <div class="st-ref-top"><span class="st-ic">${I.userplus}</span>
+        <div class="st-ref-txt"><b>${L('Lade Freunde ein', 'Invite friends')}</b><small>${L('+0,50 Tokens pro Freund – sobald er sein erstes Match gespielt hat', '+0.50 tokens per friend – once they have played their first match')}</small></div>
+        <button class="st-btn ghost sm" data-go="referrals">${L('Einladen', 'Invite')}</button></div>
+      <div class="st-ref-ladder ${done ? 'done' : ''}"><div class="st-ref-dots">${dots}</div>
+        <span>${done ? L('🎉 Bonus geholt: +1 Token extra', '🎉 Bonus earned: +1 extra token') : L(`<b>+1 Token extra</b> bei ${goal} Freunden · noch ${goal - n}`, `<b>+1 extra token</b> at ${goal} friends · ${goal - n} to go`)}</span></div>
+    </div>`;
+  }
+  // Ausgeloste 1. Runde (5 Min. vor dem Start): Spieler stehen in Losreihenfolge, 1–2, 3–4, …, der Letzte bei ungerader Zahl hat Freilos
+  const drawnPlayers = t => (t.players || []).filter(p => p.seed && p.status !== 'no_checkin' && p.status !== 'left');
+  function drawOpp(t){
+    if(!t.drawn || !t.me) return undefined;
+    const ps = drawnPlayers(t), i = ps.findIndex(p => p.id === t.me.entryId);
+    if(i < 0) return undefined;
+    return i % 2 ? ps[i - 1] : (ps[i + 1] || null);      // null = Freilos
+  }
   // Ganzer Baum von Anfang an: gespielte/laufende Runden echt, kommende als gestrichelte "?"-Kästchen
   const MIN_SEATS = 16;
   function bracketPlan(t){
     if(t.status === 'signup' && !(t.rounds || []).length){
-      // Vor dem Start: mind. 16 Plätze (Achtel-, Viertel-, Halbfinale, Finale); jede Anmeldung füllt einen Platz,
-      // ab 17 wächst der Baum automatisch. Ausgelost wird erst zum Start (unter den Eingecheckten).
-      const ps = (t.players || []).filter(p => p.status !== 'left');
-      let n = Math.max(MIN_SEATS, ps.length), no = 1;
+      // Vor der Auslosung: mind. 16 Plätze; jede Anmeldung füllt einen Platz, sind alle voll, kommen automatisch neue dazu.
+      // Nach der Auslosung (5 Min. vor Start): genau die ausgelosten Paarungen.
+      const ps = t.drawn ? drawnPlayers(t) : (t.players || []).filter(p => p.status !== 'left');
+      let n = t.drawn ? Math.max(2, ps.length) : Math.max(MIN_SEATS, ps.length), no = 1;
       const first = [];
       for(let i = 0; i + 1 < n; i += 2) first.push({pre:true, a:ps[i] || null, b:ps[i + 1] || null});
       if(n % 2) first.push({pre:true, a:ps[n - 1] || null, b:null, bye:true});
-      const rounds = [{no, real:false, pre:true, slots:first}];
+      const rounds = [{no, real:false, pre:true, drawn:!!t.drawn, slots:first}];
       n = first.length;
       while(n > 1){
         no++;
@@ -991,12 +1029,14 @@
     const ph = `<div class="st-bk-p q"><span class="st-bk-qm">?</span><span>${L('steht noch nicht fest', 'not decided yet')}</span></div>`;
     const seat = p => p ? `<div class="st-bk-p ${p.id === myId ? 'me' : ''}">${av(p.name, 'sm')}<span>${esc(p.name)}</span></div>`
       : `<div class="st-bk-p q free"><span class="st-bk-qm">+</span><span>${L('Freier Platz', 'Open spot')}</span></div>`;
-    return `<div class="st-card" id="st-bracket"><div class="st-h2"><h2>${L('Turnierbaum', 'Bracket')}</h2><span class="aside">${t.status === 'signup'
-        ? L(`${de(t.entries)} von ${Math.max(MIN_SEATS, t.entries)} Plätzen belegt – sind alle voll, wächst der Baum automatisch. Ausgelost wird zum Start.`, `${t.entries} of ${Math.max(MIN_SEATS, t.entries)} spots taken – when all are full the bracket grows automatically. The draw happens at the start.`)
+    return `<div class="st-card" id="st-bracket"><div class="st-h2"><h2>${L('Turnierbaum', 'Bracket')}</h2><span class="aside">${t.status === 'signup' && t.drawn
+        ? L(`🎲 Ausgelost! Das sind die Paarungen der 1. Runde – Start um ${tClock(t.startsAt)} Uhr.`, `🎲 Drawn! These are the round 1 pairings – starts at ${tClock(t.startsAt)}.`)
+        : t.status === 'signup'
+        ? L(`${de(t.entries)} von ${Math.max(MIN_SEATS, t.entries)} Plätzen belegt · sind alle voll, kommen automatisch neue Plätze dazu – es können beliebig viele mitmachen. Wer gegen wen spielt, wird um ${tClock(t.drawAt)} Uhr zufällig ausgelost.`, `${t.entries} of ${Math.max(MIN_SEATS, t.entries)} spots taken · when all are full, new spots are added automatically – anyone can join. Who plays whom is drawn at random at ${tClock(t.drawAt)}.`)
         : L('Klick auf ein Match, um es mit Chat anzusehen · ungerade Zahl: einer hat ein Freilos', 'Click a match to watch it with chat · odd number: one player gets a bye')}</span></div>
       <div class="st-bracket">${rounds.map(r => `<div class="st-bk-col ${r.real ? '' : 'future'}">
-        <div class="st-bk-h">${roundName(r.no, total)}<small>${((k) => `${k} ${k === 1 ? 'Match' : 'Matches'}`)(r.slots.filter(x => !x.bye && x.how !== 'bye').length)}</small></div>
-        <div class="st-bk-list">${r.slots.map(s => s.pre ? `<div class="st-bk-m pre">${seat(s.a)}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos', 'Bye')}</div>` : seat(s.b)}</div>`
+        <div class="st-bk-h">${roundName(r.no, total)}<small>${r.pre && !r.drawn ? L(`Auslosung um ${tClock(t.drawAt)} Uhr`, `Draw at ${tClock(t.drawAt)}`) : ((k) => `${k} ${k === 1 ? 'Match' : 'Matches'}`)(r.slots.filter(x => !x.bye && x.how !== 'bye').length)}</small></div>
+        <div class="st-bk-list">${r.slots.map(s => s.pre ? `<div class="st-bk-m pre ${r.drawn ? 'drawn' : 'undrawn'} ${(s.a && t.me && s.a.id === t.me.entryId) || (s.b && t.me && s.b.id === t.me.entryId) ? 'mine' : ''}">${seat(s.a)}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos', 'Bye')}</div>` : seat(s.b)}</div>`
           : s.ph ? `<div class="st-bk-m ph">${ph}${s.bye ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos – direkt weiter', 'Bye – straight through')}</div>` : ph}</div>`
           : `<div class="st-bk-m ${s.live ? 'live' : ''} ${s.how === 'bye' ? 'isbye' : ''} ${(s.a && s.a.id === myId) || (s.b && s.b.id === myId) ? 'mine' : ''} ${s.matchId ? 'click' : ''}" ${s.matchId ? `data-st-watch="${s.matchId}" role="button" tabindex="0" title="${L('Match mit Chat ansehen', 'Watch match with chat')}"` : ''} data-slot="${s.id}">
           ${row(s.a, s)}${s.how === 'bye' ? `<div class="st-bk-p bye">${I.arrow}${L('Freilos – direkt weiter', 'Bye – straight through')}</div>` : row(s.b, s)}
@@ -1019,7 +1059,8 @@
     const head = t.status === 'done' && me.place ? `<b>${L('Abgeschlossen', 'Finished')} · ${L(`${me.place}. Platz`, `Place ${me.place}`)}</b>${me.prize ? `<em>+${tAmount(t, me.prize)}</em>` : ''}`
       : me.status === 'out' ? `<b>${L('Ausgeschieden', 'Eliminated')}</b><small>${L('Dein Platz steht am Ende des Turniers fest', 'Your place is set when the tournament ends')}</small>`
       : t.status === 'running' ? `<b>${L(`Du bist dabei · ${roundName(mine.length ? mine[mine.length - 1].r : 1, total)}`, `You're in · ${roundName(mine.length ? mine[mine.length - 1].r : 1, total)}`)}</b>`
-      : me.checkedIn ? `<b>${L('Eingecheckt', 'Checked in')}</b><small>${L('Deine erste Runde wird zum Start ausgelost', 'Your first round is drawn at the start')}</small>`
+      : me.checkedIn && t.drawn ? ((o) => `<b>${o ? L(`Ausgelost · gegen ${esc(o.name)}`, `Drawn · vs ${esc(o.name)}`) : L('Ausgelost · Freilos in Runde 1', 'Drawn · bye in round 1')}</b><small>${L(`Start um ${tClock(t.startsAt)} Uhr`, `Starts at ${tClock(t.startsAt)}`)}</small>`)(drawOpp(t))
+      : me.checkedIn ? `<b>${L('Eingecheckt', 'Checked in')}</b><small>${L(`Um ${tClock(t.drawAt)} Uhr wird ausgelost, gegen wen du spielst`, `At ${tClock(t.drawAt)} it's drawn who you play`)}</small>`
       : `<b>${L('Angemeldet', 'Signed up')}</b><small>${L('Denk an den Check-in', 'Remember to check in')}</small>`;
     return `<button class="st-card st-mytour" data-st-jump="${mine.length ? mine[mine.length - 1].s.id : ''}" title="${L('Zu meinem Platz im Turnierbaum', 'Go to my spot in the bracket')}">
       <div class="st-mytour-h"><span class="st-ic gold">${I.trophy}</span><div><span class="st-label">${L('Dein Turnier', 'Your tournament')}</span>${head}</div><span class="st-mytour-go">${L('Zu meinem Platz', 'My spot')} ${I.arrow}</span></div>
@@ -1062,6 +1103,8 @@
         <div class="st-trules">
           <div>${I.check}<span><b>${L('Anmelden & einchecken', 'Sign up & check in')}</b> ${L(`– Check-in öffnet ${Math.round((utc(t.startsAt) - utc(t.checkinOpensAt)) / 6e4)} Min. vor dem Start. Nur Eingecheckte kommen in den Turnierbaum.`, `– check-in opens ${Math.round((utc(t.startsAt) - utc(t.checkinOpensAt)) / 6e4)} min before the start. Only checked-in players enter the bracket.`)}</span></div>
           <div>${I.swords}<span><b>${L('Wer gewinnt, kommt weiter', 'Winners advance')}</b> ${L(`– ${t.mode}, First to ${t.firstTo} +2 auf ${esc(t.mapName)} (${esc(t.mapCode)}).`, `– ${t.mode}, first to ${t.firstTo} +2 on ${esc(t.mapName)} (${esc(t.mapCode)}).`)}</span></div>
+          <div>${I.shuffle}<span><b>${L('Zufällige Auslosung', 'Random draw')}</b> ${L(`– ${Math.round((utc(t.startsAt) - utc(t.drawAt)) / 6e4)} Min. vor dem Start wird unter allen Eingecheckten zufällig ausgelost, wer gegen wen spielt. Absprechen mit Freunden geht also nicht.`, `– ${Math.round((utc(t.startsAt) - utc(t.drawAt)) / 6e4)} min before the start, who plays whom is drawn at random among everyone checked in. So no teaming up with friends.`)}</span></div>
+          <div>${I.users}<span><b>${L('Beliebig viele Spieler', 'Any number of players')}</b> ${L('– sind alle Plätze voll, kommen automatisch neue dazu.', '– when all spots are full, new ones are added automatically.')}</span></div>
           <div>${I.users}<span><b>${L('Ungerade Zahl? Freilos', 'Odd number? Bye')}</b> ${L('– wer keinen Gegner hat, ist automatisch in der nächsten Runde.', '– whoever has no opponent goes straight to the next round.')}</span></div>
           <div>${I.clock}<span><b>${L('1 Minute für „Bereit“', '1 minute to get “Ready”')}</b> ${L('– wer nicht bereit ist, verliert kampflos.', "– if you're not ready, you lose by walkover.")}</span></div>
           <div>${I.flag}<span><b>${L('Gegner AFK?', 'Opponent AFK?')}</b> ${L(`Melde „gewonnen“ – dein Gegner hat dann 1 Minute zum Antworten, sonst zählt dein Sieg automatisch.`, 'Report “won” – your opponent then has 1 minute to respond, otherwise your win counts automatically.')}</span></div>
@@ -1764,7 +1807,7 @@
     if(!me.loggedIn){ ME = 'Gast'; state.match = null; return; }
     ME = me.name; state.epicOk = !!me.epic; state.epicName = me.epic || '';
     Object.assign(state, {wallet:me.wallet, earned:me.earned, today:me.today, bonusUsed:me.bonusUsed, wins:me.wins, losses:me.losses,
-      streak:me.streak, best:me.best, rank:me.rank, split:me.split, queue:me.queue, banUntil:me.banUntil, rankWins:me.rankWins, rankResetAt:me.rankResetAt, isAdmin:!!me.isAdmin, inTour:!!me.inTournament});
+      streak:me.streak, best:me.best, rank:me.rank, split:me.split, queue:me.queue, banUntil:me.banUntil, rankWins:me.rankWins, rankResetAt:me.rankResetAt, isAdmin:!!me.isAdmin, inTour:!!me.inTournament, referrals:me.referrals || 0});
     const jm = /^#st-join-(SC-\d+)$/.exec(location.hash);
     if(jm && state.isAdmin && !(state.spectate && state.spectate.id === jm[1])){ history.replaceState(null, '', location.pathname + location.search); setTimeout(() => openWatch(jm[1], true), 50); }
     if(state.match && !state.match.result && me.lastMatch && !me.match) setTimeout(() => checkNudges(true), 2500);

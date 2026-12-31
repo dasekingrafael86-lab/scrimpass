@@ -773,3 +773,10 @@ Du bist schon angemeldet. ||| You're already signed up.
 Abmelden geht nur vor dem Start. ||| You can only withdraw before the start.
 Check-in geht nur vor dem Start, wenn du angemeldet bist. ||| Check-in only works before the start and if you're signed up.
 Der Check-in öffnet {n} Minuten vor dem Start. ||| Check-in opens {n} minutes before the start.
+
+# ---------- Turnier-Auslosung (5 Min. vor Start) / Freunde-Staffel ----------
+Die Anmeldung ist geschlossen – die Paarungen sind schon ausgelost. ||| Sign-up is closed – the pairings have already been drawn.
+Abmelden geht nur bis zur Auslosung. ||| You can only withdraw until the draw.
+Der Check-in ist zu – die Paarungen sind schon ausgelost. ||| Check-in is closed – the pairings have already been drawn.
+🎉 {n} Freunde geworben – +1 Token Bonus ||| 🎉 {n} friends invited – +1 token bonus
+{n} deiner Freunde haben bei Scrim Tokens gespielt. Danke fürs Weitersagen! ||| {n} of your friends have played Scrim Tokens. Thanks for spreading the word!

@@ -630,3 +630,43 @@ def test_tournament_same_round_losers_ranked_by_who_finished_first(mm):
                       "AND e.id = CASE WHEN s.winner_entry = s.a_entry THEN s.b_entry ELSE s.a_entry END "
                       "WHERE s.tournament_id = ? AND s.round_no = 1 ORDER BY s.slot_no", tid)
     assert [x["place"] for x in losers] == [8, 7, 6, 5]
+
+
+def test_tournament_draw_five_minutes_before_start(mm):
+    from datetime import datetime, timedelta, timezone
+    tid, users, admin = _tour(mm, 5)
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    assert d["drawn"] is False and d["drawAt"]
+    # 4 Minuten vor dem Start -> beim nächsten Takt wird ausgelost
+    soon = (datetime.now(timezone.utc) + timedelta(minutes=4)).strftime("%Y-%m-%d %H:%M:%S")
+    _sql(mm, "UPDATE st_tournaments SET starts_at = ? WHERE id = ?", soon, tid)
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    assert d["drawn"] is True and d["status"] == "signup"
+    seeds = [p["seed"] for p in d["players"]]
+    assert seeds == [1, 2, 3, 4, 5]
+    # jeder weiß, gegen wen er spielt; der Letzte hat Freilos
+    titles = {r["user_id"]: r["title"] for r in _sql(mm, "SELECT user_id, title FROM notifications WHERE title LIKE '🎲 Ausgelost%' OR title LIKE '🏆 Freilos%'")}
+    assert sum(1 for x in titles.values() if x.startswith("🎲")) == 4 and sum(1 for x in titles.values() if "Freilos" in x) == 1
+    # nach der Auslosung: keine Anmeldung, kein Check-in, kein Abmelden mehr
+    _user(mm, "late", "Spät"); _epic(mm, "late", "EpicLate")
+    assert "ausgelost" in _as(mm, "late").post(f"/api/st/tournaments/{tid}/join").get_json()["error"]
+    assert "Auslosung" in _as(mm, "tp0").post(f"/api/st/tournaments/{tid}/leave").get_json()["error"]
+    # zum Start: Runde 1 genau wie ausgelost (1–2, 3–4, 5 Freilos)
+    admin.post(f"/api/st/admin/tournaments/{tid}/start")
+    d = _as(mm, "tp0").get(f"/api/st/tournaments/{tid}").get_json()
+    r1 = d["rounds"][0]["slots"]
+    pairs = [(s["a"]["seed"], s["b"]["seed"] if s["b"] else None) for s in r1]
+    assert pairs == [(1, 2), (3, 4), (5, None)]
+
+
+def test_referral_ladder_three_friends_extra_token(mm):
+    for f in ("u3", "u4", "u5"):
+        _sql(mm, "UPDATE users SET referred_by = 'u1' WHERE id = ?", f)
+    for f, opp in (("u3", "u6"), ("u4", "u7"), ("u5", "u6")):
+        ca, cb, mid = _match_1v1(mm, f, opp)
+        _sql(mm, "UPDATE st_matches SET unlock_at = '2000-01-01 00:00:00' WHERE id = ?", mid)
+        ca.post(f"/api/st/match/{mid}/report", json={"result": "win"})
+        cb.post(f"/api/st/match/{mid}/report", json={"result": "loss"})
+    rows = _sql(mm, "SELECT amount, ref FROM st_ledger WHERE user_id = 'u1' AND reason = 'referral' ORDER BY id")
+    assert [r["amount"] for r in rows] == [0.5, 0.5, 0.5, 1.0] and rows[-1]["ref"] == "ladder3"
+    assert _as(mm, "u1").get("/api/st/state").get_json()["me"]["referrals"] == 3

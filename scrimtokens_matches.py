@@ -29,6 +29,7 @@ PAY_WIN, PAY_BONUS, BONUS_WINS = 0.20, 0.50, 2
 PAYOUT_MIN = 10
 # Turniere (K.-o.-Baum auf unserer Map): wer gewinnt, kommt weiter; ungerade Zahl -> einer hat ein Freilos.
 TOUR_CHECKIN_MIN = 30     # Check-in öffnet so viele Minuten vor dem Start (nur Eingecheckte kommen in den Baum)
+TOUR_DRAW_MIN = 5         # so viele Minuten vor dem Start wird zufällig ausgelost, wer gegen wen spielt
 TOUR_READY_SEC = 60       # "Bereit" pro Match -- wer nicht bestätigt, verliert kampflos
 TOUR_VOTE_SEC = 60        # meldet einer "gewonnen", hat der andere so lange zum Bestätigen/Widersprechen
 UNDO_SEC = 15          # so lange lässt sich eine Meldung (gewonnen/verloren) zurücknehmen – erst danach zählt sie
@@ -42,6 +43,7 @@ CONVERT_FEE_PCT, CONVERT_STEP = 20, 5
 BANK_FEE_PCT, GIFT_FEE_TOKENS = 7, 1
 CHAT_MAX = 200
 REFERRAL_BONUS = 0.50
+REFERRAL_LADDER = (3, 1.00)   # Steigerung: haben 3 geworbene Freunde gespielt, gibt es +1 Token extra (einmalig)
 STREAK_DAYS, STREAK_BONUS = 7, 0.50
 RANKS = [("Holz", 0), ("Bronze", 20), ("Silber", 30), ("Gold", 75), ("Platin", 150), ("Diamant", 300), ("Master", 500), ("Champion", 1000)]
 REASONS = {"noshow": "Gegner ist nicht erschienen", "false": "Gegner meldet ein falsches Ergebnis",
@@ -213,6 +215,8 @@ def init(app, A, stb):
             conn.execute(f"ALTER TABLE st_matches ADD COLUMN {col} TEXT")
     if "counted" not in have:                         # 0 = gedeckelter Sieg (Win-Farming) -> zählt für nichts
         conn.execute("ALTER TABLE st_matches ADD COLUMN counted INTEGER DEFAULT 1")
+    if "drawn_at" not in {r[1] for r in conn.execute("PRAGMA table_info(st_tournaments)").fetchall()}:
+        conn.execute("ALTER TABLE st_tournaments ADD COLUMN drawn_at TEXT")  # wann Runde 1 ausgelost wurde
     if "done_at" not in {r[1] for r in conn.execute("PRAGMA table_info(st_tour_slots)").fetchall()}:
         conn.execute("ALTER TABLE st_tour_slots ADD COLUMN done_at TEXT")   # wann das Turnier-Match entschieden war
     for col in ("tournament_id", "t_slot"):           # Turnier-Match: gehört zu Turnier/Baum-Feld
@@ -500,6 +504,15 @@ def init(app, A, stb):
         if played >= 1 and credit(conn, r["referred_by"], REFERRAL_BONUS, "referral", user_id):
             notify_once(conn, r["referred_by"], f"referral:{user_id}", "🤝 Dein Freund hat gespielt",
                         f"{name_of(conn, user_id)} hat sein erstes Match bei Scrim Tokens gespielt – +0,50 Tokens für dich.")
+            need, extra = REFERRAL_LADDER
+            if referral_count(conn, r["referred_by"]) >= need and credit(conn, r["referred_by"], extra, "referral", f"ladder{need}"):
+                notify_once(conn, r["referred_by"], f"referral:ladder{need}", f"🎉 {need} Freunde geworben – +1 Token Bonus",
+                            f"{need} deiner Freunde haben bei Scrim Tokens gespielt. Danke fürs Weitersagen!")
+
+    def referral_count(conn, user_id):
+        """Wie viele geworbene Freunde schon ein Match gespielt haben (= Werber-Gutschriften, ohne den Staffel-Bonus)."""
+        return conn.execute("SELECT COUNT(*) c FROM st_ledger WHERE user_id = ? AND reason = 'referral' AND ref NOT LIKE 'ladder%'",
+                            (user_id,)).fetchone()["c"]
 
     def open_ticket(conn, m, reason_key, opened_by, now):
         if conn.execute("SELECT 1 FROM st_tickets WHERE match_id = ? AND status = 'open'", (m["id"],)).fetchone():
@@ -512,7 +525,8 @@ def init(app, A, stb):
         A.notify_admins(conn, "st_ticket", "Scrim Tokens: neuer Support-Fall", f"Match #{m['id']}: {REASONS.get(reason_key, reason_key)}", link="admin")
 
     # ================================================================ Turniere (K.-o.-Baum)
-    # Ablauf: Anmelden (unbegrenzt) -> Check-in ab TOUR_CHECKIN_MIN vor Start -> zum Start wird Runde 1 ausgelost.
+    # Ablauf: Anmelden (unbegrenzt) -> Check-in ab TOUR_CHECKIN_MIN vor Start -> TOUR_DRAW_MIN vor Start wird Runde 1
+    # zufällig unter den Eingecheckten ausgelost (Paarungen sichtbar) -> zum Start gehen die Matches los.
     # Jede Runde: Paare bilden, bei ungerader Zahl bekommt einer ein Freilos (wer noch keins hatte). Erst wenn alle
     # Matches einer Runde entschieden sind, wird die nächste ausgelost -- bis nur einer übrig ist.
     def tour_row(conn, tid):
@@ -568,7 +582,9 @@ def init(app, A, stb):
         t = tour_row(conn, t["id"])
         order = list(entries)
         bye = None
-        if len(order) % 2:
+        if len(order) % 2 and rnd == 1:
+            bye = order.pop()                          # Runde 1: so wie ausgelost und angezeigt
+        elif len(order) % 2:
             fewest = min(e["byes"] or 0 for e in order)
             cands = [i for i, e in enumerate(order) if (e["byes"] or 0) == fewest]
             bye = order.pop(random.Random(f"{t['id']}:{rnd}").choice(cands))
@@ -586,9 +602,35 @@ def init(app, A, stb):
             tour_notify(conn, t["id"], json.loads(bye["members"]), f"bye{rnd}", f"🏆 Freilos in Runde {rnd}",
                         "Für dich war in dieser Runde kein Gegner übrig – du bist automatisch in der nächsten Runde.")
 
+    def tour_draw(conn, t, now):
+        """TOUR_DRAW_MIN vor dem Start: unter allen Eingecheckten wird echt zufällig ausgelost, wer gegen wen spielt
+        (niemand kann sich mit einem Freund absprechen). Danach sind Anmeldung, Check-in und Abmelden zu."""
+        if t["drawn_at"]:
+            return
+        conn.execute("UPDATE st_tour_entries SET status = 'no_checkin' WHERE tournament_id = ? AND status = 'signed' AND checked_in_at IS NULL",
+                     (t["id"],))
+        order = conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status = 'signed' AND checked_in_at IS NOT NULL",
+                             (t["id"],)).fetchall()
+        order = list(order)
+        secrets.SystemRandom().shuffle(order)
+        for i, e in enumerate(order):
+            conn.execute("UPDATE st_tour_entries SET seed = ? WHERE id = ?", (i + 1, e["id"]))
+        conn.execute("UPDATE st_tournaments SET drawn_at = ? WHERE id = ?", (ts(now), t["id"]))
+        if len(order) < 2:
+            return
+        at = datetime_local(t["starts_at"])
+        for i in range(0, len(order) - 1, 2):
+            for me, opp in ((order[i], order[i + 1]), (order[i + 1], order[i])):
+                tour_notify(conn, t["id"], json.loads(me["members"]), "draw", f"🎲 Ausgelost: du spielst gegen {opp['name']}",
+                            f"Start um {at} Uhr – bleib auf der Seite, dein Match erscheint automatisch.")
+        if len(order) % 2:
+            tour_notify(conn, t["id"], json.loads(order[-1]["members"]), "bye1", "🏆 Freilos in Runde 1",
+                        "Für dich war in dieser Runde kein Gegner übrig – du bist automatisch in der nächsten Runde.")
+
     def tour_start(conn, t, now):
-        entries = conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status = 'signed' AND checked_in_at IS NOT NULL",
-                               (t["id"],)).fetchall()
+        tour_draw(conn, t, now)                        # falls noch nicht ausgelost (z. B. Admin startet früher)
+        entries = conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status = 'signed' AND checked_in_at IS NOT NULL "
+                               "ORDER BY seed", (t["id"],)).fetchall()
         conn.execute("UPDATE st_tour_entries SET status = 'no_checkin' WHERE tournament_id = ? AND status = 'signed' AND checked_in_at IS NULL",
                      (t["id"],))
         if len(entries) < 2:
@@ -597,11 +639,9 @@ def init(app, A, stb):
                 tour_notify(conn, t["id"], json.loads(e["members"]), "cancel", f"Turnier abgesagt: {t['title']}",
                             "Es haben sich zu wenige Spieler eingecheckt.")
             return
-        rng = random.Random(f"seed:{t['id']}:{t['starts_at']}")
-        entries = list(entries)
-        rng.shuffle(entries)
-        for i, e in enumerate(entries):
-            conn.execute("UPDATE st_tour_entries SET status = 'in', seed = ? WHERE id = ?", (i + 1, e["id"]))
+        entries = list(entries)                        # Reihenfolge = Auslosung
+        for e in entries:
+            conn.execute("UPDATE st_tour_entries SET status = 'in' WHERE id = ?", (e["id"],))
         conn.execute("UPDATE st_tournaments SET status = 'running', started_at = ?, round_no = 0 WHERE id = ?", (ts(now), t["id"]))
         t = tour_row(conn, t["id"])
         entries = conn.execute("SELECT * FROM st_tour_entries WHERE tournament_id = ? AND status = 'in' ORDER BY seed", (t["id"],)).fetchall()
@@ -713,8 +753,10 @@ def init(app, A, stb):
                                       (t["id"],)).fetchall():
                     tour_notify(conn, t["id"], json.loads(e["members"]), "checkin", f"✅ Check-in offen: {t['title']}",
                                 f"Check jetzt ein – nur wer eingecheckt ist, spielt mit. Start um {datetime_local(t['starts_at'])} Uhr.")
+            if now >= st_at - timedelta(minutes=TOUR_DRAW_MIN) and not t["drawn_at"]:
+                tour_draw(conn, t, now)
             if now >= st_at:
-                tour_start(conn, t, now)
+                tour_start(conn, tour_row(conn, t["id"]), now)
         for t in conn.execute("SELECT * FROM st_tournaments WHERE status = 'running'").fetchall():
             # "Bereit"-Frist abgelaufen: wer bereit war, kommt kampflos weiter; keiner bereit -> beide raus
             for m in conn.execute("SELECT * FROM st_matches WHERE tournament_id = ? AND status = 'accept' AND accept_deadline <= ?",
@@ -754,6 +796,7 @@ def init(app, A, stb):
         out = {"id": t["id"], "title": t["title"], "host": t["host"], "mode": t["mode"], "startsAt": t["starts_at"], "status": t["status"],
                "currency": t["currency"], "prizes": prizes, "prizeTotal": round2(sum(prizes)), "info": t["info"], "round": t["round_no"] or 0,
                "entries": n, "checkedIn": checked, "checkinOpensAt": ts(parse(t["starts_at"]) - timedelta(minutes=TOUR_CHECKIN_MIN)),
+               "drawAt": ts(parse(t["starts_at"]) - timedelta(minutes=TOUR_DRAW_MIN)), "drawn": bool(t["drawn_at"]),
                "readySec": TOUR_READY_SEC, "voteSec": TOUR_VOTE_SEC, "mapCode": map_code(), "mapName": map_name(), "firstTo": FIRST_TO,
                "me": ({"entryId": mine["id"], "status": mine["status"], "checkedIn": bool(mine["checked_in_at"]), "place": mine["place"],
                        "prize": mine["prize"] or 0, "lead": mine["lead_id"] == user_id} if mine and mine["status"] != "left" else None)}
@@ -770,8 +813,12 @@ def init(app, A, stb):
             out["rounds"] = [{"no": r, "slots": rounds[r]} for r in sorted(rounds)]
             out["standings"] = [tour_entry_view(conn, e) for e in sorted(ents.values(), key=lambda e: (e["place"] or 10 ** 6, e["seed"] or 0))
                                 if e["place"]]
-            out["players"] = [tour_entry_view(conn, e) for e in sorted(ents.values(), key=lambda e: e["created_at"] or "")
-                              if e["status"] not in ("left",)][:2000]
+            if t["drawn_at"]:                          # ausgelost: Reihenfolge = Paarungen der 1. Runde (1-2, 3-4, …)
+                out["players"] = [tour_entry_view(conn, e) for e in sorted(ents.values(), key=lambda e: e["seed"] or 0)
+                                  if e["seed"] and e["status"] not in ("left", "no_checkin")][:2000]
+            else:
+                out["players"] = [tour_entry_view(conn, e) for e in sorted(ents.values(), key=lambda e: e["created_at"] or "")
+                                  if e["status"] not in ("left",)][:2000]
             if mine and mine["status"] == "in":
                 live = conn.execute("SELECT match_id FROM st_tour_slots WHERE tournament_id = ? AND (a_entry = ? OR b_entry = ?) "
                                     "AND status = 'live' ORDER BY round_no DESC LIMIT 1", (t["id"], mine["id"], mine["id"])).fetchone()
@@ -814,6 +861,8 @@ def init(app, A, stb):
             if action == "join":
                 if t["status"] != "signup":
                     return err("Die Anmeldung ist geschlossen – das Turnier läuft schon.")
+                if t["drawn_at"]:
+                    return err("Die Anmeldung ist geschlossen – die Paarungen sind schon ausgelost.")
                 if mine:
                     return err("Du bist schon angemeldet.")
                 if not epic_of(conn, user_id):
@@ -839,14 +888,16 @@ def init(app, A, stb):
                 if now >= parse(t["starts_at"]) - timedelta(minutes=TOUR_CHECKIN_MIN):
                     conn.execute("UPDATE st_tour_entries SET checked_in_at = ? WHERE tournament_id = ? AND lead_id = ?", (ts(now), tid, user_id))
             elif action == "leave":
-                if not mine or t["status"] != "signup":
-                    return err("Abmelden geht nur vor dem Start.")
+                if not mine or t["status"] != "signup" or t["drawn_at"]:
+                    return err("Abmelden geht nur bis zur Auslosung.")
                 conn.execute("DELETE FROM st_tour_entries WHERE id = ?", (mine["id"],))
             elif action == "checkin":
                 if not mine or t["status"] != "signup":
                     return err("Check-in geht nur vor dem Start, wenn du angemeldet bist.")
                 if now < parse(t["starts_at"]) - timedelta(minutes=TOUR_CHECKIN_MIN):
                     return err(f"Der Check-in öffnet {TOUR_CHECKIN_MIN} Minuten vor dem Start.")
+                if t["drawn_at"]:
+                    return err("Der Check-in ist zu – die Paarungen sind schon ausgelost.")
                 conn.execute("UPDATE st_tour_entries SET checked_in_at = ? WHERE id = ?", (ts(now), mine["id"]))
                 for u in json.loads(mine["members"]):
                     conn.execute("DELETE FROM st_queue WHERE lead_id = ? OR members LIKE ?", (u, f'%"{u}"%'))
@@ -1131,6 +1182,7 @@ def init(app, A, stb):
         return {
             "loggedIn": True, "userId": user_id, "name": name_of(conn, user_id), "epic": epic_of(conn, user_id),
             "wallet": bal, "earned": earned, "today": round2(today_earned), "bonusUsed": bonus_used, "isAdmin": user_id in A.ADMIN_USER_IDS, "inTournament": tour_busy(conn, user_id),
+            "referrals": referral_count(conn, user_id),
             "wins": st["wins"], "losses": st["losses"], "streak": st["streak"], "best": st["best"], "rank": st["rank"], "split": st["split"],
             "rankWins": st["rankWins"], "rankResetAt": ts(rank_period(now_utc())[1]),
             "queue": {"mode": q["mode"], "since": q["joined_at"], "lead": q["lead_id"] == user_id, "members": json.loads(q["members"])} if q else None,

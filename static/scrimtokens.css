@@ -1693,3 +1693,22 @@ span.st-bk-live{cursor:default;}
 .st-pp-note{margin:14px 0 0; font-size:12.5px; color:var(--text-dim); text-align:center;}
 /* Moduswechsel weich: Kacheln und Inhalt blenden statt zu springen */
 .st-q .st-q-mode{transition:border-color .25s, background-color .25s, box-shadow .25s, transform .2s;}
+/* Turnierbaum vor/nach der Auslosung */
+.st-bk-m.pre.undrawn{border-style:dashed; opacity:.92;}
+.st-bk-m.pre.drawn{border-color:rgba(79,227,181,.35);}
+.st-bk-m.pre.mine{box-shadow:0 0 0 2px rgba(79,227,181,.55);}
+/* Freunde einladen + Staffel (3 Freunde = +1 Token) */
+.st-ref{padding-top:14px; margin-top:4px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:12px;}
+.st-ref-top{display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:14px;}
+.st-ref-txt b{display:block; font-size:14px; font-weight:700; margin-bottom:3px;}
+.st-ref-txt small{display:block; font-size:12.5px; color:var(--text-faint); line-height:1.45;}
+.st-ref-ladder{display:flex; align-items:center; gap:12px; margin-left:50px; padding:10px 12px; border-radius:12px;
+  background:rgba(79,227,181,.06); border:1px solid rgba(79,227,181,.18); font-size:12.5px; color:var(--text-dim);}
+.st-ref-ladder b{color:var(--st-gold, #f5c451);}
+.st-ref-ladder.done{background:rgba(245,196,81,.08); border-color:rgba(245,196,81,.3); color:var(--text);}
+.st-ref-dots{display:flex; gap:6px; flex:none;}
+.st-ref-dots i{width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:11px; font-weight:800;
+  border:1.5px dashed rgba(255,255,255,.22); color:var(--text-faint);}
+.st-ref-dots i.on{border:0; background:var(--st-grad); color:var(--st-ink);}
+.st-ref-dots i svg{width:12px; height:12px;}
+@media (max-width:640px){ .st-ref-top{grid-template-columns:32px minmax(0,1fr);} .st-ref-top > .st-btn{grid-column:2; justify-self:start;} .st-ref-ladder{margin-left:0;} }

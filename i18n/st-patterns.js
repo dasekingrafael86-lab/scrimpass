@@ -132,6 +132,8 @@
   [/^(.+) war nicht bereit – (.+) kommt kampflos weiter\.$/, '$1 was not ready – $2 advances by walkover.'],
   [/^(.+) gegen (.+) – drück innerhalb von 1 Minute auf „Bereit“\.$/, '$1 vs $2 – press “Ready” within 1 minute.'],
   [/^✅ Check-in offen: (.+)$/, '✅ Check-in open: $1'],
+  [/^🎲 Ausgelost: du spielst gegen (.+)$/, '🎲 Drawn: you play $1'],
+  [/^Start um (\d+:\d+) Uhr – bleib auf der Seite, dein Match erscheint automatisch\.$/, 'Starts at $1 – stay on the page, your match appears automatically.'],
   [/^Check jetzt ein – nur wer eingecheckt ist, spielt mit\. Start um (\d+:\d+) Uhr\.$/, 'Check in now – only checked-in players take part. Starts at $1.'],
   [/^Turnier abgesagt: (.+)$/, 'Tournament cancelled: $1'],
   [/^🏆 (\d+)\. Platz: (.+)$/, '🏆 Place $1: $2'],
