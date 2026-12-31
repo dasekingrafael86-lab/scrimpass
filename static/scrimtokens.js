@@ -237,6 +237,29 @@
     }
   }
   const stNote = msg => { if(typeof toast === 'function') toast(msg); };
+  // Vor dem Launch (Map-Update): Countdown statt Suche -- Admins können trotzdem testen
+  const launchSoon = () => !!(state.launchAt && utc(state.launchAt) > Date.now());
+  const prelaunchUI = () => launchSoon() && !state.isAdmin;          // sperrt die Suche (Admins dürfen testen)
+  function launchCard(){
+    const d = new Date(utc(state.launchAt));
+    const when = d.toLocaleDateString(EN ? 'en-GB' : 'de-DE', {weekday:'long', day:'numeric', month:'long'}) + ' · ' + d.toLocaleTimeString(EN ? 'en-GB' : 'de-DE', {hour:'2-digit', minute:'2-digit'}) + (EN ? '' : ' Uhr');
+    let x = Math.max(0, Math.floor((d - Date.now()) / 1000));
+    const dd = Math.floor(x / 86400); x %= 86400; const h = Math.floor(x / 3600); x %= 3600; const m = Math.floor(x / 60); const sec = x % 60;
+    const p = v => String(v).padStart(2, '0');
+    return `<div class="st-card st-launch">
+      <div class="st-launch-l"><span class="st-pill gold">${I.clock}${L('Bald geht’s los', 'Coming soon')}</span>
+        <h2>${L('Scrim Tokens startet', 'Scrim Tokens starts')} ${esc(when)}</h2>
+        <p>${L('Wir machen gerade die letzten Updates an der Realistics-Map. Ab dem Start kannst du 1v1, 2v2 und 3v3 spielen, Turniere laufen – und jeder Sieg zählt für deinen Rang.', "We're putting the finishing touches on the Realistics map. From the start you can play 1v1, 2v2 and 3v3, tournaments run – and every win counts for your rank.")}</p>
+        ${state.isAdmin ? `<p class="st-goldc" style="font-weight:700">${L('Admin: du kannst schon jetzt suchen und testen – Spieler sehen nur den Countdown.', 'Admin: you can already search and test – players only see the countdown.')}</p>` : ''}
+        <div class="st-launch-facts"><span>${I.swords}1v1 · 2v2 · 3v3</span><span>${I.trophy}${L('Let’s Max Turnier · Sa 18:00', 'Let’s Max tournament · Sat 18:00')}</span><span>${I.coins}${L('Winter-Saison ab Fr 8.1.', 'Winter season from Fri 8 Jan')}</span></div></div>
+      <div class="st-count st-launch-count" data-st-launch><div><b>${p(dd)}</b><small>${L('TAGE', 'DAYS')}</small></div><div><b>${p(h)}</b><small>${L('STD', 'HRS')}</small></div><div><b>${p(m)}</b><small>MIN</small></div><div><b>${p(sec)}</b><small>${L('SEK', 'SEC')}</small></div></div>
+    </div>`;
+  }
+  setInterval(() => {                // Countdown jede Sekunde; zum Launch die Seite einmal neu zeichnen (Suche frei)
+    const el = document.querySelector('[data-st-launch]'); if(!el) return;
+    if(!launchSoon()){ rerender(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = launchCard(); el.replaceWith(tmp.querySelector('[data-st-launch]'));
+  }, 1000);
   R['st-play'] = () => {
     const am = activeMatch(), mode = state.pickMode;
     const teams = TEAMS.filter(t => t.mode === mode);
@@ -244,6 +267,7 @@
     const team = teams[tIdx];
     // Der Suchen-Knopf sitzt direkt im gewählten Modus – ohne Scrollen sichtbar
     const goBtn = !state.loggedIn ? `<a class="st-btn st-q-mgo" href="/login">${I.lock}Anmelden</a>`
+      : prelaunchUI() ? `<button class="st-btn st-q-mgo" disabled title="${L('Start am Samstag, 2.1. um 15:00 Uhr', 'Starts Saturday 2 Jan at 15:00')}">${I.lock}${L('Ab Sa 15:00', 'From Sat 15:00')}</button>`
       : state.epicOk ? `<button class="st-btn st-q-mgo" data-st-search ${am ? 'disabled title="Du hast schon ein laufendes Match"' : ''}>${I.search}${L('Suchen', 'Search')}${payChip()}</button>`
       : `<button class="st-btn st-q-mgo" data-st-conn>${I.lock}Epic verknüpfen</button>`;
     const checksSec = cls => `
@@ -261,6 +285,7 @@
           </div>
         </div>`;
     return `
+    ${launchSoon() ? launchCard() : ''}
     ${am ? `<div class="st-active">${av(am.opp[0].sp, 'lg')}<div><b>Du hast ein laufendes Match</b><small><span class="st-tag">${am.mode}</span> gegen ${names(am.opp.map(p => [p.sp]))} · seit ${Math.max(1, Math.round((Date.now() - am.start) / 60000))} Min.</small></div><button class="st-btn" data-go="st-match">Zum Match ${I.arrow}</button></div>` : ''}
     ${ph('Match finden', `Kostenlos und ohne Einsatz – First to ${RULES.firstTo} +2 auf der Realistics-Map.`, `<span class="st-pill"><i class="st-dot"></i><span>${MODES.reduce((a, x) => a + x.q, 0)} suchen gerade</span></span>`)}
     <div class="st-grid c1">
@@ -1821,7 +1846,7 @@
   const PHASE_OF = {play:'play', report:'report', wait:'wait', support:'support'};
   function applyInfo(info){
     if(!info) return;
-    state.online = info.online; state.inplay = info.inplay;
+    state.online = info.online; state.inplay = info.inplay; state.launchAt = info.launchAt || null;
     MAPCODE = info.mapCode || MAPCODE; MAPNAME = info.mapName || MAPNAME;
     Object.assign(RULES, {pay:info.rules.pay, bonusPay:info.rules.bonusPay, bonusWins:info.rules.bonusWins, payoutAt:info.rules.payoutAt,
       voteMinutes:info.rules.voteMinutes, reportAfter:info.rules.reportAfter, firstTo:info.rules.firstTo});
@@ -1914,6 +1939,7 @@
   const selTeam = mode => { const ts = TEAMS.filter(t => t.mode === mode); return ts[Math.min(state.pickTeam[mode] || 0, Math.max(0, ts.length - 1))]; };
   async function openMM(mode){
     if(needLogin()) return;
+    if(prelaunchUI()){ stNote(L('Scrim Tokens startet am Samstag, 2. Januar um 15:00 Uhr.', 'Scrim Tokens starts Saturday 2 January at 15:00.')); showView('st-play'); return; }
     if(activeMatch()){ showView('st-match'); return; }
     if(!state.queue){
       const body = {mode};
