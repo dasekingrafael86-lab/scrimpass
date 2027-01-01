@@ -66,6 +66,7 @@
   .btn{padding:10px 18px; border-radius:9px; border:none; font-weight:700; font-size:13.5px; background:var(--gold); color:#ffffff;}
   .btn:hover{filter:brightness(1.08);}
   .btn.ghost{background:transparent; border:1px solid var(--border-strong); color:var(--text);}
+  #cancel-modal-labels .btn.active{border-color:#ff6b6b; color:#ff6b6b; background:rgba(255,93,80,0.12);}
   .btn.danger{background:var(--loss-soft); color:var(--loss); border:1px solid rgba(226,89,107,0.3);}
   .btn.small{padding:7px 12px; font-size:12.5px;}
   .row{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;}
@@ -606,6 +607,23 @@
     <div style="display:flex; gap:10px; justify-content:flex-end;">
       <button class="btn ghost small" id="confirm-modal-cancel">Abbrechen</button>
       <button class="btn danger small" id="confirm-modal-confirm">Bestätigen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ABSAGE-DIALOG: kurzes Stichwort (rote Pille auf der Karte) + ausführliche Nachricht (stehendes Pop-up) -->
+<div id="cancel-modal-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); align-items:center; justify-content:center; z-index:100;">
+  <div style="background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:14px; padding:22px 24px; max-width:460px; width:92%;">
+    <h3 id="cancel-modal-title" style="font-size:16px; margin-bottom:8px;">Runde absagen</h3>
+    <p style="font-size:13px; color:var(--text-faint); line-height:1.5; margin-bottom:14px;">Die Spieler bekommen ihre Teilnahmegebühr zurück. Das <b>Stichwort</b> steht in der roten Pille auf der Rundenkarte, die <b>Nachricht</b> kommt als Pop-up, das man selbst wegdrücken muss.</p>
+    <label style="font-size:11px; letter-spacing:.5px; font-weight:700; color:var(--gold); display:block; margin-bottom:6px;">STICHWORT (KARTE)</label>
+    <div id="cancel-modal-labels" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;"></div>
+    <input type="text" id="cancel-modal-label" maxlength="22" placeholder="oder eigenes Stichwort (max. 22 Zeichen)" style="width:100%; background:#000; border:1px solid var(--border-strong); border-radius:9px; padding:9px 12px; color:var(--text); font-size:13.5px; font-family:inherit; margin-bottom:14px;">
+    <label style="font-size:11px; letter-spacing:.5px; font-weight:700; color:var(--gold); display:block; margin-bottom:6px;">NACHRICHT AN DIE SPIELER</label>
+    <textarea id="cancel-modal-reason" rows="3" maxlength="300" style="width:100%; background:#000; border:1px solid var(--border-strong); border-radius:9px; padding:10px 12px; color:var(--text); font-size:13.5px; font-family:inherit; resize:vertical; margin-bottom:16px;"></textarea>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn ghost small" id="cancel-modal-back">Zurück</button>
+      <button class="btn danger small" id="cancel-modal-go">Absagen</button>
     </div>
   </div>
 </div>
@@ -1436,15 +1454,49 @@
     loadTrash();
   }
 
+  // Stichwort-Vorlagen: ein Klick setzt Stichwort + passende Nachricht (beides änderbar).
+  const CANCEL_PRESETS = [
+    ['Zu wenig Spieler', 'Leider haben sich zu wenige Spieler angemeldet, deshalb müssen wir die Runde absagen. Tut uns leid!'],
+    ['Technische Probleme', 'Wegen technischer Probleme müssen wir die Runde leider absagen. Tut uns leid!'],
+    ['Fortnite-Störung', 'Fortnite hat gerade eine Störung, deshalb müssen wir die Runde leider absagen.'],
+    ['Terminänderung', 'Die Runde fällt zu diesem Termin aus – ein neuer Termin folgt.'],
+    ['Vom Veranstalter', 'Die Runde wurde vom Veranstalter abgesagt.'],
+  ];
+  function askCancel(title){
+    return new Promise(resolve => {
+      const ov = document.getElementById('cancel-modal-overlay');
+      const label = document.getElementById('cancel-modal-label');
+      const reason = document.getElementById('cancel-modal-reason');
+      const box = document.getElementById('cancel-modal-labels');
+      document.getElementById('cancel-modal-title').textContent = title;
+      const pick = i => {
+        label.value = CANCEL_PRESETS[i][0]; reason.value = CANCEL_PRESETS[i][1];
+        box.querySelectorAll('button').forEach((b, j) => b.classList.toggle('active', j === i));
+      };
+      box.innerHTML = CANCEL_PRESETS.map(([l], i) => `<button type="button" class="btn ghost small" data-i="${i}">${escapeHtml(l)}</button>`).join('');
+      box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
+      label.oninput = () => box.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.textContent === label.value));
+      pick(0);
+      ov.style.display = 'flex';
+      const done = val => { ov.style.display = 'none'; go.onclick = back.onclick = null; resolve(val); };
+      const go = document.getElementById('cancel-modal-go');
+      const back = document.getElementById('cancel-modal-back');
+      go.onclick = () => {
+        if(!label.value.trim()){ label.focus(); return; }
+        done({label: label.value.trim(), reason: reason.value.trim()});
+      };
+      back.onclick = () => done(null);
+    });
+  }
+
   async function cancelMatch(id){
     const m = matchesCache.find(x => x.id === id);
     if(!m) return;
-    const what = m.tournamentId ? `das ganze Turnier #${m.tournamentId} (alle offenen Spiele)` : `Runde ${id}`;
-    const reason = prompt(`${what} absagen?\n\nDie Spieler bekommen eine Nachricht und ihre Teilnahmegebühr zurück. Optional ein Grund für die Nachricht:`,
-      'Die Runde wurde vom Veranstalter abgesagt.');
-    if(reason === null) return;
+    const what = m.tournamentId ? `Ganzes Turnier #${m.tournamentId} absagen` : `Runde ${id} absagen`;
+    const picked = await askCancel(what);
+    if(!picked) return;
     const {res, data} = await call(`/api/admin/matches/${id}/cancel`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reason}),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(picked),
     });
     if(!res.ok){ alert(data.error || 'Absagen fehlgeschlagen.'); return; }
     loadMatches();

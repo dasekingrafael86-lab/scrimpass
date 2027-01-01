@@ -4694,7 +4694,7 @@ def test_tournament_with_too_few_players_is_held_as_a_whole_with_one_notice(app_
     _admin_cancel(app_module, ids[0], "Zu wenige Anmeldungen.")
     assert [db_one(app_module, "SELECT status FROM scrim_rounds WHERE id=?", g)["status"] for g in ids] == ["cancelled"] * 4
     notes = [x for x in _titles(app_module, "c1") if "abgesagt" in x]
-    assert notes == ["Nosam Turnier wurde abgesagt | Zu wenige Anmeldungen."]
+    assert notes == ["Nosam Turnier abgesagt – Zu wenig Spieler | Zu wenige Anmeldungen."]
     login_as(client, "c1")
     mine = [m for m in client.get("/api/matches?status=mine").get_json()["matches"] if m["id"] == rid]
     assert mine == []                      # Turniere nicht unter "Meine Runden"
@@ -10039,6 +10039,44 @@ def test_cancelled_round_with_players_stays_24h_then_moves_to_finished(app_modul
     conn.close()
     assert rid not in [x["id"] for x in client.get("/api/matches").get_json()["matches"]]
     assert rid in [x["id"] for x in client.get("/api/matches?status=completed").get_json()["matches"]]
+
+
+def test_cancel_label_short_in_card_full_reason_as_sticky_popup(app_module, client):
+    """Absage: kurzes Stichwort für die rote Pille, der ganze Grund kommt als Pop-up,
+    das stehen bleibt, bis man es selbst wegdrückt (auch wenn die Runde nicht mehr offen ist)."""
+    rid = make_round(app_module, entry_fee=0)
+    make_user(app_module, "cl1")
+    link_epic(app_module, "cl1", _epic("cl1"))
+    login_as(client, "cl1")
+    assert client.post(f"/api/matches/{rid}/join").status_code == 200
+    long = "Durch zu wenig Spieler müssen wir die Money Runde für Heute leider absagen. Tut uns leid"
+    admin = app_module.app.test_client()
+    login_as(admin, "admin_test_user")
+    assert admin.post(f"/api/admin/matches/{rid}/cancel", json={"reason": long, "label": "Zu wenig Spieler"}).status_code == 200
+    login_as(client, "cl1")
+    m = next(x for x in client.get("/api/matches").get_json()["matches"] if x["id"] == rid)
+    assert m["cancelLabel"] == "Zu wenig Spieler" and m["cancelReason"] == long
+    d = client.get(f"/api/matches/{rid}").get_json()["match"]
+    assert d["cancelLabel"] == "Zu wenig Spieler" and d["cancelReason"] == long
+    for _ in range(2):   # zweimal abrufen: die Absage darf nicht von selbst verschwinden
+        n = next(x for x in client.get("/api/notifications").get_json()["notifications"] if x["type"] == "round_cancelled")
+    assert "abgesagt – Zu wenig Spieler" in n["title"] and long in n["body"] and not n["popped"]
+    client.post("/api/notifications/popped", json={"ids": [n["id"]]})
+    n = next(x for x in client.get("/api/notifications").get_json()["notifications"] if x["id"] == n["id"])
+    assert n["popped"]
+
+
+def test_cancel_label_derived_from_old_reasons():
+    import app as app_mod
+    f = app_mod.cancel_label_for
+    assert f("Durch zu wenig Spieler müssen wir die Money Runde für Heute leider absagen. Tut uns leid") == "Zu wenig Spieler"
+    assert f("aufgrund zu wenig Spieler") == "Zu wenig Spieler"
+    assert f("Fortnite ist gerade down, sorry!") == "Fortnite-Störung"
+    assert f("Unser Server hatte einen Fehler") == "Technische Probleme"
+    assert f("Die Runde wurde vom Veranstalter abgesagt.") == "Vom Veranstalter"
+    assert f("Krankheit") == "Krankheit"
+    assert f(None) is None
+    assert f("egal", "Eigenes Stichwort das viel zu lang ist") == "Eigenes Stichwort das "[:22]
 
 
 def test_admin_balance_holders_lists_players_and_sources(app_module, client):

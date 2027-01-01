@@ -2169,3 +2169,9 @@ Du bist dabei ||| You're in
 über {p} ||| over {p}
 Bald ||| Soon
 Läuft ||| Live
+Zu wenig Spieler ||| Not enough players
+Technische Probleme ||| Technical problems
+Fortnite-Störung ||| Fortnite outage
+Terminänderung ||| Schedule change
+Vom Veranstalter ||| By the organiser
+Teilnahmegebühren wurden erstattet. ||| Entry fees have been refunded.

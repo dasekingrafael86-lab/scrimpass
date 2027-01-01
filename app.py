@@ -2585,6 +2585,9 @@ def init_db():
         "ALTER TABLE tournaments ADD COLUMN point_factors TEXT",
         "ALTER TABLE tournaments ADD COLUMN force_settle INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scrim_rounds ADD COLUMN cancel_reason TEXT",
+        # Kurzes Stichwort für die rote Pille auf der Karte ("Zu wenig Spieler"); der
+        # ausführliche Grund steht in cancel_reason und kommt als stehendes Pop-up.
+        "ALTER TABLE scrim_rounds ADD COLUMN cancel_label TEXT",
         "ALTER TABLE scrim_participants ADD COLUMN dq_public INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE cheat_reports ADD COLUMN video_file TEXT",
         # Duo Money Round 19.12. wurde vor Einführung der Spalte abgesagt
@@ -3381,7 +3384,39 @@ JOIN_KEY = 100000                    # round_reminders_sent.minutes für "Jetzt 
 REMINDER_TYPES = ("round_reminder", "round_tomorrow", "round_join")
 # Pop-ups, die oben rechts stehen bleiben, bis sie per X geschlossen werden (oder die Runde vorbei ist).
 STICKY_NOTIF_TYPES = ("sticky_notice", "round_reminder", "round_tomorrow", "support_reply", "replay_request",
-                      "payout_paid", "payout_rejected")
+                      "payout_paid", "payout_rejected", "round_cancelled")
+# Diese stehenden Pop-ups verschwinden von selbst, sobald ihre Runde nicht mehr offen ist.
+# Absagen (round_cancelled) gerade NICHT -- die muss man selbst wegdrücken, sonst
+# verpasst man den Grund.
+STICKY_AUTOCLEAR_TYPES = tuple(t for t in STICKY_NOTIF_TYPES if t != "round_cancelled")
+
+# Absage-Stichworte: kurz genug für die rote Pille auf der Rundenkarte.
+CANCEL_LABELS = ("Zu wenig Spieler", "Technische Probleme", "Fortnite-Störung", "Terminänderung",
+                 "Vom Veranstalter")
+CANCEL_LABEL_MAX = 22
+
+
+def cancel_label_for(reason=None, label=None):
+    """Kurzes Stichwort zu einer Absage. Ein gewähltes Stichwort gewinnt; sonst wird
+    es aus dem ausführlichen Grund abgeleitet (auch für alte Absagen ohne Stichwort)."""
+    label = " ".join((label or "").split())
+    if label:
+        return label[:CANCEL_LABEL_MAX]
+    text = " ".join((reason or "").split())
+    low = text.lower()
+    if not text:
+        return None
+    if re.search(r"wenig(e)? (spieler|teilnehmer|anmeldungen)|nicht genug (spieler|teilnehmer)|not enough players", low):
+        return "Zu wenig Spieler"
+    if re.search(r"fortnite.*(down|wartung|störung|offline|update)|epic.*(down|störung|wartung)", low):
+        return "Fortnite-Störung"
+    if re.search(r"technisch|server|störung|fehler|bug", low):
+        return "Technische Probleme"
+    if re.search(r"verschoben|neuer termin|terminänderung", low):
+        return "Terminänderung"
+    if len(text) <= CANCEL_LABEL_MAX:
+        return text.rstrip(".")
+    return "Vom Veranstalter"
 
 
 def replace_reminder(conn, user_id, round_id, ntype, title, body):
@@ -3940,27 +3975,30 @@ def settle_expired_rounds_if_needed(conn):
             conn.commit()
 
 
-def cancel_round(conn, round_row, reason=None, notify=True, whole_tournament=False):
+def cancel_round(conn, round_row, reason=None, notify=True, whole_tournament=False, label=None):
     """Storniert eine offene Runde: erstattet Teilnahmegebühren, sagt den
     Angemeldeten Bescheid, merkt sie sich (für 'Meine Runden') und entfernt sie
     aus der Runde. whole_tournament: die Nachricht nennt das ganze Turnier."""
     round_id = round_row["id"]
     refunded = refund_round_entries(conn, round_id)
+    label = cancel_label_for(reason, label)
     if notify:
         name = round_display_name(round_row, with_game=not whole_tournament)
         for p in conn.execute("SELECT user_id FROM scrim_participants WHERE round_id = ?", (round_id,)).fetchall():
             parts = [reason] if reason else []
             if p["user_id"] in refunded:
                 parts.append("Deine Teilnahmegebühr wurde dir zurückerstattet.")
-            create_notification(conn, p["user_id"], "round_cancelled", f"{name} wurde abgesagt", " ".join(parts) or None,
+            # Stehendes Pop-up: Überschrift mit Stichwort, darunter der ganze Grund.
+            title = f"{name} abgesagt – {label}" if label else f"{name} wurde abgesagt"
+            create_notification(conn, p["user_id"], "round_cancelled", title, " ".join(parts) or None,
                                 link=f"round:{round_id}")
     conn.execute(
         "INSERT OR IGNORE INTO cancelled_entries (round_id, user_id, team_id, via_invite, status) "
         "SELECT round_id, user_id, team_id, via_invite, status FROM scrim_participants WHERE round_id = ?", (round_id,))
     conn.execute("DELETE FROM scrim_participants WHERE round_id = ?", (round_id,))
     conn.execute(
-        "UPDATE scrim_rounds SET status = 'cancelled', cancelled_at = ?, cancel_reason = ? WHERE id = ?",
-        (now_iso(), reason, round_id),
+        "UPDATE scrim_rounds SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?, cancel_label = ? WHERE id = ?",
+        (now_iso(), reason, label, round_id),
     )
 
 
@@ -7566,9 +7604,9 @@ def api_notifications():
     # selbst, sobald ihre Runde vorbei ist (abgeschlossen, abgesagt, gelöscht).
     conn.execute(
         f"UPDATE notifications SET popped_at = ? WHERE user_id = ? AND popped_at IS NULL "
-        f"AND type IN ({','.join('?' * len(STICKY_NOTIF_TYPES))}) AND link LIKE 'round:%' "
+        f"AND type IN ({','.join('?' * len(STICKY_AUTOCLEAR_TYPES))}) AND link LIKE 'round:%' "
         f"AND NOT EXISTS (SELECT 1 FROM scrim_rounds r WHERE 'round:' || r.id = notifications.link AND r.status = 'open')",
-        (now_iso(), user_id, *STICKY_NOTIF_TYPES))
+        (now_iso(), user_id, *STICKY_AUTOCLEAR_TYPES))
     conn.commit()
     rows = conn.execute(
         "SELECT id, type, title, body, link, created_at, read_at, popped_at FROM notifications "
@@ -7991,6 +8029,8 @@ def api_matches():
             "completedAt": row["completed_at"],
             "cancelledAt": row["cancelled_at"],
             "cancelReason": row["cancel_reason"] if "cancel_reason" in row.keys() else None,
+            "cancelLabel": (cancel_label_for(row["cancel_reason"], row["cancel_label"] if "cancel_label" in row.keys() else None)
+                            if row["status"] == "cancelled" else None),
             "status": public_round_status(row),
             "awaitingReplay": awaiting_replay(row),
             "maxPlayers": row["max_players"],
@@ -8226,6 +8266,8 @@ def api_match_detail_player(round_id):
         "replayComplete": bool(row["replay_complete"]),
         "replayTotalPlayers": row["replay_total_players"],
         "heldReason": held_reason_of(conn, row) if row["status"] == "open" else None,
+        "cancelReason": row["cancel_reason"] if row["status"] == "cancelled" else None,
+        "cancelLabel": cancel_label_for(row["cancel_reason"], row["cancel_label"]) if row["status"] == "cancelled" else None,
         # Der Match-Code wird bewusst nur an bestätigte Teilnehmer ausgeliefert,
         # nie an Gäste oder nur angefragte/wartende Spieler.
         # ... und frühestens MATCH_CODE_REVEAL_BEFORE vor dem Start, auch wenn der
@@ -16631,6 +16673,7 @@ def api_admin_matches_cancel(round_id):
     und lässt sich im Turnier wiederherstellen."""
     data = request.get_json(silent=True) or {}
     reason = (data.get("reason") or "").strip()[:300] or "Die Runde wurde vom Veranstalter abgesagt."
+    label = (data.get("label") or "").strip()[:CANCEL_LABEL_MAX] or None
     conn = get_db()
     r = conn.execute("SELECT * FROM scrim_rounds WHERE id = ?", (round_id,)).fetchone()
     if not r or r["status"] != "open":
@@ -16638,7 +16681,7 @@ def api_admin_matches_cancel(round_id):
         return jsonify({"error": "Nur offene Runden können abgesagt werden."}), 400
     games = [g for g in tournament_games(conn, r["tournament_id"]) if g["status"] == "open"] if r["tournament_id"] else [r]
     for i, g in enumerate(games):
-        cancel_round(conn, g, reason=reason, notify=(i == 0), whole_tournament=bool(r["tournament_id"]))
+        cancel_round(conn, g, reason=reason, notify=(i == 0), whole_tournament=bool(r["tournament_id"]), label=label)
     if r["tournament_id"]:
         settle_tournament_if_done(conn, r["tournament_id"])
     conn.commit()

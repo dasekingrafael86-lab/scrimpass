@@ -104,6 +104,7 @@ window.SP_I18N_EN_PATTERNS = (function () {
     [/^Spiel (\d+) · entfällt$/, 'Game $1 · cancelled'],
     // Runden heißen in Benachrichtigungen wie auf der Seite ("Duo Scrim", "Nosam Turnier · Spiel 2")
     [/^(.+) startet in (\d+) Min\.$/, function (_, a, n) { return T(a) + ' starts in ' + n + ' min.'; }],
+    [/^(.+) abgesagt – (.+)$/, function (_, a, b) { return T(a) + ' cancelled – ' + T(b); }],
     [/^(.+) wurde abgesagt$/, function (_, a) { return T(a) + ' has been cancelled'; }],
     [/^(.+) ausgewertet$/, function (_, a) { return T(a) + ' evaluated'; }],
     [/^(.+) verschoben$/, function (_, a) { return T(a) + ' postponed'; }],
